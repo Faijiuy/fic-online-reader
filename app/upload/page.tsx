@@ -2,9 +2,9 @@
 
 import { FormEvent, useEffect, useState } from "react";
 
-type Mode = "project" | "volume" | "chapter";
-type Volume = { slug: string; title: string };
-type Project = { slug: string; title: string; volumes: Volume[] };
+type Mode = "project" | "volume" | "chapter" | "settings";
+type Volume = { slug: string; title: string; description?: string };
+type Project = { slug: string; title: string; description?: string; universe?: string[]; status?: string; volumes: Volume[] };
 type DocxFile = { name: string; size: number; base64: string };
 const MAX_DOCX_SIZE = 2_000_000;
 const MAX_DOCX_FILES = 5;
@@ -67,7 +67,7 @@ export default function UploadPage() {
   const [projectSlug, setProjectSlug] = useState("");
   const [volumeSlug, setVolumeSlug] = useState("");
   const [chapterSlug, setChapterSlug] = useState("");
-  const [chapterTitle, setChapterTitle] = useState("");
+  const [chapterTitle, setChapterTitle] = useState("");\n  const [editTitle, setEditTitle] = useState("");\n  const [editDescription, setEditDescription] = useState("");\n  const [editUniverse, setEditUniverse] = useState("");\n  const [editStatus, setEditStatus] = useState("In progress");\n  const [editVolumeTitle, setEditVolumeTitle] = useState("");\n  const [editVolumeDescription, setEditVolumeDescription] = useState("");
   const [projectSlugEdited, setProjectSlugEdited] = useState(false);
   const [volumeSlugEdited, setVolumeSlugEdited] = useState(false);
   const [chapterSlugEdited, setChapterSlugEdited] = useState(false);
@@ -135,7 +135,7 @@ export default function UploadPage() {
     const formElement = event.currentTarget;
     setBusy(true); setMessage(""); setError("");
     const form = new FormData(formElement);
-    const actionByMode: Record<Mode, string> = { project: "create-project", volume: "add-volume", chapter: "upload-chapter" };
+    const actionByMode: Record<Mode, string> = { project: "create-project", volume: "add-volume", chapter: "upload-chapter", settings: "update-project-settings" };
     const payload: Record<string, string> = { action: actionByMode[mode] };
     for (const [key, value] of form.entries()) {
       if (typeof value === "string") payload[key] = value;
@@ -163,7 +163,7 @@ export default function UploadPage() {
         const response=await fetch("/api/upload",{method:"POST",headers:{"Content-Type":"application/json","x-upload-secret":secret},body:JSON.stringify(payload)});
         const result=await response.json();if(!response.ok)throw new Error(result.error||"Upload failed.");
         setMessage(result.message||"Saved to GitHub.");
-        if(mode==="project"){setProjectSlug("");setProjectSlugEdited(false);await refreshProjects();}
+        if(mode==="project"){setProjectSlug("");setProjectSlugEdited(false);await refreshProjects();}\n        if(mode==="settings"){await refreshProjects();}
         if(mode==="volume"){setVolumeSlug("");setVolumeSlugEdited(false);}
         if(mode==="chapter"){setChapterSlug("");setChapterSlugEdited(false);setChapterTitle("");}
         formElement.reset();setMarkdown("");setFileName("");
@@ -213,8 +213,8 @@ export default function UploadPage() {
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><p className="text-xs leading-5 text-zinc-500">Kept in this browser tab for up to 90 minutes. It clears when the tab is closed or the session expires.</p>{secret&&<button type="button" onClick={clearUploadKey} className="text-xs text-accent hover:underline">Clear upload key</button>}</div>
     </section>
 
-    <div className="mt-7 grid grid-cols-3 gap-2" role="tablist" aria-label="Upload type">
-      {([{id:"project",title:"Project"},{id:"volume",title:"Volume"},{id:"chapter",title:"Chapter"}] as const).map(item=><button key={item.id} type="button" role="tab" aria-selected={mode===item.id} onClick={()=>{setMode(item.id);setMessage("");setError("");}} className={`min-h-12 rounded-xl border px-2 text-sm font-medium transition ${mode===item.id?"border-accent bg-accent/10 text-accent":"border-white/10 bg-panel text-zinc-400 hover:text-white"}`}>{item.title}</button>)}
+    <div className="mt-7 grid grid-cols-4 gap-2" role="tablist" aria-label="Upload type">
+      {([{id:"project",title:"Project"},{id:"volume",title:"Volume"},{id:"chapter",title:"Chapter"},{id:"settings",title:"Edit settings"}] as const).map(item=><button key={item.id} type="button" role="tab" aria-selected={mode===item.id} onClick={()=>{setMode(item.id);setMessage("");setError("");}} className={`min-h-12 rounded-xl border px-2 text-sm font-medium transition ${mode===item.id?"border-accent bg-accent/10 text-accent":"border-white/10 bg-panel text-zinc-400 hover:text-white"}`}>{item.title}</button>)}
     </div>
 
     <form key={mode} onSubmit={submit} className="mt-4 space-y-5 rounded-2xl border border-white/10 bg-panel p-4 sm:p-6">
@@ -229,6 +229,26 @@ export default function UploadPage() {
         <div><label className={label}>Volume title</label><input name="title" required maxLength={180} className={field} placeholder="e.g. Volume I — The Beginning" onChange={e=>{if(!volumeSlugEdited)setVolumeSlug(generateNumberedSlug(e.target.value, "volume"));}}/></div>
         <div><label className={label}>Volume slug</label><input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={volumeSlug} onChange={e=>{setVolumeSlug(e.target.value);setVolumeSlugEdited(true);}} className={field} placeholder="auto-generated-from-title"/></div>
       </>}
+
+      {mode === "settings" && <>
+        <div><label className={label}>Project to edit</label><select name="projectSlug" required className={field} value={selectedProjectSlug} onChange={e=>{const slug=e.target.value;const project=projects.find(item=>item.slug===slug);setSelectedProjectSlug(slug);setSelectedVolumeSlug("");setEditTitle(project?.title??"");setEditDescription(project?.description??"");setEditUniverse(project?.universe?.join(", ")??"");setEditStatus(project?.status??"In progress");setEditVolumeTitle("");setEditVolumeDescription("");}}><option value="">Choose a project</option>{projects.map(item=><option key={item.slug} value={item.slug}>{item.title}</option>)}</select></div>
+        <div className="rounded-xl border border-white/10 p-4 space-y-4">
+          <p className="text-sm font-semibold text-white">Project details</p>
+          <div><label className={label}>Project title</label><input name="title" required maxLength={180} value={editTitle} onChange={e=>setEditTitle(e.target.value)} className={field} disabled={!selectedProjectSlug}/></div>
+          <div><label className={label}>Description</label><textarea name="description" required maxLength={2000} rows={5} value={editDescription} onChange={e=>setEditDescription(e.target.value)} className={field} disabled={!selectedProjectSlug}/></div>
+          <div><label className={label}>Universe / fandoms</label><input name="universe" value={editUniverse} onChange={e=>setEditUniverse(e.target.value)} className={field} placeholder="Comma-separated fandoms" disabled={!selectedProjectSlug}/></div>
+          <div><label className={label}>Status</label><input name="status" maxLength={80} value={editStatus} onChange={e=>setEditStatus(e.target.value)} className={field} disabled={!selectedProjectSlug}/></div>
+        </div>
+        <div className="rounded-xl border border-white/10 p-4 space-y-4">
+          <p className="text-sm font-semibold text-white">Volume details <span className="font-normal text-zinc-500">(optional)</span></p>
+          <div><label className={label}>Volume to edit</label><select name="volumeSlug" className={field} value={selectedVolumeSlug} onChange={e=>{const slug=e.target.value;const volume=volumes.find(item=>item.slug===slug);setSelectedVolumeSlug(slug);setEditVolumeTitle(volume?.title??"");setEditVolumeDescription(volume?.description??"");}} disabled={!selectedProjectSlug}><option value="">Do not edit a volume</option>{volumes.map(volume=><option key={volume.slug} value={volume.slug}>{volume.title}</option>)}</select></div>
+          {selectedVolumeSlug && <>
+            <div><label className={label}>Volume name / title</label><input name="volumeTitle" required maxLength={180} value={editVolumeTitle} onChange={e=>setEditVolumeTitle(e.target.value)} className={field}/></div>
+            <div><label className={label}>Volume description</label><textarea name="volumeDescription" maxLength={2000} rows={3} value={editVolumeDescription} onChange={e=>setEditVolumeDescription(e.target.value)} className={field} placeholder="Optional description for this volume."/></div>
+            <p className="text-xs text-zinc-500">The volume slug is kept unchanged so existing chapter links continue working.</p>
+          </>}
+        </div>
+      </>}
       {mode === "chapter" && <>
         <div><label className={label}>Project</label><select name="projectSlug" required className={field} value={selectedProjectSlug} onChange={e=>{setSelectedProjectSlug(e.target.value);setSelectedVolumeSlug("");}}><option value="">Choose a project</option>{projects.map(p=><option key={p.slug} value={p.slug}>{p.title}</option>)}</select></div>
         <div><label className={label}>Volume</label><select name="volumeSlug" required className={field} value={selectedVolumeSlug} onChange={e=>setSelectedVolumeSlug(e.target.value)} disabled={!selectedProjectSlug}><option value="">Choose a volume</option>{volumes.map(v=><option key={v.slug} value={v.slug}>{v.title}</option>)}</select>{selectedProjectSlug && volumes.length===0 && <p className="mt-1 text-xs text-zinc-500">This project has no volumes yet. Add a volume first.</p>}</div>
@@ -239,7 +259,7 @@ export default function UploadPage() {
       </>}
       {error&&<p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">{error}</p>}
       {message&&<p role="status" className="whitespace-pre-line rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-300">{message}</p>}
-      <button disabled={busy||!secret||(mode==="chapter"&&!markdown.trim()&&!docxFiles.length)} className="min-h-12 w-full rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-ink transition hover:bg-[#e6cca4] disabled:cursor-not-allowed disabled:opacity-40">{busy?"Saving to GitHub…":mode==="project"?"Create project":mode==="volume"?"Add volume":docxFiles.length?"Upload and split "+docxFiles.length+" DOCX files":"Upload and publish chapter"}</button>
+      <button disabled={busy||!secret||(mode==="chapter"&&!markdown.trim()&&!docxFiles.length)||(mode==="settings"&&!selectedProjectSlug)} className="min-h-12 w-full rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-ink transition hover:bg-[#e6cca4] disabled:cursor-not-allowed disabled:opacity-40">{busy?"Saving to GitHub…":mode==="project"?"Create project":mode==="volume"?"Add volume":mode==="settings"?"Save settings":docxFiles.length?"Upload and split "+docxFiles.length+" DOCX files":"Upload and publish chapter"}</button>
     </form>
     <p className="mt-5 text-xs leading-5 text-zinc-500">DOCX uploads allow up to 5 files per session, 2 MB each (10 MB total); each file is sent separately. Uploads are committed to the configured GitHub branch. Chapter uploads are marked published immediately and become visible on the reader after Vercel deploys.</p>
   </main>;
