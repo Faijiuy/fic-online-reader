@@ -18,6 +18,7 @@ export function SiteHeader() {
   const pathname = usePathname();
   const { mode, setMode } = useAppearance();
   const isDark = mode === "dark" || (mode === "system" && typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  const isActive = (href: string) => pathname === href || (href === "/projects" && pathname.startsWith("/projects/"));
 
   return <>
     <header className="site-header">
@@ -27,8 +28,8 @@ export function SiteHeader() {
           <span className="brand-name">Fiction<span>Library</span></span>
         </Link>
         <nav aria-label="Main navigation" className="main-nav">
-          {links.map(({ href, label, icon: Icon }) => <Button key={href} asChild variant="ghost" size="sm" className={cn("nav-link", pathname === href || (href === "/projects" && pathname.startsWith("/projects/")) ? "nav-link-active" : "")}>
-            <Link href={href}><Icon size={15}/>{label}</Link>
+          {links.map(({ href, label, icon: Icon }) => <Button key={href} asChild variant="ghost" size="sm" className={cn("nav-link", isActive(href) ? "nav-link-active" : "")}>
+            <Link href={href} aria-current={isActive(href) ? "page" : undefined}><Icon size={15}/>{label}</Link>
           </Button>)}
           <Button type="button" variant="ghost" size="icon" className="nav-theme-toggle" aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"} title={isDark ? "Switch to light mode" : "Switch to dark mode"} onClick={() => setMode(isDark ? "light" : "dark")}>
             {isDark ? <Sun size={17}/> : <Moon size={17}/>}
@@ -38,7 +39,7 @@ export function SiteHeader() {
       </div>
     </header>
     <nav className="mobile-nav" aria-label="Mobile navigation">
-      {links.map(({ href, label, icon: Icon }) => <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined} className={pathname === href || (href === "/projects" && pathname.startsWith("/projects/")) ? "mobile-nav-link active" : "mobile-nav-link"}>
+      {links.map(({ href, label, icon: Icon }) => <Link key={href} href={href} aria-current={isActive(href) ? "page" : undefined} className={isActive(href) ? "mobile-nav-link active" : "mobile-nav-link"}>
         <Icon size={19}/><span>{label}</span>
       </Link>)}
     </nav>
