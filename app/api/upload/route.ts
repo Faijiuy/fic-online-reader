@@ -155,7 +155,8 @@ function splitDocxIntoVolumeGroups(paragraphs: string[], fallbackVolumeSlug: str
   if(groups.some(g=>!g.volumeTitle)){if(groups.length>1)throw new Error("Some chapters appear before the first VOLUME heading. Move them under a volume heading or upload them separately.");groups[0].volumeTitle=fallbackVolumeSlug;}
   return groups;
 }
-\nexport async function GET() {
+
+export async function GET() {
   try {
     const { data: index } = await readJson("content/projects.json");
     const projects = await Promise.all(index.projects.map(async (item: { slug: string; title: string }) => {
