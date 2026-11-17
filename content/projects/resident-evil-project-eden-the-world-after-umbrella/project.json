@@ -6,5 +6,11 @@
     "Project EDEN: Alternate Apocalypse"
   ],
   "status": "In progress",
-  "volumes": []
+  "volumes": [
+    {
+      "slug": "volume-1",
+      "title": "Volume I — THE LAST TEN YEARS",
+      "chapters": []
+    }
+  ]
 }
