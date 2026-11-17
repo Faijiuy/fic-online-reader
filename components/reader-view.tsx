@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Children, useEffect, useMemo, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
 import { Bookmark, BookmarkCheck, ChevronDown, ChevronLeft, ChevronRight, EyeOff, List, Maximize2, Settings2, Type } from "lucide-react";
 import ReactMarkdown from "react-markdown";
@@ -33,7 +34,6 @@ export default function ReaderView({ markdown, projectSlug, volumeSlug, chapterS
   const [progress, setProgress] = useState(0);
   const [lastPosition, setLastPosition] = useState(0);
   const [bookmarkPosition, setBookmarkPosition] = useState<number | null>(null);
-  const [ready, setReady] = useState(false);
   const chapterKey = `${projectSlug}:${volumeSlug}:${chapterSlug}`;
   const positionKey = `fic-reading-position:${chapterKey}`;
   const bookmarkKey = `fic-reading-bookmark:${chapterKey}`;
@@ -62,7 +62,6 @@ export default function ReaderView({ markdown, projectSlug, volumeSlug, chapterS
       setLastPosition(Number.isFinite(savedPosition) ? savedPosition : 0);
       setBookmarkPosition(savedBookmark === null ? null : Number(savedBookmark));
     } catch { /* Browser storage may be unavailable. */ }
-    setReady(true);
   }, [positionKey, bookmarkKey]);
 
   useEffect(() => {
@@ -142,7 +141,7 @@ export default function ReaderView({ markdown, projectSlug, volumeSlug, chapterS
 
     <div className="reader-meta"><span>{wordCount.toLocaleString()} words</span><span>{Math.max(1, Math.ceil(wordCount / 230))} min read</span><span>{Math.round(progress)}% read</span></div>
     {headings.length > 0 && <details className="reader-toc"><summary><List size={15}/> In this chapter <ChevronDown size={14}/></summary><nav aria-label="Chapter contents" className="reader-toc-list">{headings.map((heading, index) => <a key={heading.id + index} href={"#" + heading.id} style={{ paddingLeft: (heading.level - 1) * 14 + 10 }}>{heading.title}</a>)}</nav></details>}
-    <article className={`reader-content reader-theme-${preferences.theme}`} style={{ fontSize: preferences.fontSize + "px", lineHeight: preferences.lineHeight, fontFamily: preferences.font, maxWidth: "48rem", marginInline: "auto", padding: "clamp(22px, 5vw, 54px) clamp(18px, 5vw, 62px)", ["--reader-paragraph-gap" as string]: preferences.paragraphSpace + "rem" }}>
+    <article className={`reader-content reader-theme-${preferences.theme}`} style={{ fontSize: preferences.fontSize + "px", lineHeight: preferences.lineHeight, fontFamily: preferences.font, maxWidth: "48rem", marginInline: "auto", padding: "clamp(22px, 5vw, 54px) clamp(18px, 5vw, 62px)", ["--reader-paragraph-gap" as `--${string}`]: preferences.paragraphSpace + "rem" } as CSSProperties}>
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{markdown}</ReactMarkdown>
     </article>
 
