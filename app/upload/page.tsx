@@ -104,6 +104,24 @@ export default function UploadPage() {
   }, []);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const requestedMode = params.get("mode");
+    const requestedProject = params.get("project");
+    if (requestedMode === "settings") setMode("settings");
+    if (!requestedProject) return;
+    const project = projects.find(item => item.slug === requestedProject);
+    if (!project) return;
+    setSelectedProjectSlug(project.slug);
+    setEditTitle(project.title ?? "");
+    setEditDescription(project.description ?? "");
+    setEditUniverse(project.universe?.join(", ") ?? "");
+    setEditStatus(project.status ?? "In progress");
+    setSelectedVolumeSlug("");
+    setEditVolumeTitle("");
+    setEditVolumeDescription("");
+  }, [projects]);
+
+  useEffect(() => {
     const checkExpiry = () => {
       try {
         const saved = sessionStorage.getItem(UPLOAD_KEY_SESSION);
