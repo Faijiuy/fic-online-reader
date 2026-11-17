@@ -90,12 +90,6 @@
           "published": true
         },
         {
-          "slug": "chapter-22",
-          "title": "Chapter 22",
-          "wordCount": 3194,
-          "published": true
-        },
-        {
           "slug": "chapter-23",
           "title": "Chapter 23",
           "wordCount": 3138,
@@ -148,4 +142,4 @@
       "chapters": []
     }
   ]
-}
+}\n
