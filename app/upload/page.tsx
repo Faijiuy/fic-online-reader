@@ -19,6 +19,21 @@ function generateSlug(value: string): string {
     .replace(/-+$/g, "");
 }
 
+function generateNumberedSlug(value: string, prefix: "volume" | "chapter"): string {
+  const match = value.trim().match(new RegExp("^" + prefix + "\\s+([0-9]+|[ivxlcdm]+)", "i"));
+  if (!match) return "";
+  const token = match[1].toLowerCase();
+  if (/^\\d+$/.test(token)) return `${prefix}-${Number(token)}`;
+  const values: Record<string, number> = { i: 1, v: 5, x: 10, l: 50, c: 100, d: 500, m: 1000 };
+  let total = 0;
+  for (let i = 0; i < token.length; i++) {
+    const current = values[token[i]];
+    const next = values[token[i + 1]] ?? 0;
+    total += current < next ? -current : current;
+  }
+  return total > 0 ? `${prefix}-${total}` : "";
+}
+
 export default function UploadPage() {
   const [mode, setMode] = useState<Mode>("project");
   const [secret, setSecret] = useState("");
@@ -121,13 +136,13 @@ export default function UploadPage() {
       </>}
       {mode === "volume" && <>
         <div><label className={label}>Project</label><select name="projectSlug" required className={field} value={selectedProjectSlug} onChange={e=>{setSelectedProjectSlug(e.target.value);setSelectedVolumeSlug("");}}><option value="">Choose a project</option>{projects.map(p=><option key={p.slug} value={p.slug}>{p.title}</option>)}</select><p className="mt-1 text-xs text-zinc-500">Project list refreshes automatically after creation.</p></div>
-        <div><label className={label}>Volume title</label><input name="title" required maxLength={180} className={field} placeholder="e.g. Volume I — The Beginning" onChange={e=>{if(!volumeSlugEdited)setVolumeSlug(generateSlug(e.target.value));}}/></div>
+        <div><label className={label}>Volume title</label><input name="title" required maxLength={180} className={field} placeholder="e.g. Volume I — The Beginning" onChange={e=>{if(!volumeSlugEdited)setVolumeSlug(generateNumberedSlug(e.target.value, "volume"));}}/></div>
         <div><label className={label}>Volume slug</label><input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={volumeSlug} onChange={e=>{setVolumeSlug(e.target.value);setVolumeSlugEdited(true);}} className={field} placeholder="auto-generated-from-title"/></div>
       </>}
       {mode === "chapter" && <>
         <div><label className={label}>Project</label><select name="projectSlug" required className={field} value={selectedProjectSlug} onChange={e=>{setSelectedProjectSlug(e.target.value);setSelectedVolumeSlug("");}}><option value="">Choose a project</option>{projects.map(p=><option key={p.slug} value={p.slug}>{p.title}</option>)}</select></div>
         <div><label className={label}>Volume</label><select name="volumeSlug" required className={field} value={selectedVolumeSlug} onChange={e=>setSelectedVolumeSlug(e.target.value)} disabled={!selectedProjectSlug}><option value="">Choose a volume</option>{volumes.map(v=><option key={v.slug} value={v.slug}>{v.title}</option>)}</select>{selectedProjectSlug && volumes.length===0 && <p className="mt-1 text-xs text-zinc-500">This project has no volumes yet. Add a volume first.</p>}</div>
-        <div><label className={label}>Chapter title</label><input name="title" required maxLength={240} className={field} placeholder="Chapter 1 — A New Beginning" onChange={e=>{if(!chapterSlugEdited)setChapterSlug(generateSlug(e.target.value));}}/></div>
+        <div><label className={label}>Chapter title</label><input name="title" required maxLength={240} className={field} placeholder="Chapter 1 — A New Beginning" onChange={e=>{if(!chapterSlugEdited)setChapterSlug(generateNumberedSlug(e.target.value, "chapter"));}}/></div>
         <div><label className={label}>Chapter slug</label><input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={chapterSlug} onChange={e=>{setChapterSlug(e.target.value);setChapterSlugEdited(true);}} className={field} placeholder="auto-generated-from-title"/></div>
         <div><label className={label}>Chapter file (.md or .txt)</label><input type="file" accept=".md,.txt,text/markdown,text/plain" onChange={e=>loadFile(e.target.files?.[0])} className="mt-2 block w-full text-sm text-zinc-400 file:mr-4 file:min-h-11 file:rounded-lg file:border-0 file:bg-accent file:px-4 file:font-semibold file:text-ink"/>{fileName&&<p className="mt-2 text-xs text-accent">Loaded: {fileName}</p>}</div>
         <div><label className={label}>Or paste chapter Markdown</label><textarea value={markdown} onChange={e=>setMarkdown(e.target.value)} rows={12} className={field+" font-mono text-sm leading-6"} placeholder="# Chapter title&#10;&#10;Your chapter text..."/><p className="mt-1 text-xs text-zinc-500">{markdown.trim()?markdown.trim().split(/\s+/).filter(Boolean).length.toLocaleString()+" words": "Markdown is saved as a published chapter."}</p></div>
