@@ -8,6 +8,8 @@ type Project = { slug: string; title: string; volumes: Volume[] };
 type DocxFile = { name: string; size: number; base64: string };
 const MAX_DOCX_SIZE = 2_000_000;
 const MAX_DOCX_FILES = 5;
+const UPLOAD_KEY_SESSION = "fiction-reader-upload-key-session";
+const UPLOAD_KEY_TTL = 90 * 60 * 1000;
 
 function generateSlug(value: string): string {
   return value
@@ -70,7 +72,50 @@ export default function UploadPage() {
     }
   }
 
-  useEffect(() => { void refreshProjects(); }, []);
+  useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem(UPLOAD_KEY_SESSION);
+      if (saved) {
+        const session = JSON.parse(saved) as { key?: string; expiresAt?: number };
+        if (session.key && session.expiresAt && session.expiresAt > Date.now()) setSecret(session.key);
+        else sessionStorage.removeItem(UPLOAD_KEY_SESSION);
+      }
+    } catch { sessionStorage.removeItem(UPLOAD_KEY_SESSION); }
+    void refreshProjects();
+  }, []);
+
+  useEffect(() => {
+    const checkExpiry = () => {
+      try {
+        const saved = sessionStorage.getItem(UPLOAD_KEY_SESSION);
+        if (!saved) return;
+        const session = JSON.parse(saved) as { expiresAt?: number };
+        if (!session.expiresAt || session.expiresAt <= Date.now()) {
+          sessionStorage.removeItem(UPLOAD_KEY_SESSION);
+          setSecret("");
+        }
+      } catch {
+        sessionStorage.removeItem(UPLOAD_KEY_SESSION);
+        setSecret("");
+      }
+    };
+    const timer = window.setInterval(checkExpiry, 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  function updateUploadKey(value: string) {
+    setSecret(value);
+    if (!value) {
+      sessionStorage.removeItem(UPLOAD_KEY_SESSION);
+      return;
+    }
+    sessionStorage.setItem(UPLOAD_KEY_SESSION, JSON.stringify({ key: value, expiresAt: Date.now() + UPLOAD_KEY_TTL }));
+  }
+
+  function clearUploadKey() {
+    setSecret("");
+    sessionStorage.removeItem(UPLOAD_KEY_SESSION);
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -140,8 +185,8 @@ export default function UploadPage() {
 
     <section className="mt-8 rounded-2xl border border-white/10 bg-panel p-4 sm:p-6">
       <label className={label} htmlFor="upload-secret">Upload key</label>
-      <input id="upload-secret" type="password" autoComplete="off" value={secret} onChange={e=>setSecret(e.target.value)} placeholder="Enter the upload key configured in Vercel" className={field}/>
-      <p className="mt-2 text-xs leading-5 text-zinc-500">This key is used only for upload requests and is not saved by this page. It is separate from future Google sign-in.</p>
+      <input id="upload-secret" type="password" autoComplete="off" value={secret} onChange={e=>updateUploadKey(e.target.value)} placeholder="Enter the upload key configured in Vercel" className={field}/>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><p className="text-xs leading-5 text-zinc-500">Kept in this browser tab for up to 90 minutes. It clears when the tab is closed or the session expires.</p>{secret&&<button type="button" onClick={clearUploadKey} className="text-xs text-accent hover:underline">Clear upload key</button>}</div>
     </section>
 
     <div className="mt-7 grid grid-cols-3 gap-2" role="tablist" aria-label="Upload type">
