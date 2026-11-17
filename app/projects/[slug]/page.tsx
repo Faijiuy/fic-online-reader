@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowUpRight, BookOpen, Settings2 } from "lucide-react";
 import { readGitHubTextFile } from "@/lib/github-content";
+import { ReadingProgress } from "@/components/reading-progress";
 
 export const dynamic = "force-dynamic";
 type Chapter = { slug: string; title: string; wordCount?: number; published?: boolean };
@@ -40,7 +41,7 @@ export default async function ProjectPage({ params }: { params: { slug: string }
           return <section key={volume.slug} className="border-t border-[var(--app-border)] pt-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div><p className="text-[10px] uppercase tracking-[.18em] text-[var(--app-muted)]">Volume {String(index + 1).padStart(2, "0")}</p><h3 className="mt-2 font-editorial text-2xl sm:text-3xl">{volume.title}</h3>{volume.description && <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--app-muted)]">{volume.description}</p>}</div>
-              <span className="pt-1 text-xs text-[var(--app-muted)]">{chapters.length} {chapters.length === 1 ? "chapter" : "chapters"}</span>
+              <div className="min-w-[150px]"><span className="block pt-1 text-xs text-[var(--app-muted)]">{chapters.length} {chapters.length === 1 ? "chapter" : "chapters"}</span><ReadingProgress chapterKeys={chapters.map(chapter => `${slug}:${volume.slug}:${chapter.slug}`)} label="Volume reading progress"/></div>
             </div>
             {chapters.length ? <div className="mt-5 divide-y divide-[var(--app-border)] border-y border-[var(--app-border)]">
               {chapters.map((chapter, chapterIndex) => <Link key={chapter.slug} href={`/read/${slug}/${volume.slug}/${chapter.slug}`} className="group flex min-h-[58px] items-center gap-4 py-3 transition-colors hover:text-accent">
