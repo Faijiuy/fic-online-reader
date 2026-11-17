@@ -68,7 +68,12 @@ export default function UploadPage() {
   const [volumeSlug, setVolumeSlug] = useState("");
   const [chapterSlug, setChapterSlug] = useState("");
   const [chapterTitle, setChapterTitle] = useState("");
-  const [editTitle, setEditTitle] = useState("");\n  const [editDescription, setEditDescription] = useState("");\n  const [editUniverse, setEditUniverse] = useState("");\n  const [editStatus, setEditStatus] = useState("In progress");\n  const [editVolumeTitle, setEditVolumeTitle] = useState("");\n  const [editVolumeDescription, setEditVolumeDescription] = useState("");
+  const [editTitle, setEditTitle] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [editUniverse, setEditUniverse] = useState("");
+  const [editStatus, setEditStatus] = useState("In progress");
+  const [editVolumeTitle, setEditVolumeTitle] = useState("");
+  const [editVolumeDescription, setEditVolumeDescription] = useState("");
   const [projectSlugEdited, setProjectSlugEdited] = useState(false);
   const [volumeSlugEdited, setVolumeSlugEdited] = useState(false);
   const [chapterSlugEdited, setChapterSlugEdited] = useState(false);
