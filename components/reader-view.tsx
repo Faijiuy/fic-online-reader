@@ -66,18 +66,21 @@ export default function ReaderView({ markdown, projectSlug, volumeSlug, chapterS
   }, [positionKey, bookmarkKey]);
 
   useEffect(() => {
-    const updateProgress = () => {
+    const currentProgress = () => {
       const max = document.documentElement.scrollHeight - window.innerHeight;
-      setProgress(max > 0 ? Math.min(100, Math.max(0, (window.scrollY / max) * 100)) : 0);
+      return max > 0 ? Math.min(100, Math.max(0, (window.scrollY / max) * 100)) : 0;
     };
+    const updateProgress = () => setProgress(currentProgress());
     let timeout: number | undefined;
     const savePosition = () => {
       updateProgress();
       window.clearTimeout(timeout);
       timeout = window.setTimeout(() => {
         try {
-          localStorage.setItem(positionKey, String(Math.round(window.scrollY)));
-          setLastPosition(Math.round(window.scrollY));
+          const position = Math.round(window.scrollY);
+          localStorage.setItem(positionKey, String(position));
+          localStorage.setItem(`fic-reading-progress:${chapterKey}`, String(Math.round(currentProgress())));
+          setLastPosition(position);
         } catch { /* Continue reading if storage is unavailable. */ }
       }, 350);
     };
