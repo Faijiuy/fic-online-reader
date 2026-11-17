@@ -34,7 +34,26 @@
     {
       "slug": "volume-2",
       "title": "Volume II — A GOD IN THE NURSERY",
-      "chapters": []
+      "chapters": [
+        {
+          "slug": "chapter-19",
+          "title": "Chapter 19 — THE QUEEN'S FIRST NIGHT",
+          "wordCount": 3059,
+          "published": true
+        },
+        {
+          "slug": "chapter-20",
+          "title": "Chapter 20 — A STORM IN THE CRADLE",
+          "wordCount": 3315,
+          "published": true
+        },
+        {
+          "slug": "chapter-21",
+          "title": "Chapter 21 — THE FATHER WHO CAME",
+          "wordCount": 3198,
+          "published": true
+        }
+      ]
     },
     {
       "slug": "volume-3",
