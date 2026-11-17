@@ -54,6 +54,24 @@
       "title": "Volume II — A GOD IN THE NURSERY",
       "chapters": [
         {
+          "slug": "chapter-16",
+          "title": "Chapter 16 — THE QUEEN'S NEW PRIORITY",
+          "wordCount": 3071,
+          "published": true
+        },
+        {
+          "slug": "chapter-17",
+          "title": "Chapter 17 — THE ART OF BEING A MOTHER",
+          "wordCount": 3089,
+          "published": true
+        },
+        {
+          "slug": "chapter-18",
+          "title": "Chapter 18 — THE UNCLE WHO RETURNS",
+          "wordCount": 3077,
+          "published": true
+        },
+        {
           "slug": "chapter-19",
           "title": "Chapter 19 — THE QUEEN'S FIRST NIGHT",
           "wordCount": 3059,
