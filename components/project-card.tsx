@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ArrowUpRight, ChevronDown, ChevronUp, Library } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 type Props = { slug: string; title: string; description?: string; status?: string; universe?: string[] };
 export function ProjectCard({ slug, title, description, status, universe = [] }: Props) {
@@ -30,7 +31,7 @@ export function ProjectCard({ slug, title, description, status, universe = [] }:
         {hasDescription ? (
           <>
             <p className={`mt-3 whitespace-pre-line text-sm leading-6 text-[var(--app-muted)] ${expanded ? "" : "line-clamp-3"}`}>{description}</p>
-            {description!.length > 180 && <button type="button" onClick={() => setExpanded(v => !v)} aria-expanded={expanded} className="mt-2 inline-flex w-fit items-center gap-1 text-xs font-medium text-accent hover:underline">{expanded ? "Show less" : "Show more"} {expanded ? <ChevronUp size={13}/> : <ChevronDown size={13}/>}</button>}
+            {description!.length > 180 && <Button type="button" variant="link" size="sm" onClick={() => setExpanded(v => !v)} aria-expanded={expanded} className="mt-2 h-auto w-fit justify-start p-0 text-xs text-accent">{expanded ? "Show less" : "Show more"} {expanded ? <ChevronUp size={13}/> : <ChevronDown size={13}/>}</Button>}
           </>
         ) : <p className="mt-3 text-sm text-[var(--app-muted)]">A new story waiting to be explored.</p>}
         <div className="mt-auto flex items-center justify-between gap-3 border-t border-[var(--app-border)] pt-4 mt-5">
