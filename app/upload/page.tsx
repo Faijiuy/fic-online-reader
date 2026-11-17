@@ -58,7 +58,8 @@ export default function UploadPage() {
   const [error, setError] = useState("");
   const [markdown, setMarkdown] = useState("");
   const [fileName, setFileName] = useState("");
-  const [docxFiles, setDocxFiles] = useState<DocxFile[]>([]);\n  const [createMissingVolumes, setCreateMissingVolumes] = useState(true);
+  const [docxFiles, setDocxFiles] = useState<DocxFile[]>([]);
+  const [createMissingVolumes, setCreateMissingVolumes] = useState(true);
   const [uploadProgress, setUploadProgress] = useState("");
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectSlug, setSelectedProjectSlug] = useState("");
