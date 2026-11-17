@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from "react";
 
 type ThemeMode = "light" | "dark" | "system";
 type Accent = "gold" | "rose" | "blue" | "emerald" | "violet";
-type ThemeContextValue = { mode: ThemeMode; accent: Accent; setMode: (v: ThemeMode) => void; setAccent: (v: Accent) => void };
+type ThemeContextValue = { mode: ThemeMode; accent: Accent; setMode: (value: ThemeMode) => void; setAccent: (value: Accent) => void };
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function useAppearance() {
@@ -16,28 +16,35 @@ export function useAppearance() {
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [mode, setMode] = useState<ThemeMode>("dark");
   const [accent, setAccent] = useState<Accent>("gold");
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    const savedMode = localStorage.getItem("fic-reader-theme") as ThemeMode | null;
-    const savedAccent = localStorage.getItem("fic-reader-accent") as Accent | null;
-    if (savedMode === "light" || savedMode === "dark" || savedMode === "system") setMode(savedMode);
-    if (savedAccent && ["gold", "rose", "blue", "emerald", "violet"].includes(savedAccent)) setAccent(savedAccent);
+    try {
+      const savedMode = localStorage.getItem("fic-reader-theme") as ThemeMode | null;
+      const savedAccent = localStorage.getItem("fic-reader-accent") as Accent | null;
+      if (savedMode === "light" || savedMode === "dark" || savedMode === "system") setMode(savedMode);
+      if (savedAccent && ["gold", "rose", "blue", "emerald", "violet"].includes(savedAccent)) setAccent(savedAccent);
+    } catch { /* Use defaults when browser storage is unavailable. */ }
+    setReady(true);
   }, []);
 
   useEffect(() => {
+    if (!ready) return;
     const root = document.documentElement;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
     const apply = () => {
-      const resolved = mode === "system" ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : mode;
+      const resolved = mode === "system" ? (media.matches ? "dark" : "light") : mode;
       root.dataset.theme = resolved;
       root.dataset.accent = accent;
     };
     apply();
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
     media.addEventListener("change", apply);
-    localStorage.setItem("fic-reader-theme", mode);
-    localStorage.setItem("fic-reader-accent", accent);
+    try {
+      localStorage.setItem("fic-reader-theme", mode);
+      localStorage.setItem("fic-reader-accent", accent);
+    } catch { /* Appearance remains active for this session. */ }
     return () => media.removeEventListener("change", apply);
-  }, [mode, accent]);
+  }, [mode, accent, ready]);
 
   const value = useMemo(() => ({ mode, accent, setMode, setAccent }), [mode, accent]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
