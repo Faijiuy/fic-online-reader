@@ -62,14 +62,14 @@ export default function SettingsPage() {
       <h2 className="mt-2 font-editorial text-2xl">Library theme</h2>
       <p className="mt-2 text-sm text-[var(--app-muted)]">Controls the interface around your books.</p>
       <div className="mt-5 grid gap-3 sm:grid-cols-3">
-        {modes.map(item => <Button key={item.id} type="button" variant="outline" onClick={() => setMode(item.id)} aria-pressed={mode === item.id} className={`flex min-h-14 h-auto items-center justify-between px-4 py-3 text-sm ${mode === item.id ? "border-[var(--app-accent)] bg-[var(--app-soft)] text-accent" : "border-[var(--app-border)]"}`}>
+        {modes.map(item => <Button key={item.id} type="button" variant="outline" onClick={() => setMode(item.id)} aria-pressed={mode === item.id} className={`flex min-h-14 h-auto items-center justify-between px-4 py-3 text-sm !bg-[var(--app-panel)] ${mode === item.id ? "border-[var(--app-accent)] !bg-[var(--app-soft)] text-accent" : "border-[var(--app-border)] !text-[var(--app-muted)] hover:!bg-[var(--app-soft)] hover:!text-[var(--app-fg)]"}`}>
           <span className="flex items-center gap-2"><item.Icon size={17}/>{item.label}</span>{mode === item.id && <Check size={16}/>}
         </Button>)}
       </div>
       <h3 className="mt-8 text-sm font-medium">Accent color</h3>
       <p className="mt-1 text-xs text-[var(--app-muted)]">Used for links, active controls and small highlights.</p>
       <div className="mt-4 flex flex-wrap gap-3">
-        {accents.map(item => <Button key={item.id} type="button" variant="outline" onClick={() => setAccent(item.id)} aria-label={item.label} aria-pressed={accent === item.id} title={item.label} className={`h-auto gap-2 px-3 py-2 text-xs ${accent === item.id ? "border-[var(--app-accent)]" : "border-[var(--app-border)]"}`}>
+        {accents.map(item => <Button key={item.id} type="button" variant="outline" onClick={() => setAccent(item.id)} aria-label={item.label} aria-pressed={accent === item.id} title={item.label} className={`h-auto gap-2 px-3 py-2 text-xs !bg-[var(--app-panel)] ${accent === item.id ? "border-[var(--app-accent)] !text-[var(--app-fg)]" : "border-[var(--app-border)] !text-[var(--app-muted)] hover:!bg-[var(--app-soft)] hover:!text-[var(--app-fg)]"}`}>
           <span className="h-4 w-4 rounded-full" style={{ backgroundColor: item.color }}/>{item.label}{accent === item.id && <Check size={13}/>}
         </Button>)}
       </div>
