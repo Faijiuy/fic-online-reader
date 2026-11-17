@@ -9,11 +9,9 @@ export default async function ProjectsPage() {
   const raw = await readGitHubTextFile("content/projects.json");
   const data = raw ? JSON.parse(raw) as { projects: Project[] } : { projects: [] };
   const projects = data.projects ?? [];
-  return <main className="mx-auto min-h-[65vh] max-w-6xl px-5 py-12 sm:px-8 sm:py-16">
-    <p className="text-[10px] uppercase tracking-[.24em] text-accent">The collection</p>
-    <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
-      <div><h1 className="font-editorial text-4xl sm:text-5xl">Your library</h1><p className="mt-4 max-w-xl text-sm leading-7 text-[var(--app-muted)]">Browse the stories and universes gathered here. Find a familiar world or choose somewhere new to begin.</p></div>
-      <Badge variant="secondary" className="px-3 py-1 font-mono text-sm">{String(projects.length).padStart(2, "0")} projects</Badge>
+  return <main className="collection-page">
+    <div className="page-heading"><div><p className="section-eyebrow">THE COLLECTION</p><h1>Your library</h1><p>Browse the stories and universes gathered here. Find a familiar world or choose somewhere new to begin.</p></div>
+      <Badge variant="secondary" className="collection-count">{String(projects.length).padStart(2, "0")} stories</Badge>
     </div>
     <ProjectLibrary projects={projects}/>
   </main>;

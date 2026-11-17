@@ -284,10 +284,10 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
   const field = "mt-2 min-h-11 w-full border border-[var(--app-border)] bg-[var(--app-bg)] px-3 py-2.5 text-sm text-[var(--app-fg)] outline-none placeholder:text-[var(--app-muted)] focus:border-[var(--app-accent)]";
   const label = "block text-xs font-medium text-[var(--app-muted)]";
 
-  return <main className="mx-auto min-h-[70vh] max-w-5xl px-5 py-10 sm:px-8 sm:py-14">
-    <div className="space-y-2"><p className="text-xs font-medium uppercase tracking-[0.18em] text-primary">{managementOnly ? "Collection management" : "Publish to your library"}</p><h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{managementOnly ? "Manage library" : "Upload content"}</h1><p className="max-w-2xl text-sm leading-6 text-muted-foreground">{managementOnly ? "Update story details and manage your projects, volumes, and chapters." : "Create projects, add volumes, and publish chapters to your fiction library."} Story content is saved directly to MongoDB; publishing does not require a GitHub commit or redeployment.</p></div>
+  return <main className="upload-page">
+    <div className="upload-heading"><p className="section-eyebrow">{managementOnly ? "COLLECTION MANAGEMENT" : "PUBLISH TO YOUR LIBRARY"}</p><h1>{managementOnly ? "Manage your stories" : "Add to your library"}</h1><p>{managementOnly ? "Update story details and manage your projects, volumes, and chapters." : "Create projects, add volumes, and publish new chapters to your fiction library."} Story content is saved directly to MongoDB.</p></div>
 
-    <section className="mt-8 rounded-xl border bg-card p-5 shadow-sm sm:p-6">
+    <section className="upload-panel mt-8 rounded-xl border bg-card p-5 shadow-sm sm:p-6">
       <label className={label} htmlFor="upload-secret">Upload key</label>
       <Input id="upload-secret" type="password" autoComplete="off" value={secret} onChange={e=>updateUploadKey(e.target.value)} placeholder="Enter the upload key configured in Vercel" className={field}/>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><p className="text-xs leading-5 text-zinc-500">Kept in this browser tab for up to 90 minutes. It clears when the tab is closed or the session expires.</p>{secret&&<Button type="button" variant="link" size="sm" onClick={clearUploadKey} className="h-auto p-0 text-xs text-accent">Clear upload key</Button>}</div>
@@ -299,11 +299,11 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
       </div>
     </section>
 
-    <div className="mt-8 inline-flex w-full flex-wrap gap-1 rounded-lg border bg-muted/50 p-1 sm:w-auto" role="tablist" aria-label={managementOnly ? "Management tools" : "Upload type"}>
+    <div className="upload-tabs mt-8 inline-flex w-full flex-wrap gap-1 rounded-lg border bg-muted/50 p-1 sm:w-auto" role="tablist" aria-label={managementOnly ? "Management tools" : "Upload type"}>
       {(managementOnly ? [{id:"settings" as const,title:"Edit settings"},{id:"delete" as const,title:"Delete"}] : [{id:"project" as const,title:"Project"},{id:"volume" as const,title:"Volume"},{id:"chapter" as const,title:"Chapter"}]).map(item=><Button key={item.id} type="button" variant="outline" role="tab" aria-selected={mode===item.id} onClick={()=>{setMode(item.id);setMessage("");setError("");}} className={`h-10 min-w-32 justify-center border-0 px-4 text-sm ${mode===item.id?"bg-background text-foreground shadow-sm":"bg-transparent text-muted-foreground hover:bg-background/70 hover:text-foreground"}`}>{item.title}</Button>)}
     </div>
 
-    <form key={mode} onSubmit={submit} className="mt-4 space-y-6 rounded-xl border bg-card p-5 shadow-sm sm:p-7">
+    <form key={mode} onSubmit={submit} className="upload-form mt-4 space-y-6 rounded-xl border bg-card p-5 shadow-sm sm:p-7">
       {mode === "project" && <>
         <div><label className={label}>Project title</label><Input name="title" required maxLength={180} className={field} placeholder="e.g. The World After Umbrella" onChange={e=>{if(!projectSlugEdited)setProjectSlug(generateSlug(e.target.value));}}/></div>
         <div><label className={label}>Project slug</label><Input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={projectSlug} onChange={e=>{setProjectSlug(e.target.value);setProjectSlugEdited(true);}} className={field} placeholder="auto-generated-from-title"/><p className="mt-1 text-xs text-zinc-500">Lowercase letters, numbers, and hyphens only.</p></div>
@@ -381,7 +381,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
         <div><label className={label}>Chapter title</label><Input name="title" maxLength={240} value={chapterTitle} className={field} placeholder="Chapter 1 — A New Beginning" onChange={e=>{setChapterTitle(e.target.value);if(!chapterSlugEdited)setChapterSlug(generateNumberedSlug(e.target.value, "chapter") || generateSlug(e.target.value));}}/><p className="mt-1 text-xs text-zinc-500">Detected from the uploaded Markdown/text heading or filename. You can edit it.</p></div>
         <div><label className={label}>Chapter slug</label><Input name="slug" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={chapterSlug} onChange={e=>{setChapterSlug(e.target.value);setChapterSlugEdited(true);}} className={field} placeholder="auto-generated-from-title"/><p className="mt-1 text-xs text-zinc-500">Generated from the detected chapter number/title. You can type a custom slug.</p></div>
         <div><label className={label}>Chapter file (.docx, .md, or .txt)</label><div className="mt-2">
-          <input id="chapter-files" type="file" accept=".docx,.md,.txt,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/markdown,text/plain" multiple onChange={e=>loadFiles(e.target.files)} className="peer sr-only"/>
+          <Input id="chapter-files" type="file" accept=".docx,.md,.txt,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/markdown,text/plain" multiple onChange={e=>loadFiles(e.target.files)} className="peer sr-only"/>
           <label htmlFor="chapter-files" className="flex min-h-14 w-full cursor-pointer items-center gap-3 border border-[var(--app-border)] bg-[var(--app-bg)] px-4 py-3 text-sm text-[var(--app-fg)] transition-colors hover:border-[var(--app-accent)] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-[var(--app-accent)]">
             <span className="flex h-10 shrink-0 items-center gap-2 bg-[var(--app-accent)] px-4 text-xs font-semibold text-white"><FileUp size={16}/> Choose files</span>
             <span className="min-w-0 truncate text-[var(--app-muted)]">{docxFiles.length ? `${docxFiles.length} DOCX ${docxFiles.length===1?"file":"files"} selected` : fileName || "DOCX, Markdown, or text files"}</span>

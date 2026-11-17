@@ -27,7 +27,7 @@ export function ProjectLibrary({ projects }: { projects: Project[] }) {
   }, [projects, query, status, sort, universe]);
 
   return <>
-    <Card className="mt-9 grid gap-3 p-4 sm:grid-cols-[minmax(220px,1fr)_repeat(3,minmax(130px,170px))]">
+    <Card className="project-library-filters mt-7 grid gap-3 p-4 sm:grid-cols-[minmax(220px,1fr)_repeat(3,minmax(130px,170px))]">
       <label className="relative block">
         <span className="sr-only">Search projects</span>
         <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--app-muted)]"/>

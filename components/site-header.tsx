@@ -1,0 +1,46 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { BookOpen, Compass, Library, Moon, Settings2, Sun, Upload } from "lucide-react";
+import { useAppearance } from "@/components/theme-provider";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+
+const links = [
+  { href: "/projects", label: "Library", icon: Library },
+  { href: "/search", label: "Discover", icon: Compass },
+  { href: "/upload", label: "Publish", icon: Upload },
+  { href: "/manage", label: "Manage", icon: Settings2 }
+];
+
+export function SiteHeader() {
+  const pathname = usePathname();
+  const { mode, setMode } = useAppearance();
+  const isDark = mode === "dark" || (mode === "system" && typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+
+  return <>
+    <header className="site-header">
+      <div className="site-header-inner">
+        <Link href="/" className="brand" aria-label="Fiction Library home">
+          <span className="brand-mark"><BookOpen size={19} strokeWidth={1.8}/></span>
+          <span className="brand-name">Fiction<span>Library</span></span>
+        </Link>
+        <nav aria-label="Main navigation" className="main-nav">
+          {links.map(({ href, label, icon: Icon }) => <Button key={href} asChild variant="ghost" size="sm" className={cn("nav-link", pathname === href || (href === "/projects" && pathname.startsWith("/projects/")) ? "nav-link-active" : "")}>
+            <Link href={href}><Icon size={15}/>{label}</Link>
+          </Button>)}
+          <Button type="button" variant="ghost" size="icon" className="nav-theme-toggle" aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"} title={isDark ? "Switch to light mode" : "Switch to dark mode"} onClick={() => setMode(isDark ? "light" : "dark")}>
+            {isDark ? <Sun size={17}/> : <Moon size={17}/>}
+          </Button>
+          <Button asChild variant="ghost" size="icon" className="nav-settings"><Link href="/settings" aria-label="Appearance settings" title="Appearance settings"><Settings2 size={17}/></Link></Button>
+        </nav>
+      </div>
+    </header>
+    <nav className="mobile-nav" aria-label="Mobile navigation">
+      {links.map(({ href, label, icon: Icon }) => <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined} className={pathname === href || (href === "/projects" && pathname.startsWith("/projects/")) ? "mobile-nav-link active" : "mobile-nav-link"}>
+        <Icon size={19}/><span>{label}</span>
+      </Link>)}
+    </nav>
+  </>;
+}

@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowUpRight, BookOpen, Settings2 } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, BookOpen, Settings2 } from "lucide-react";
 import { readGitHubTextFile } from "@/lib/github-content";
 import { ReadingProgress } from "@/components/reading-progress";
+import { StoryCover } from "@/components/story-cover";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -19,42 +20,37 @@ export default async function ProjectPage({ params }: { params: { slug: string }
   const project = JSON.parse(raw) as Project;
   const published = project.volumes.reduce((total, volume) => total + volume.chapters.filter(chapter => chapter.published).length, 0);
   const words = project.volumes.reduce((total, volume) => total + volume.chapters.filter(chapter => chapter.published).reduce((sum, chapter) => sum + (chapter.wordCount ?? 0), 0), 0);
+  const firstVolume = project.volumes.find(volume => volume.chapters.some(chapter => chapter.published));
+  const firstChapter = firstVolume?.chapters.find(chapter => chapter.published);
 
-  return <main className="mx-auto min-h-[65vh] max-w-6xl px-5 py-10 sm:px-8 sm:py-14">
-    <Link href="/projects" className="inline-flex items-center gap-2 text-xs text-[var(--app-muted)] transition hover:text-accent">← Back to library</Link>
-    <header className="relative mt-8 overflow-hidden border-y border-[var(--app-border)] py-9 sm:mt-10 sm:py-14">
-      <div aria-hidden="true" className="pointer-events-none absolute -right-8 -top-20 h-64 w-64 rounded-full border border-[var(--app-accent)]/20"/>
-      <div aria-hidden="true" className="pointer-events-none absolute right-10 top-[-54px] h-44 w-44 rounded-full border border-[var(--app-accent)]/20"/>
-      <div className="relative max-w-3xl">
-        <p className="text-[10px] uppercase tracking-[.22em] text-accent">{project.universe?.join(" × ") || "Fiction project"}</p>
-        <h1 className="mt-4 break-words font-editorial text-4xl leading-tight sm:text-6xl">{project.title}</h1>
-        <p className="mt-6 whitespace-pre-line text-sm leading-7 text-[var(--app-muted)] sm:text-base sm:leading-8">{project.description}</p>
-        <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-[var(--app-border)] pt-5 text-xs text-[var(--app-muted)]">
-          <span>{project.status || "In collection"}</span><span>{project.volumes.length} volumes</span><span>{published} published chapters</span>{words > 0 && <span>{words.toLocaleString()} words</span>}
+  return <main className="detail-page">
+    <Button asChild variant="ghost" size="sm" className="detail-back"><Link href="/projects"><ArrowLeft size={15}/> Back to library</Link></Button>
+    <section className="detail-hero">
+      <div className="detail-cover-wrap"><StoryCover title={project.title} universe={project.universe} slug={slug}/></div>
+      <div className="detail-intro">
+        <p className="section-eyebrow">STORY DETAILS</p>
+        <h1>{project.title}</h1>
+        <div className="detail-tags">{project.universe?.map(value => <Badge key={value} variant="secondary">{value}</Badge>)}<Badge variant="outline">{project.status || "In collection"}</Badge></div>
+        <p className="detail-synopsis">{project.description}</p>
+        <div className="detail-stats"><span><strong>{project.volumes.length}</strong> volumes</span><span><strong>{published}</strong> chapters</span>{words > 0 && <span><strong>{words.toLocaleString()}</strong> words</span>}</div>
+        <div className="detail-actions">
+          {firstVolume && firstChapter && <Button asChild size="lg"><Link href={`/read/${slug}/${firstVolume.slug}/${firstChapter.slug}`}><BookOpen size={16}/> Start reading</Link></Button>}
+          <Button asChild variant="outline" size="lg"><Link href={`/upload?mode=settings&project=${encodeURIComponent(slug)}`}><Settings2 size={16}/> Edit story</Link></Button>
         </div>
-        <Button asChild variant="outline" className="mt-6"><Link href={`/upload?mode=settings&project=${encodeURIComponent(slug)}`}><Settings2 size={15}/> Edit project settings</Link></Button>
       </div>
-    </header>
+    </section>
 
-    <section className="mt-12 sm:mt-16">
-      <div className="mb-7 flex items-end justify-between gap-4"><div><p className="text-[10px] uppercase tracking-[.22em] text-accent">Reading order</p><h2 className="mt-2 font-editorial text-3xl sm:text-4xl">Volumes & chapters</h2></div><BookOpen className="text-accent" size={23}/></div>
-      <div className="space-y-8">
+    <section className="volume-section">
+      <div className="section-heading-row"><div><p className="section-eyebrow">READING ORDER</p><h2>Volumes & chapters</h2><p>Pick up where you left off or begin at the beginning.</p></div><BookOpen size={21} className="text-primary"/></div>
+      <div className="volume-list">
         {project.volumes.map((volume, index) => {
           const chapters = volume.chapters.filter(chapter => chapter.published);
-          return <Card key={volume.slug} className="p-5 sm:p-6">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div><p className="text-[10px] uppercase tracking-[.18em] text-[var(--app-muted)]">Volume {String(index + 1).padStart(2, "0")}</p><h3 className="mt-2 font-editorial text-2xl sm:text-3xl">{volume.title}</h3>{volume.description && <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--app-muted)]">{volume.description}</p>}</div>
-              <div className="min-w-[150px]"><Badge variant="secondary">{chapters.length} {chapters.length === 1 ? "chapter" : "chapters"}</Badge><ReadingProgress chapterKeys={chapters.map(chapter => `${slug}:${volume.slug}:${chapter.slug}`)} label="Volume reading progress"/></div>
-            </div>
-            {chapters.length ? <div className="mt-5 divide-y divide-border rounded-lg border">
-              {chapters.map((chapter, chapterIndex) => <Button key={chapter.slug} asChild variant="ghost" className="group flex h-auto min-h-[58px] w-full justify-start rounded-none px-3 py-3 text-left font-normal"> <Link href={`/read/${slug}/${volume.slug}/${chapter.slug}`}>
-                <span className="w-8 shrink-0 font-editorial text-sm text-[var(--app-muted)]">{String(chapterIndex + 1).padStart(2, "0")}</span>
-                <span className="min-w-0 flex-1 text-sm">{chapter.title}</span>
-                {chapter.wordCount ? <span className="hidden shrink-0 text-[11px] text-[var(--app-muted)] sm:block">{chapter.wordCount.toLocaleString()} words</span> : null}
-                <ArrowUpRight size={15} className="shrink-0 text-[var(--app-muted)] transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5"/>
-              </Link></Button>)}
-            </div> : <p className="mt-4 text-sm text-muted-foreground">No published chapters in this volume yet.</p>}
-          </Card>;
+          return <Card key={volume.slug} className="volume-card"><CardContent className="p-5 sm:p-6">
+            <div className="volume-heading"><div><p className="section-eyebrow">VOLUME {String(index + 1).padStart(2, "0")}</p><h3>{volume.title}</h3>{volume.description && <p className="volume-description">{volume.description}</p>}</div><div className="volume-summary"><Badge variant="secondary">{chapters.length} {chapters.length === 1 ? "chapter" : "chapters"}</Badge><ReadingProgress chapterKeys={chapters.map(chapter => `${slug}:${volume.slug}:${chapter.slug}`)} label="Reading progress"/></div></div>
+            {chapters.length ? <div className="chapter-list">{chapters.map((chapter, chapterIndex) => <Button key={chapter.slug} asChild variant="ghost" className="chapter-row group"><Link href={`/read/${slug}/${volume.slug}/${chapter.slug}`}>
+              <span className="chapter-number">{String(chapterIndex + 1).padStart(2, "0")}</span><span className="chapter-title">{chapter.title}</span>{chapter.wordCount ? <span className="chapter-word-count">{chapter.wordCount.toLocaleString()} words</span> : null}<ArrowUpRight size={16} className="chapter-arrow"/>
+            </Link></Button>)}</div> : <p className="empty-volume">No published chapters in this volume yet.</p>}
+          </CardContent></Card>;
         })}
       </div>
     </section>

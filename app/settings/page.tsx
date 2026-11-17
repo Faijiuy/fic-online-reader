@@ -11,11 +11,11 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Label } from "@/components/ui/label";
 
 const accents = [
-  { id: "gold", label: "Warm gold", color: "#98794d" },
-  { id: "rose", label: "Rose", color: "#c77f88" },
-  { id: "blue", label: "Ocean blue", color: "#7898b7" },
-  { id: "emerald", label: "Emerald", color: "#719b83" },
-  { id: "violet", label: "Violet", color: "#9b8bb7" }
+  { id: "gold", label: "Warm gold", color: "#b28a52" },
+  { id: "rose", label: "Rose", color: "#c77f98" },
+  { id: "blue", label: "Ocean blue", color: "#7c9ec5" },
+  { id: "emerald", label: "Emerald", color: "#6eaa91" },
+  { id: "violet", label: "Violet", color: "#9b86df" }
 ] as const;
 type ReaderTheme = "light" | "dark" | "sepia";
 type ReaderFont = "Georgia" | "Palatino Linotype" | "Arial" | "system-ui";
@@ -54,12 +54,10 @@ export default function SettingsPage() {
   }
 
   const modes = [{ id: "light", label: "Light", Icon: Sun }, { id: "dark", label: "Dark", Icon: Moon }, { id: "system", label: "System", Icon: Monitor }] as const;
-  return <main className="mx-auto min-h-[65vh] max-w-4xl px-5 py-12 sm:px-8 sm:py-16">
-    <p className="text-[10px] uppercase tracking-[.24em] text-accent">Your reading environment</p>
-    <h1 className="mt-3 font-editorial text-4xl sm:text-5xl">Preferences</h1>
-    <p className="mt-4 max-w-2xl text-sm leading-7 text-[var(--app-muted)]">Set the atmosphere of the library, then fine-tune the page where your stories live. Preferences are saved in this browser.</p>
+  return <main className="collection-page settings-page">
+    <div className="page-heading"><div><p className="section-eyebrow">YOUR READING ENVIRONMENT</p><h1>Preferences</h1><p>Set the atmosphere of the library, then fine-tune the page where your stories live. Preferences are saved in this browser.</p></div></div>
 
-    <Card className="mt-10"><CardHeader><CardTitle>Application appearance</CardTitle><CardDescription>Control the look and feel of the library interface.</CardDescription></CardHeader><CardContent>
+    <Card className="settings-card"><CardHeader><CardTitle>Application appearance</CardTitle><CardDescription>Control the look and feel of the library interface.</CardDescription></CardHeader><CardContent>
       <p className="text-[10px] uppercase tracking-[.2em] text-accent">01 · Application appearance</p>
       <h2 className="mt-2 font-editorial text-2xl">Library theme</h2>
       <p className="mt-2 text-sm text-[var(--app-muted)]">Controls the interface around your books.</p>
@@ -75,7 +73,7 @@ export default function SettingsPage() {
           <span className="h-4 w-4 rounded-full" style={{ backgroundColor: item.color }}/>{item.label}{accent === item.id && <Check size={13}/>}
         </Button>)}
       </div>
-    </CardContent></Card><Card className="mt-5"><CardHeader><CardTitle>Your reading page</CardTitle><CardDescription>Fine-tune typography and page tone for long reading sessions.</CardDescription></CardHeader><CardContent>
+    </CardContent></Card><Card className="settings-card"><CardHeader><CardTitle>Your reading page</CardTitle><CardDescription>Fine-tune typography and page tone for long reading sessions.</CardDescription></CardHeader><CardContent>
       <p className="text-[10px] uppercase tracking-[.2em] text-accent">02 · Reading appearance</p>
       <h2 className="mt-2 font-editorial text-2xl">Your reading page</h2>
       <p className="mt-2 text-sm text-[var(--app-muted)]">These settings are shared with the controls inside every chapter.</p>

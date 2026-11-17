@@ -1,7 +1,9 @@
 import Link from "next/link";
-import { ArrowRight, BookOpen, Sparkles } from "lucide-react";
+import { ArrowRight, BookOpen, Search, Sparkles } from "lucide-react";
 import { readGitHubTextFile } from "@/lib/github-content";
 import { ProjectCard } from "@/components/project-card";
+import { StoryCover } from "@/components/story-cover";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 
@@ -12,26 +14,33 @@ export default async function HomePage() {
   const raw = await readGitHubTextFile("content/projects.json");
   const data = raw ? JSON.parse(raw) as { projects: Project[] } : { projects: [] };
   const projects = data.projects ?? [];
-  return <main>
-    <section className="relative overflow-hidden border-b border-[var(--app-border)]">
-      <div aria-hidden="true" className="pointer-events-none absolute -right-36 top-[-180px] h-[520px] w-[520px] rounded-full border border-[var(--app-accent)]/15"/>
-      <div aria-hidden="true" className="pointer-events-none absolute -right-16 top-[-100px] h-[360px] w-[360px] rounded-full border border-[var(--app-accent)]/15"/>
-      <div className="relative mx-auto max-w-6xl px-5 py-20 sm:px-8 sm:py-28 lg:py-32">
-        <p className="flex items-center gap-2 text-[10px] uppercase tracking-[.25em] text-accent"><Sparkles size={13}/> A personal fiction collection</p>
-        <h1 className="mt-7 max-w-4xl font-editorial text-5xl leading-[1.08] sm:text-6xl lg:text-7xl">A library of <span className="text-accent italic">worlds</span>,<br/>made to be returned to.</h1>
-        <p className="mt-7 max-w-xl text-sm leading-7 text-[var(--app-muted)] sm:text-base sm:leading-8">A considered home for long-form stories, expansive universes, and the chapters that bring them to life.</p>
-        <div className="mt-9 flex flex-wrap items-center gap-5">
-          <Button asChild size="lg"><Link href="/projects">Enter the library <ArrowRight size={15}/></Link></Button>
-          <span className="text-xs text-[var(--app-muted)]">{projects.length} {projects.length === 1 ? "project" : "projects"} in your collection</span>
+  const featured = projects[0];
+
+  return <main className="home-page">
+    <section className="home-hero">
+      <div className="home-hero-copy">
+        <Badge variant="secondary" className="home-kicker"><Sparkles size={13}/> YOUR PERSONAL STORY SHELF</Badge>
+        <h1>Find a world.<br/><em>Stay awhile.</em></h1>
+        <p>A thoughtful home for the stories you love, the chapters you return to, and the next place your imagination takes you.</p>
+        <div className="home-hero-actions">
+          <Button asChild size="lg"><Link href="/projects">Explore the library <ArrowRight size={16}/></Link></Button>
+          <Button asChild variant="outline" size="lg"><Link href="/search"><Search size={16}/> Find a story</Link></Button>
         </div>
+        <div className="home-hero-meta"><span><strong>{String(projects.length).padStart(2, "0")}</strong> stories</span><span className="home-meta-dot"/><span>Made for long reads</span></div>
       </div>
+      {featured ? <Link href={`/projects/${featured.slug}`} className="home-featured-book" aria-label={`Open ${featured.title}`}>
+        <StoryCover title={featured.title} universe={featured.universe} slug={featured.slug}/>
+        <div className="featured-book-caption"><span>START HERE</span><strong>{featured.title}</strong><small>{featured.universe?.[0] || "Featured story"}</small></div>
+      </Link> : <Card className="home-empty-feature"><CardContent className="grid justify-items-center p-10 text-center"><BookOpen size={32} className="text-primary"/><p className="mt-4 font-editorial text-2xl">Your next favorite starts here</p><p className="mt-2 max-w-xs text-sm text-muted-foreground">Stories will appear on your shelf as they are added.</p></CardContent></Card>}
+      <span aria-hidden="true" className="home-hero-glow"/>
     </section>
-    <section className="mx-auto max-w-6xl px-5 py-14 sm:px-8 sm:py-20">
-      <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-        <div><p className="text-[10px] uppercase tracking-[.22em] text-accent">The collection</p><h2 className="mt-3 font-editorial text-3xl sm:text-4xl">Stories to step into</h2><p className="mt-3 text-sm text-[var(--app-muted)]">Your projects, gathered in one place.</p></div>
-        <Link href="/projects" className="inline-flex items-center gap-2 pb-1 text-xs font-semibold text-accent hover:underline">Browse all <ArrowRight size={14}/></Link>
+
+    <section className="home-library-section">
+      <div className="section-heading-row">
+        <div><p className="section-eyebrow">YOUR COLLECTION</p><h2>Stories to step into</h2><p>Browse your shelf and pick up where curiosity takes you.</p></div>
+        <Button asChild variant="ghost" className="section-view-all"><Link href="/projects">View all stories <ArrowRight size={15}/></Link></Button>
       </div>
-      {projects.length === 0 ? <Card className="border-dashed"><CardContent className="px-6 py-14 text-center"><BookOpen className="mx-auto text-primary" size={25}/><h3 className="mt-4 font-editorial text-2xl">Your library is ready</h3><p className="mt-2 text-sm text-muted-foreground">Approved projects will appear here when added.</p></CardContent></Card> : <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{projects.slice(0, 3).map(project => <ProjectCard key={project.slug} {...project}/>)}</div>}
+      {projects.length ? <div className="project-grid">{projects.slice(0, 3).map(project => <ProjectCard key={project.slug} {...project}/>)}</div> : <Card className="border-dashed"><CardContent className="px-6 py-14 text-center"><BookOpen className="mx-auto text-primary" size={25}/><h3 className="mt-4 font-editorial text-2xl">Your library is ready</h3><p className="mt-2 text-sm text-muted-foreground">Add your first project to start building your collection.</p></CardContent></Card>}
     </section>
   </main>;
 }
