@@ -17,8 +17,9 @@ type Props = { markdown: string; projectSlug: string; volumeSlug: string; chapte
 const DEFAULTS: Preferences = { fontSize: 19, lineHeight: 1.85, paragraphSpace: 1.45, font: "Georgia", theme: "sepia" };
 const STORAGE_KEY = "fiction-reader-preferences-v2";
 
-function headingId(children: React.ReactNode) {
-  return String(children).toLowerCase().replace(/[^a-z0-9\s-]/g, "").trim().replace(/\s+/g, "-");
+function headingId(children: ReactNode) {
+  const text = Children.toArray(children).map(child => typeof child === "string" || typeof child === "number" ? String(child) : "").join("");
+  return text.toLowerCase().replace(/[^a-z0-9\s-]/g, "").trim().replace(/\s+/g, "-");
 }
 
 const markdownComponents: Components = {
