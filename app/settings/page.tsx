@@ -1,46 +1,93 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { Check, Monitor, Moon, Sun } from "lucide-react";
 import { useAppearance } from "@/components/theme-provider";
 
 const accents = [
-  { id: "gold", label: "Warm gold", color: "#d6b887" },
-  { id: "rose", label: "Rose", color: "#e58b9b" },
-  { id: "blue", label: "Ocean blue", color: "#79aee8" },
-  { id: "emerald", label: "Emerald", color: "#70c5a1" },
-  { id: "violet", label: "Violet", color: "#ad97e8" },
+  { id: "gold", label: "Warm gold", color: "#98794d" },
+  { id: "rose", label: "Rose", color: "#c77f88" },
+  { id: "blue", label: "Ocean blue", color: "#7898b7" },
+  { id: "emerald", label: "Emerald", color: "#719b83" },
+  { id: "violet", label: "Violet", color: "#9b8bb7" }
 ] as const;
+type ReaderTheme = "light" | "dark" | "sepia";
+type ReaderFont = "Georgia" | "Palatino Linotype" | "Arial" | "system-ui";
+type ReaderPreferences = { fontSize: number; lineHeight: number; paragraphSpace: number; font: ReaderFont; theme: ReaderTheme };
+const READER_KEY = "fiction-reader-preferences-v2";
+const READER_DEFAULTS: ReaderPreferences = { fontSize: 19, lineHeight: 1.85, paragraphSpace: 1.45, font: "Georgia", theme: "sepia" };
 
 export default function SettingsPage() {
   const { mode, accent, setMode, setAccent } = useAppearance();
-  return (
-    <main className="mx-auto min-h-[65vh] max-w-3xl px-5 py-12 sm:px-6 sm:py-16">
-      <p className="text-xs uppercase tracking-[.25em] text-accent">Personalize your library</p>
-      <h1 className="mt-3 font-display text-4xl sm:text-5xl">Appearance</h1>
-      <p className="mt-4 text-sm leading-6 text-zinc-400">Choose how the library and reading experience look on this device. Your preferences are saved automatically in this browser.</p>
-      <section className="mt-9 rounded-2xl border border-white/10 bg-panel p-5 sm:p-7">
-        <h2 className="font-display text-xl">Color mode</h2>
-        <div className="mt-4 grid gap-3 sm:grid-cols-3">
-          {([{id:"light",label:"Light",Icon:Sun},{id:"dark",label:"Dark",Icon:Moon},{id:"system",label:"System",Icon:Monitor}] as const).map(item => (
-            <button key={item.id} type="button" onClick={() => setMode(item.id)} aria-pressed={mode === item.id} className={`flex min-h-14 items-center justify-between rounded-xl border px-4 py-3 text-sm ${mode === item.id ? "border-accent bg-accent/10 text-accent" : "border-white/10 hover:border-accent/60"}`}>
-              <span className="flex items-center gap-2"><item.Icon size={17}/>{item.label}</span>{mode === item.id && <Check size={17}/>}
-            </button>
-          ))}
-        </div>
-      </section>
-      <section className="mt-5 rounded-2xl border border-white/10 bg-panel p-5 sm:p-7">
-        <h2 className="font-display text-xl">Accent color</h2>
-        <p className="mt-2 text-sm text-zinc-400">Used for highlights, links, and important actions.</p>
-        <div className="mt-5 flex flex-wrap gap-3">
-          {accents.map(item => (
-            <button key={item.id} type="button" onClick={() => setAccent(item.id)} aria-label={item.label} aria-pressed={accent === item.id} title={item.label} className={`flex items-center gap-2 rounded-full border px-3 py-2 text-xs ${accent === item.id ? "border-accent" : "border-white/10"}`}>
-              <span className="h-5 w-5 rounded-full" style={{backgroundColor:item.color}} />{item.label}{accent === item.id && <Check size={14}/>}
-            </button>
-          ))}
-        </div>
-      </section>
-      <Link href="/" className="mt-8 inline-flex text-sm text-accent hover:underline">← Back to library</Link>
-    </main>
-  );
+  const [reader, setReader] = useState<ReaderPreferences>(READER_DEFAULTS);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(READER_KEY);
+      if (saved) {
+        const value = JSON.parse(saved) as Partial<ReaderPreferences>;
+        setReader({
+          fontSize: Math.min(27, Math.max(15, Number(value.fontSize) || 19)),
+          lineHeight: [1.55, 1.7, 1.85, 2, 2.1].includes(Number(value.lineHeight)) ? Number(value.lineHeight) : 1.85,
+          paragraphSpace: [1, 1.25, 1.45, 1.7, 2].includes(Number(value.paragraphSpace)) ? Number(value.paragraphSpace) : 1.45,
+          font: ["Georgia", "Palatino Linotype", "Arial", "system-ui"].includes(value.font || "") ? value.font as ReaderFont : "Georgia",
+          theme: ["light", "dark", "sepia"].includes(value.theme || "") ? value.theme as ReaderTheme : "sepia"
+        });
+      }
+    } catch { /* Use default reading preferences. */ }
+    setReady(true);
+  }, []);
+
+  function updateReader<K extends keyof ReaderPreferences>(key: K, value: ReaderPreferences[K]) {
+    setReader(current => {
+      const next = { ...current, [key]: value };
+      try { localStorage.setItem(READER_KEY, JSON.stringify(next)); } catch { /* Keep the current session preference. */ }
+      return next;
+    });
+  }
+
+  const modes = [{ id: "light", label: "Light", Icon: Sun }, { id: "dark", label: "Dark", Icon: Moon }, { id: "system", label: "System", Icon: Monitor }] as const;
+  return <main className="mx-auto min-h-[65vh] max-w-4xl px-5 py-12 sm:px-8 sm:py-16">
+    <p className="text-[10px] uppercase tracking-[.24em] text-accent">Your reading environment</p>
+    <h1 className="mt-3 font-editorial text-4xl sm:text-5xl">Preferences</h1>
+    <p className="mt-4 max-w-2xl text-sm leading-7 text-[var(--app-muted)]">Set the atmosphere of the library, then fine-tune the page where your stories live. Preferences are saved in this browser.</p>
+
+    <section className="mt-10 border-y border-[var(--app-border)] py-7">
+      <p className="text-[10px] uppercase tracking-[.2em] text-accent">01 · Application appearance</p>
+      <h2 className="mt-2 font-editorial text-2xl">Library theme</h2>
+      <p className="mt-2 text-sm text-[var(--app-muted)]">Controls the interface around your books.</p>
+      <div className="mt-5 grid gap-3 sm:grid-cols-3">
+        {modes.map(item => <button key={item.id} type="button" onClick={() => setMode(item.id)} aria-pressed={mode === item.id} className={`flex min-h-14 items-center justify-between border px-4 py-3 text-sm transition ${mode === item.id ? "border-[var(--app-accent)] bg-[var(--app-soft)] text-accent" : "border-[var(--app-border)] hover:border-[var(--app-accent)]"}`}>
+          <span className="flex items-center gap-2"><item.Icon size={17}/>{item.label}</span>{mode === item.id && <Check size={16}/>}
+        </button>)}
+      </div>
+      <h3 className="mt-8 text-sm font-medium">Accent color</h3>
+      <p className="mt-1 text-xs text-[var(--app-muted)]">Used for links, active controls and small highlights.</p>
+      <div className="mt-4 flex flex-wrap gap-3">
+        {accents.map(item => <button key={item.id} type="button" onClick={() => setAccent(item.id)} aria-label={item.label} aria-pressed={accent === item.id} title={item.label} className={`flex items-center gap-2 border px-3 py-2 text-xs ${accent === item.id ? "border-[var(--app-accent)]" : "border-[var(--app-border)]"}`}>
+          <span className="h-4 w-4 rounded-full" style={{ backgroundColor: item.color }}/>{item.label}{accent === item.id && <Check size={13}/>}
+        </button>)}
+      </div>
+    </section>
+
+    <section className="border-b border-[var(--app-border)] py-7">
+      <p className="text-[10px] uppercase tracking-[.2em] text-accent">02 · Reading appearance</p>
+      <h2 className="mt-2 font-editorial text-2xl">Your reading page</h2>
+      <p className="mt-2 text-sm text-[var(--app-muted)]">These settings are shared with the controls inside every chapter.</p>
+      <div className="mt-6 grid gap-5 sm:grid-cols-2">
+        <label className="reader-setting-label">Reading typeface<select value={reader.font} onChange={event => updateReader("font", event.target.value as ReaderFont)} className="reader-select"><option value="Georgia">Georgia</option><option value="Palatino Linotype">Palatino</option><option value="Arial">Sans serif</option><option value="system-ui">System</option></select></label>
+        <label className="reader-setting-label">Font size · {reader.fontSize}px<input type="range" min="15" max="27" value={reader.fontSize} onChange={event => updateReader("fontSize", Number(event.target.value))} className="mt-3 w-full accent-[var(--app-accent)]"/></label>
+        <label className="reader-setting-label">Line spacing<select value={reader.lineHeight} onChange={event => updateReader("lineHeight", Number(event.target.value))} className="reader-select"><option value="1.55">Compact</option><option value="1.7">Close</option><option value="1.85">Comfortable</option><option value="2">Relaxed</option><option value="2.1">Wide</option></select></label>
+        <label className="reader-setting-label">Paragraph spacing<select value={reader.paragraphSpace} onChange={event => updateReader("paragraphSpace", Number(event.target.value))} className="reader-select"><option value="1">Compact</option><option value="1.25">Close</option><option value="1.45">Comfortable</option><option value="1.7">Relaxed</option><option value="2">Wide</option></select></label>
+      </div>
+      <h3 className="mt-7 text-sm font-medium">Reading page tone</h3>
+      <div className="mt-3 grid grid-cols-3 gap-3">
+        {(["light", "sepia", "dark"] as ReaderTheme[]).map(theme => <button key={theme} type="button" onClick={() => updateReader("theme", theme)} aria-pressed={reader.theme === theme} className={`reader-theme-choice reader-choice-${theme} min-h-12 ${reader.theme === theme ? "reader-choice-active" : ""}`}>{theme[0].toUpperCase() + theme.slice(1)}</button>)}
+      </div>
+      <p className="mt-4 text-xs text-[var(--app-muted)]">{ready ? "Your reading preferences are saved." : "Loading saved preferences…"}</p>
+    </section>
+    <Link href="/projects" className="mt-7 inline-flex text-xs text-accent hover:underline">← Return to library</Link>
+  </main>;
 }
