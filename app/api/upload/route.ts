@@ -350,7 +350,12 @@ export async function POST(request: NextRequest) {
           await projects.deleteOne({ slug: target.projectSlug });
           await chapters.deleteMany({ projectSlug: target.projectSlug });
         } else if (target.kind === "volume") {
-          await projects.updateOne({ slug: target.projectSlug }, { $pull: { volumes: { slug: target.volumeSlug } }, $set: { updatedAt: new Date() } });
+          const project = await projects.findOne({ slug: target.projectSlug });
+          if (project) {
+            project.volumes = project.volumes.filter((item: any) => item.slug !== target.volumeSlug);
+            project.updatedAt = new Date();
+            await projects.replaceOne({ slug: target.projectSlug }, project);
+          }
           await chapters.deleteMany({ projectSlug: target.projectSlug, volumeSlug: target.volumeSlug });
         } else {
           const project = await projects.findOne({ slug: target.projectSlug });
