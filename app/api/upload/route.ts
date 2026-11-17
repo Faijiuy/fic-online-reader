@@ -237,7 +237,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ message: "Chapter “" + title + "” uploaded and published.", wordCount: count });
     }
 
-    if (action === "upload-chapter-batch") {
+    // Local MCP publisher: validate and publish a 1–3 chapter Markdown batch.\n    if (action === "upload-chapter-batch") {
       const projectSlug = slugOrThrow(body.projectSlug, "Project slug");
       const volumeSlug = slugOrThrow(body.volumeSlug, "Volume slug");
       if (!Array.isArray(body.chapters) || body.chapters.length < 1 || body.chapters.length > 3) {
