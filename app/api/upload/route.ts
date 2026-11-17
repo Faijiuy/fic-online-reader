@@ -59,8 +59,8 @@ function decodeXml(value: string): string {
     .replace(/&apos;/g, "'").replace(/&amp;/g, "&");
 }
 function extractDocxParagraphs(base64: string): string[] {
-  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(base64) || base64.length > 3_400_000) {
-    throw new Error("The Word file is invalid or exceeds the 2.5 MB limit.");
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(base64) || base64.length > 2_800_000) {
+    throw new Error("The Word file is invalid or exceeds the 2 MB limit.");
   }
   const zip = Buffer.from(base64, "base64");
   let eocd = -1;
@@ -188,7 +188,7 @@ export async function POST(request: NextRequest) {
     if (action === "upload-docx-batch") {
       const projectSlug = slugOrThrow(body.projectSlug, "Project slug");
       const volumeSlug = slugOrThrow(body.volumeSlug, "Volume slug");
-      const docxBase64 = requiredText(body.docxBase64, "Word document", 3_400_000);
+      const docxBase64 = requiredText(body.docxBase64, "Word document", 2_800_000);
       const path = `content/projects/${projectSlug}/project.json`;
       const { data: project, sha } = await readJson(path);
       const volume = project.volumes.find((item: { slug: string }) => item.slug === volumeSlug);
