@@ -187,7 +187,7 @@ export async function GET() {
     const projects = await Promise.all(index.projects.map(async (item: { slug: string; title: string }) => {
       try {
         const { data: project } = await readJson(`content/projects/${item.slug}/project.json`);
-        return { slug: item.slug, title: project.title ?? item.title, description: project.description ?? "", universe: project.universe ?? [], status: project.status ?? "In progress", volumes: (project.volumes ?? []).map((volume: { slug: string; title: string; description?: string }) => ({ slug: volume.slug, title: volume.title, description: volume.description ?? "" })) };
+        return { slug: item.slug, title: project.title ?? item.title, description: project.description ?? "", universe: project.universe ?? [], status: project.status ?? "In progress", volumes: (project.volumes ?? []).map((volume: { slug: string; title: string; description?: string; chapters?: { slug: string; title: string }[] }) => ({ slug: volume.slug, title: volume.title, description: volume.description ?? "", chapters: volume.chapters ?? [] })) };
       } catch {
         return { slug: item.slug, title: item.title, volumes: [] };
       }
