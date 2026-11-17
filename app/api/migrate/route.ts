@@ -3,7 +3,6 @@ import { getDatabase } from "@/lib/mongodb";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
 
 const owner = process.env.GITHUB_OWNER || "Faijiuy";
 const repo = process.env.GITHUB_REPO || "fic-online-reader";
