@@ -112,7 +112,26 @@
     {
       "slug": "volume-3",
       "title": "Volume III — EIGHT FAMILIAR FACES",
-      "chapters": []
+      "chapters": [
+        {
+          "slug": "chapter-22",
+          "title": "Chapter 22 — THE MAN IN THE RED LIGHT",
+          "wordCount": 2840,
+          "published": true
+        },
+        {
+          "slug": "chapter-23",
+          "title": "Chapter 23 — A NAME HE DOES NOT KNOW",
+          "wordCount": 2779,
+          "published": true
+        },
+        {
+          "slug": "chapter-24",
+          "title": "Chapter 24 — THE ROAD BACK",
+          "wordCount": 2903,
+          "published": true
+        }
+      ]
     },
     {
       "slug": "volume-4",
