@@ -40,7 +40,7 @@ DOCX originals will be preserved alongside web-readable Markdown once binary upl
 
 ## Privacy and deployment
 
-This GitHub repository is private. **A private repository does not make a deployed website private.** Before deploying any story content, configure Vercel Deployment Protection or implement and test reader authentication. Do not deploy manuscripts to a publicly accessible URL.
+This GitHub repository is private. The app also includes HTTP Basic Authentication middleware for all reader routes. In Vercel → Project → Settings → Environment Variables, set `READER_PASSWORD` (required) and optionally `READER_USERNAME` (defaults to `reader`) for Production, Preview, and Development as appropriate, then redeploy. Until `READER_PASSWORD` exists, the app fails closed with HTTP 503; once configured, browsers prompt for credentials. Use a unique, strong password and do not commit it to Git. This application-level protection is separate from Vercel Deployment Protection. Do not publish manuscripts until you have tested the login prompt in a private/incognito window.
 
 ## Roadmap
 
