@@ -16,6 +16,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <nav aria-label="Main navigation" className="flex flex-wrap items-center gap-x-5 gap-y-3 text-sm text-zinc-400">
           <Link href="/projects" className="py-1 hover:text-white">Projects</Link>
           <Link href="/search" className="py-1 hover:text-white">Search</Link>
+          <Link href="/upload" className="py-1 hover:text-white">Upload</Link>
           <a href="https://github.com/Faijiuy/fic-online-reader" target="_blank" rel="noreferrer" aria-label="GitHub" className="py-1"><Github size={19}/></a>
         </nav>
       </div>
