@@ -4,6 +4,9 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Check, Monitor, Moon, Sun } from "lucide-react";
 import { useAppearance } from "@/components/theme-provider";
+import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
+import { Slider } from "@/components/ui/slider";
 
 const accents = [
   { id: "gold", label: "Warm gold", color: "#98794d" },
@@ -59,16 +62,16 @@ export default function SettingsPage() {
       <h2 className="mt-2 font-editorial text-2xl">Library theme</h2>
       <p className="mt-2 text-sm text-[var(--app-muted)]">Controls the interface around your books.</p>
       <div className="mt-5 grid gap-3 sm:grid-cols-3">
-        {modes.map(item => <button key={item.id} type="button" onClick={() => setMode(item.id)} aria-pressed={mode === item.id} className={`flex min-h-14 items-center justify-between border px-4 py-3 text-sm transition ${mode === item.id ? "border-[var(--app-accent)] bg-[var(--app-soft)] text-accent" : "border-[var(--app-border)] hover:border-[var(--app-accent)]"}`}>
+        {modes.map(item => <Button key={item.id} type="button" variant="outline" onClick={() => setMode(item.id)} aria-pressed={mode === item.id} className={`flex min-h-14 h-auto items-center justify-between px-4 py-3 text-sm ${mode === item.id ? "border-[var(--app-accent)] bg-[var(--app-soft)] text-accent" : "border-[var(--app-border)]"}`}>
           <span className="flex items-center gap-2"><item.Icon size={17}/>{item.label}</span>{mode === item.id && <Check size={16}/>}
-        </button>)}
+        </Button>)}
       </div>
       <h3 className="mt-8 text-sm font-medium">Accent color</h3>
       <p className="mt-1 text-xs text-[var(--app-muted)]">Used for links, active controls and small highlights.</p>
       <div className="mt-4 flex flex-wrap gap-3">
-        {accents.map(item => <button key={item.id} type="button" onClick={() => setAccent(item.id)} aria-label={item.label} aria-pressed={accent === item.id} title={item.label} className={`flex items-center gap-2 border px-3 py-2 text-xs ${accent === item.id ? "border-[var(--app-accent)]" : "border-[var(--app-border)]"}`}>
+        {accents.map(item => <Button key={item.id} type="button" variant="outline" onClick={() => setAccent(item.id)} aria-label={item.label} aria-pressed={accent === item.id} title={item.label} className={`h-auto gap-2 px-3 py-2 text-xs ${accent === item.id ? "border-[var(--app-accent)]" : "border-[var(--app-border)]"}`}>
           <span className="h-4 w-4 rounded-full" style={{ backgroundColor: item.color }}/>{item.label}{accent === item.id && <Check size={13}/>}
-        </button>)}
+        </Button>)}
       </div>
     </section>
 
@@ -77,14 +80,14 @@ export default function SettingsPage() {
       <h2 className="mt-2 font-editorial text-2xl">Your reading page</h2>
       <p className="mt-2 text-sm text-[var(--app-muted)]">These settings are shared with the controls inside every chapter.</p>
       <div className="mt-6 grid gap-5 sm:grid-cols-2">
-        <label className="reader-setting-label">Reading typeface<select value={reader.font} onChange={event => updateReader("font", event.target.value as ReaderFont)} className="reader-select"><option value="Georgia">Georgia</option><option value="Palatino Linotype">Palatino</option><option value="Arial">Sans serif</option><option value="system-ui">System</option></select></label>
-        <label className="reader-setting-label">Font size · {reader.fontSize}px<input type="range" min="15" max="27" value={reader.fontSize} onChange={event => updateReader("fontSize", Number(event.target.value))} className="mt-3 w-full accent-[var(--app-accent)]"/></label>
-        <label className="reader-setting-label">Line spacing<select value={reader.lineHeight} onChange={event => updateReader("lineHeight", Number(event.target.value))} className="reader-select"><option value="1.55">Compact</option><option value="1.7">Close</option><option value="1.85">Comfortable</option><option value="2">Relaxed</option><option value="2.1">Wide</option></select></label>
-        <label className="reader-setting-label">Paragraph spacing<select value={reader.paragraphSpace} onChange={event => updateReader("paragraphSpace", Number(event.target.value))} className="reader-select"><option value="1">Compact</option><option value="1.25">Close</option><option value="1.45">Comfortable</option><option value="1.7">Relaxed</option><option value="2">Wide</option></select></label>
+        <label className="reader-setting-label">Reading typeface<Select value={reader.font} onChange={event => updateReader("font", event.target.value as ReaderFont)} className="reader-select mt-2"><option value="Georgia">Georgia</option><option value="Palatino Linotype">Palatino</option><option value="Arial">Sans serif</option><option value="system-ui">System</option></Select></label>
+        <label className="reader-setting-label">Font size · {reader.fontSize}px<Slider min={15} max={27} step={1} value={[reader.fontSize]} onValueChange={value => updateReader("fontSize", value[0] ?? reader.fontSize)} className="mt-3"/></label>
+        <label className="reader-setting-label">Line spacing<Select value={String(reader.lineHeight)} onChange={event => updateReader("lineHeight", Number(event.target.value))} className="reader-select mt-2"><option value="1.55">Compact</option><option value="1.7">Close</option><option value="1.85">Comfortable</option><option value="2">Relaxed</option><option value="2.1">Wide</option></Select></label>
+        <label className="reader-setting-label">Paragraph spacing<Select value={String(reader.paragraphSpace)} onChange={event => updateReader("paragraphSpace", Number(event.target.value))} className="reader-select mt-2"><option value="1">Compact</option><option value="1.25">Close</option><option value="1.45">Comfortable</option><option value="1.7">Relaxed</option><option value="2">Wide</option></select></label>
       </div>
       <h3 className="mt-7 text-sm font-medium">Reading page tone</h3>
       <div className="mt-3 grid grid-cols-3 gap-3">
-        {(["light", "sepia", "dark"] as ReaderTheme[]).map(theme => <button key={theme} type="button" onClick={() => updateReader("theme", theme)} aria-pressed={reader.theme === theme} className={`reader-theme-choice reader-choice-${theme} min-h-12 ${reader.theme === theme ? "reader-choice-active" : ""}`}>{theme[0].toUpperCase() + theme.slice(1)}</button>)}
+        {(["light", "sepia", "dark"] as ReaderTheme[]).map(theme => <Button key={theme} type="button" variant="outline" onClick={() => updateReader("theme", theme)} aria-pressed={reader.theme === theme} className={`reader-theme-choice reader-choice-${theme} h-12 ${reader.theme === theme ? "reader-choice-active" : ""}`}>{theme[0].toUpperCase() + theme.slice(1)}</Button>)}
       </div>
       <p className="mt-4 text-xs text-[var(--app-muted)]">{ready ? "Your reading preferences are saved." : "Loading saved preferences…"}</p>
     </section>
