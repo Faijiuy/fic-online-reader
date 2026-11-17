@@ -2,6 +2,10 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --font-newsreader: Georgia, "Times New Roman", serif;
+  --font-geist: Arial, Helvetica, sans-serif;
+}
 :root, html[data-theme="light"] {
   color-scheme: light;
   --app-bg: #f7f5f0;
