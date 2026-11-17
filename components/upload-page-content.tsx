@@ -320,7 +320,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm font-medium text-[var(--app-fg)]">{deleteSelections.length} item(s) selected</p>
-          <Button type="button" variant="outline" size="sm" onClick={() => setDeleteSelections([])} disabled={!deleteSelections.length}>Clear selection</Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => { setDeleteSelections([]); setDeleteConfirmation(""); }} disabled={!deleteSelections.length} className="border-[var(--app-border)] bg-[var(--app-soft)] font-semibold text-[var(--app-fg)] hover:border-[var(--app-accent)] hover:bg-[var(--app-accent)] hover:text-white disabled:cursor-not-allowed disabled:opacity-50">Clear selection</Button>
         </div>
         <div className="max-h-[34rem] space-y-4 overflow-y-auto border border-[var(--app-border)] p-3">
           {projects.map(project => {
