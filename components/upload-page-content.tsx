@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 
 type Mode = "project" | "volume" | "chapter" | "settings" | "delete";
 type Chapter = { slug: string; title: string };
@@ -322,7 +323,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
             const projectSelected = deleteSelections.includes(projectKey);
             return <div key={project.slug} className="space-y-2 rounded-lg border bg-card p-3 sm:p-4">
               <label className="flex cursor-pointer items-center gap-3 rounded-md pb-2 text-sm font-semibold text-foreground">
-                <input type="checkbox" className="h-4 w-4 shrink-0 rounded border-input accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" checked={projectSelected} onChange={e => setDeleteSelections(current => e.target.checked ? [...current.filter(key => key !== projectKey && !key.startsWith(`volume|${project.slug}|`) && !key.startsWith(`chapter|${project.slug}|`)), projectKey] : current.filter(key => key !== projectKey))}/>
+                <Checkbox checked={projectSelected} onChange={e => setDeleteSelections(current => e.target.checked ? [...current.filter(key => key !== projectKey && !key.startsWith(`volume|${project.slug}|`) && !key.startsWith(`chapter|${project.slug}|`)), projectKey] : current.filter(key => key !== projectKey))}/>
                 <FolderKanban className="h-4 w-4 text-primary"/><span>{project.title}</span><span className="ml-auto rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">Project</span>
               </label>
               {!projectSelected && project.volumes.map(volume => {
@@ -330,13 +331,13 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
                 const volumeSelected = deleteSelections.includes(volumeKey);
                 return <div key={volume.slug} className="ml-4 space-y-2 border-l pl-4">
                   <label className="flex cursor-pointer items-center gap-3 rounded-md py-1.5 text-sm text-foreground">
-                    <input type="checkbox" className="h-4 w-4 shrink-0 rounded border-input accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" checked={volumeSelected} onChange={e => setDeleteSelections(current => e.target.checked ? [...current.filter(key => !(key.startsWith(`chapter|${project.slug}|${volume.slug}|`) || key === projectKey)), volumeKey] : current.filter(key => key !== volumeKey))}/>
+                    <Checkbox checked={volumeSelected} onChange={e => setDeleteSelections(current => e.target.checked ? [...current.filter(key => !(key.startsWith(`chapter|${project.slug}|${volume.slug}|`) || key === projectKey)), volumeKey] : current.filter(key => key !== volumeKey))}/>
                     <Layers3 className="h-4 w-4 text-muted-foreground"/><span>{volume.title}</span><span className="ml-auto rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">Volume</span>
                   </label>
                   {!volumeSelected && (volume.chapters ?? []).map(chapter => {
                     const chapterKey = `chapter|${project.slug}|${volume.slug}|${chapter.slug}`;
                     return <label key={chapter.slug} className="ml-4 flex cursor-pointer items-center gap-3 rounded-md py-1.5 text-sm text-muted-foreground hover:bg-muted/60 hover:text-foreground">
-                      <input type="checkbox" className="h-4 w-4 shrink-0 rounded border-input accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" checked={deleteSelections.includes(chapterKey)} onChange={e => setDeleteSelections(current => e.target.checked ? [...current, chapterKey] : current.filter(key => key !== chapterKey))}/>
+                      <Checkbox checked={deleteSelections.includes(chapterKey)} onChange={e => setDeleteSelections(current => e.target.checked ? [...current, chapterKey] : current.filter(key => key !== chapterKey))}/>
                       {chapter.title}
                     </label>;
                   })}

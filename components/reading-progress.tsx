@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Progress } from "@/components/ui/progress";
 
 export function ReadingProgress({ chapterKeys, label = "Reading progress" }: { chapterKeys: string[]; label?: string }) {
   const [progress, setProgress] = useState(0);
@@ -17,6 +18,6 @@ export function ReadingProgress({ chapterKeys, label = "Reading progress" }: { c
 
   return <div className="mt-4 max-w-xs">
     <div className="mb-1.5 flex items-center justify-between text-[10px] text-[var(--app-muted)]"><span>{label}</span><span>{progress}%</span></div>
-    <div className="h-1 w-full bg-[var(--app-soft)]"><div className="h-1 bg-[var(--app-accent)] transition-all" style={{ width: progress + "%" }}/></div>
+    <Progress value={progress} className="h-1"/>
   </div>;
 }
