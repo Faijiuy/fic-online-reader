@@ -55,8 +55,8 @@ html[data-theme="light"] .text-zinc-400,
 html[data-theme="light"] .text-zinc-500,
 html[data-theme="light"] .text-zinc-600 { color: var(--app-muted) !important; }
 html[data-theme="light"] .text-white { color: var(--app-fg) !important; }
-html[data-theme="light"] .border-white\\/10,
-html[data-theme="light"] .border-white\\/15 { border-color: var(--app-border) !important; }
+html[data-theme="light"] .border-white\/10,
+html[data-theme="light"] .border-white\/15 { border-color: var(--app-border) !important; }
 html[data-theme="light"] .bg-panel { background-color: var(--app-panel) !important; }
 html[data-theme="light"] header, html[data-theme="light"] footer { border-color: var(--app-border) !important; }
 html[data-theme="light"] .reader-content { color: #292929; }
