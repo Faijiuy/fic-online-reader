@@ -1,0 +1,97 @@
+"use client";
+
+import { FormEvent, useState } from "react";
+import data from "@/content/projects.json";
+
+type Mode = "project" | "volume" | "chapter";
+type Project = { slug: string; title: string };
+const projects = data.projects as Project[];
+
+export default function UploadPage() {
+  const [mode, setMode] = useState<Mode>("project");
+  const [secret, setSecret] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [markdown, setMarkdown] = useState("");
+  const [fileName, setFileName] = useState("");
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true); setMessage(""); setError("");
+    const form = new FormData(event.currentTarget);
+    const payload: Record<string, string> = { action: mode };
+    for (const [key, value] of form.entries()) {
+      if (typeof value === "string") payload[key] = value;
+    }
+    if (mode === "chapter") payload.markdown = markdown;
+    try {
+      const response = await fetch("/api/upload", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-upload-secret": secret },
+        body: JSON.stringify(payload)
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Upload failed.");
+      setMessage(result.message || "Saved to GitHub.");
+      event.currentTarget.reset();
+      setMarkdown(""); setFileName("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Upload failed.");
+    } finally { setBusy(false); }
+  }
+
+  async function loadFile(file?: File) {
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith(".md") && !file.name.toLowerCase().endsWith(".txt")) {
+      setError("Please choose a Markdown (.md) or text (.txt) chapter file."); return;
+    }
+    if (file.size > 1_000_000) { setError("Chapter files must be smaller than 1 MB."); return; }
+    setMarkdown(await file.text()); setFileName(file.name); setError("");
+  }
+
+  const field = "mt-2 min-h-12 w-full rounded-xl border border-white/10 bg-[#111114] px-4 py-3 text-base text-white outline-none placeholder:text-zinc-600 focus:border-accent";
+  const label = "block text-sm font-medium text-zinc-300";
+
+  return <main className="mx-auto min-h-[70vh] max-w-3xl px-5 py-10 sm:px-6 sm:py-14">
+    <p className="text-xs uppercase tracking-[.25em] text-accent">Library management</p>
+    <h1 className="mt-3 font-display text-4xl sm:text-5xl">Manual upload</h1>
+    <p className="mt-4 text-sm leading-6 text-zinc-400">Create projects, add volumes, and publish Markdown chapters directly to your GitHub library.</p>
+
+    <section className="mt-8 rounded-2xl border border-white/10 bg-panel p-4 sm:p-6">
+      <label className={label} htmlFor="upload-secret">Upload key</label>
+      <input id="upload-secret" type="password" autoComplete="off" value={secret} onChange={e=>setSecret(e.target.value)} placeholder="Enter the upload key configured in Vercel" className={field}/>
+      <p className="mt-2 text-xs leading-5 text-zinc-500">This key is used only for upload requests and is not saved by this page. It is separate from future Google sign-in.</p>
+    </section>
+
+    <div className="mt-7 grid grid-cols-3 gap-2" role="tablist" aria-label="Upload type">
+      {([{id:"project",title:"Project"},{id:"volume",title:"Volume"},{id:"chapter",title:"Chapter"}] as const).map(item=><button key={item.id} type="button" role="tab" aria-selected={mode===item.id} onClick={()=>{setMode(item.id);setMessage("");setError("");}} className={`min-h-12 rounded-xl border px-2 text-sm font-medium transition ${mode===item.id?"border-accent bg-accent/10 text-accent":"border-white/10 bg-panel text-zinc-400 hover:text-white"}`}>{item.title}</button>)}
+    </div>
+
+    <form key={mode} onSubmit={submit} className="mt-4 space-y-5 rounded-2xl border border-white/10 bg-panel p-4 sm:p-6">
+      {mode === "project" && <>
+        <div><label className={label}>Project title</label><input name="title" required maxLength={180} className={field} placeholder="e.g. The World After Umbrella"/></div>
+        <div><label className={label}>Project slug</label><input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" className={field} placeholder="the-world-after-umbrella"/><p className="mt-1 text-xs text-zinc-500">Lowercase letters, numbers, and hyphens only.</p></div>
+        <div><label className={label}>Description</label><textarea name="description" required maxLength={2000} rows={3} className={field} placeholder="A short description of this project."/></div>
+        <div><label className={label}>Universe / fandoms (optional)</label><input name="universe" className={field} placeholder="Resident Evil, Avengers"/></div>
+      </>}
+      {mode === "volume" && <>
+        <div><label className={label}>Project</label><select name="projectSlug" required className={field}><option value="">Choose a project</option>{projects.map(p=><option key={p.slug} value={p.slug}>{p.title}</option>)}</select><p className="mt-1 text-xs text-zinc-500">New projects appear here after the project is created and the page is refreshed.</p></div>
+        <div><label className={label}>Volume title</label><input name="title" required maxLength={180} className={field} placeholder="e.g. Volume I — The Beginning"/></div>
+        <div><label className={label}>Volume slug</label><input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" className={field} placeholder="volume-1"/></div>
+      </>}
+      {mode === "chapter" && <>
+        <div><label className={label}>Project</label><select name="projectSlug" required className={field}><option value="">Choose a project</option>{projects.map(p=><option key={p.slug} value={p.slug}>{p.title}</option>)}</select></div>
+        <div><label className={label}>Volume slug</label><input name="volumeSlug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" className={field} placeholder="volume-1"/><p className="mt-1 text-xs text-zinc-500">Enter the volume slug exactly as it appears in the project.</p></div>
+        <div><label className={label}>Chapter title</label><input name="title" required maxLength={240} className={field} placeholder="Chapter 1 — A New Beginning"/></div>
+        <div><label className={label}>Chapter slug</label><input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" className={field} placeholder="chapter-1"/></div>
+        <div><label className={label}>Chapter file (.md or .txt)</label><input type="file" accept=".md,.txt,text/markdown,text/plain" onChange={e=>loadFile(e.target.files?.[0])} className="mt-2 block w-full text-sm text-zinc-400 file:mr-4 file:min-h-11 file:rounded-lg file:border-0 file:bg-accent file:px-4 file:font-semibold file:text-ink"/>{fileName&&<p className="mt-2 text-xs text-accent">Loaded: {fileName}</p>}</div>
+        <div><label className={label}>Or paste chapter Markdown</label><textarea value={markdown} onChange={e=>setMarkdown(e.target.value)} rows={12} className={field+" font-mono text-sm leading-6"} placeholder="# Chapter title&#10;&#10;Your chapter text..."/><p className="mt-1 text-xs text-zinc-500">{markdown.trim()?markdown.trim().split(/\s+/).filter(Boolean).length.toLocaleString()+" words": "Markdown is saved as a published chapter."}</p></div>
+      </>}
+      {error&&<p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">{error}</p>}
+      {message&&<p role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-300">{message}</p>}
+      <button disabled={busy||!secret||(mode==="chapter"&&!markdown.trim())} className="min-h-12 w-full rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-ink transition hover:bg-[#e6cca4] disabled:cursor-not-allowed disabled:opacity-40">{busy?"Saving to GitHub…":mode==="project"?"Create project":mode==="volume"?"Add volume":"Upload and publish chapter"}</button>
+    </form>
+    <p className="mt-5 text-xs leading-5 text-zinc-500">Uploads are committed to the configured GitHub branch. Chapter uploads are marked published immediately and become visible on the reader after Vercel deploys.</p>
+  </main>;
+}
