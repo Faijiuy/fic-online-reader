@@ -73,9 +73,36 @@ export async function POST(request: NextRequest) {
 
     const db = await getDatabase();
     const projectCollection = db.collection("projects");
+    const volumeCollection = db.collection("volumes");
     const chapterCollection = db.collection("chapters");
     await projectCollection.createIndex({ slug: 1 }, { unique: true });
-    await chapterCollection.createIndex({ projectSlug: 1, volumeSlug: 1, chapterSlug: 1 }, { unique: true });
+    await volumeCollection.createIndex({ projectId: 1, slug: 1 }, { unique: true });
+    try { await chapterCollection.dropIndex("projectSlug_1_volumeSlug_1_chapterSlug_1"); } catch { /* legacy index may not exist */ }
+
+    // Convert existing embedded volumes and link existing chapters before importing GitHub.
+    for (const oldProject of await projectCollection.find({ volumes: { $exists: true } }).toArray()) {
+      for (const [volumeIndex, oldVolume] of (oldProject.volumes ?? []).entries()) {
+        const volumeResult = await volumeCollection.findOneAndUpdate(
+          { projectId: oldProject._id, slug: oldVolume.slug },
+          { $setOnInsert: { projectId: oldProject._id, slug: oldVolume.slug, title: oldVolume.title, description: oldVolume.description ?? "", sortOrder: volumeIndex + 1, createdAt: new Date() }, $set: { updatedAt: new Date() } },
+          { upsert: true, returnDocument: "after" }
+        );
+        const volumeId = volumeResult?._id ?? volumeResult?.value?._id;
+        if (!volumeId) continue;
+        for (const [chapterIndex, oldChapter] of (oldVolume.chapters ?? []).entries()) {
+          await chapterCollection.updateOne(
+            { projectSlug: oldProject.slug, volumeSlug: oldVolume.slug, chapterSlug: oldChapter.slug },
+            { $set: { volumeId, sortOrder: oldChapter.sortOrder ?? chapterIndex + 1 }, $unset: { projectSlug: "", volumeSlug: "" } }
+          );
+        }
+        await chapterCollection.updateMany(
+          { projectSlug: oldProject.slug, volumeSlug: oldVolume.slug, volumeId: { $exists: false } },
+          { $set: { volumeId }, $unset: { projectSlug: "", volumeSlug: "" } }
+        );
+      }
+      await projectCollection.updateOne({ _id: oldProject._id }, { $unset: { volumes: "" } });
+    }
+    await chapterCollection.createIndex({ volumeId: 1, chapterSlug: 1 }, { unique: true });
 
     let migratedProjects = 0;
     let migratedChapters = 0;
@@ -88,15 +115,28 @@ export async function POST(request: NextRequest) {
           errors.push(item.slug + ": project.json missing");
           continue;
         }
-        const project = JSON.parse(projectText);
-        project.slug = item.slug;
-        project.volumes = Array.isArray(project.volumes) ? project.volumes : [];
-        await projectCollection.updateOne({ slug: item.slug }, { $set: project }, { upsert: true });
+        const sourceProject = JSON.parse(projectText);
+        const sourceVolumes = Array.isArray(sourceProject.volumes) ? sourceProject.volumes : [];
+        delete sourceProject.volumes;
+        sourceProject.slug = item.slug;
+        const projectResult = await projectCollection.findOneAndUpdate(
+          { slug: item.slug },
+          { $set: { ...sourceProject, updatedAt: new Date() }, $setOnInsert: { createdAt: new Date() } },
+          { upsert: true, returnDocument: "after" }
+        );
+        const project = projectResult?.value ?? projectResult;
+        if (!project) throw new Error("Could not create the project record.");
         migratedProjects++;
 
-        for (const volume of project.volumes) {
-          volume.chapters = Array.isArray(volume.chapters) ? volume.chapters : [];
-          for (const chapter of volume.chapters) {
+        for (const [volumeIndex, sourceVolume] of sourceVolumes.entries()) {
+          const volumeResult = await volumeCollection.findOneAndUpdate(
+            { projectId: project._id, slug: sourceVolume.slug },
+            { $set: { title: sourceVolume.title, description: sourceVolume.description ?? "", updatedAt: new Date() }, $setOnInsert: { projectId: project._id, slug: sourceVolume.slug, sortOrder: volumeIndex + 1, createdAt: new Date() } },
+            { upsert: true, returnDocument: "after" }
+          );
+          const volume = volumeResult?.value ?? volumeResult;
+          if (!volume) throw new Error("Could not create volume " + sourceVolume.slug + ".");
+          for (const [chapterIndex, chapter] of (sourceVolume.chapters ?? []).entries()) {
             const path = "content/projects/" + item.slug + "/volumes/" + volume.slug + "/chapters/" + chapter.slug + ".md";
             const markdown = await getText(path);
             if (markdown === null) {
@@ -104,10 +144,9 @@ export async function POST(request: NextRequest) {
               continue;
             }
             await chapterCollection.updateOne(
-              { projectSlug: item.slug, volumeSlug: volume.slug, chapterSlug: chapter.slug },
+              { volumeId: volume._id, chapterSlug: chapter.slug },
               { $set: {
-                projectSlug: item.slug,
-                volumeSlug: volume.slug,
+                volumeId: volume._id,
                 chapterSlug: chapter.slug,
                 title: chapter.title,
                 wordCount: chapter.wordCount ?? markdown.trim().split(/\s+/).filter(Boolean).length,
@@ -117,7 +156,7 @@ export async function POST(request: NextRequest) {
                 markdown,
                 migratedAt: new Date(),
                 sourceCommit: ref.object.sha
-              } },
+              }, $setOnInsert: { sortOrder: chapter.sortOrder ?? chapterIndex + 1, createdAt: new Date() } },
               { upsert: true }
             );
             migratedChapters++;

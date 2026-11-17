@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-export type ReaderTheme = "paper" | "sepia" | "night";
+export type ReaderTheme = "auto" | "paper" | "sepia" | "night";
 export type ReaderFont = "serif" | "sans";
 export type ReaderWidth = "narrow" | "standard" | "wide";
-export type ReaderSettings = { theme: ReaderTheme; font: ReaderFont; fontSize: number; width: ReaderWidth };
-const DEFAULT_SETTINGS: ReaderSettings = { theme: "paper", font: "serif", fontSize: 19, width: "standard" };
+export type ReaderSettings = { theme: ReaderTheme; font: ReaderFont; fontSize: number; lineHeight: number; paragraphSpace: number; width: ReaderWidth };
+const DEFAULT_SETTINGS: ReaderSettings = { theme: "auto", font: "serif", fontSize: 20, lineHeight: 1.85, paragraphSpace: 1.5, width: "standard" };
 const SETTINGS_KEY = "fic-reader-settings-v3";
 
 export function useReaderSettings() {
@@ -19,20 +19,24 @@ export function useReaderSettings() {
       if (raw) {
         const saved = JSON.parse(raw) as Partial<ReaderSettings>;
         setSettings({
-          theme: saved.theme === "sepia" || saved.theme === "night" ? saved.theme : "paper",
+          theme: saved.theme === "sepia" || saved.theme === "night" ? saved.theme : "auto",
           font: saved.font === "sans" ? "sans" : "serif",
-          fontSize: Math.min(24, Math.max(16, Number(saved.fontSize) || DEFAULT_SETTINGS.fontSize)),
+          fontSize: Math.min(28, Math.max(16, Number(saved.fontSize) || DEFAULT_SETTINGS.fontSize)),
+          lineHeight: [1.55, 1.7, 1.85, 2, 2.1].includes(Number(saved.lineHeight)) ? Number(saved.lineHeight) : DEFAULT_SETTINGS.lineHeight,
+          paragraphSpace: [1, 1.25, 1.45, 1.7, 2].includes(Number(saved.paragraphSpace)) ? Number(saved.paragraphSpace) : DEFAULT_SETTINGS.paragraphSpace,
           width: saved.width === "narrow" || saved.width === "wide" ? saved.width : "standard"
         });
       } else {
         const legacy = localStorage.getItem("fiction-reader-preferences-v2") || localStorage.getItem("fiction-reader-preferences");
         if (legacy) {
-          const old = JSON.parse(legacy) as { theme?: string; font?: string; fontSize?: number };
+          const old = JSON.parse(legacy) as { theme?: string; font?: string; fontSize?: number; lineHeight?: number; paragraphSpace?: number };
           setSettings({
             ...DEFAULT_SETTINGS,
-            theme: old.theme === "dark" ? "night" : old.theme === "light" ? "paper" : old.theme === "sepia" ? "sepia" : "paper",
+            theme: old.theme === "dark" ? "night" : old.theme === "sepia" ? "sepia" : "auto",
             font: old.font === "Arial" || old.font === "system-ui" ? "sans" : "serif",
-            fontSize: Math.min(24, Math.max(16, Number(old.fontSize) || DEFAULT_SETTINGS.fontSize))
+            fontSize: Math.min(28, Math.max(16, Number(old.fontSize) || DEFAULT_SETTINGS.fontSize)),
+            lineHeight: [1.55, 1.7, 1.85, 2, 2.1].includes(Number(old.lineHeight)) ? Number(old.lineHeight) : DEFAULT_SETTINGS.lineHeight,
+            paragraphSpace: [1, 1.25, 1.45, 1.7, 2].includes(Number(old.paragraphSpace)) ? Number(old.paragraphSpace) : DEFAULT_SETTINGS.paragraphSpace
           });
         }
       }

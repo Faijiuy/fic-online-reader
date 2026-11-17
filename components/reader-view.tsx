@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { Bookmark, BookmarkCheck, BookOpen, ChevronLeft, ChevronRight, List, Settings2 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
@@ -14,6 +14,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Slider } from "@/components/ui/slider";
 import { Separator } from "@/components/ui/separator";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { Select } from "@/components/ui/select";
 
 type ChapterLink = { href: string; title: string };
 type ChapterItem = { href: string; title: string; active?: boolean };
@@ -32,7 +33,6 @@ export default function ReaderView(props: Props) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [bookmark, setBookmark] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [headerVisible, setHeaderVisible] = useState(true);
   const chapterKey = projectSlug + ":" + volumeSlug + ":" + chapterSlug;
   const bookmarkKey = "fic-reading-bookmark:" + chapterKey;
   const positionKey = "fic-reading-position:" + chapterKey;
@@ -40,15 +40,11 @@ export default function ReaderView(props: Props) {
 
   useEffect(() => {
     try { setBookmark(localStorage.getItem(bookmarkKey) !== null); } catch {}
-    let previousY = window.scrollY;
     let timeout = 0;
     const onScroll = () => {
       const y = window.scrollY;
       const max = document.documentElement.scrollHeight - window.innerHeight;
       setProgress(max > 0 ? Math.min(100, Math.max(0, y / max * 100)) : 0);
-      if (y < 48 || y < previousY - 4) setHeaderVisible(true);
-      else if (y > previousY + 4) setHeaderVisible(false);
-      previousY = y;
       window.clearTimeout(timeout);
       timeout = window.setTimeout(() => {
         try {
@@ -72,25 +68,29 @@ export default function ReaderView(props: Props) {
   const canvasStyle = {
     maxWidth: settings.width === "narrow" ? "58ch" : settings.width === "wide" ? "75ch" : "65ch",
     fontSize: settings.fontSize,
+    lineHeight: settings.lineHeight,
+    "--reader-paragraph-gap": `${settings.paragraphSpace}em`,
     fontFamily: settings.font === "serif" ? "var(--font-newsreader), Georgia, serif" : "var(--font-geist), Arial, sans-serif"
-  } as const;
+  } as CSSProperties & { "--reader-paragraph-gap": string };
 
   return <div className={"fic-reader theme-" + settings.theme} style={canvasStyle}>
     <div className="reader-progress-track"><div className="reader-progress-value" style={{ width: progress + "%" }} /></div>
-    <div className={"reader-topbar " + (headerVisible ? "" : "reader-topbar-hidden")}>
+    <div className="reader-topbar">
       <Button type="button" variant="ghost" size="sm" className="reader-icon-button chapter-index-trigger" onClick={() => setTocOpen(true)} aria-label="Open table of contents"><List size={16}/><span>Ch. {chapterNumber} of {chapterTotal}</span></Button>
       <span className="reader-topbar-title">{projectTitle}</span>
       <div className="reader-topbar-actions">
         <Button type="button" variant="ghost" size="icon" className="reader-icon-button" onClick={toggleBookmark} aria-pressed={bookmark} aria-label={bookmark ? "Remove bookmark" : "Bookmark this chapter"}>{bookmark ? <BookmarkCheck size={17}/> : <Bookmark size={17}/>}</Button>
         <Popover open={settingsOpen} onOpenChange={setSettingsOpen}>
           <PopoverTrigger asChild><Button type="button" variant="ghost" size="icon" className="reader-icon-button" aria-label="Reader settings"><Settings2 size={17}/></Button></PopoverTrigger>
-          <PopoverContent align="end" sideOffset={8} className="reader-settings-popover">
+          <PopoverContent align="end" sideOffset={8} className={`reader-settings-popover reader-settings-${settings.theme}`}>
             <div className="reader-settings-heading"><strong>Reading settings</strong></div>
-            <fieldset><legend>Theme</legend><ToggleGroup type="single" value={settings.theme} onValueChange={value => { if (value) update("theme", value as ReaderTheme); }} variant="outline" size="sm" className="reader-segmented w-full">{(["paper","sepia","night"] as ReaderTheme[]).map(value => <ToggleGroupItem key={value} value={value} aria-label={value}>{value[0].toUpperCase()+value.slice(1)}</ToggleGroupItem>)}</ToggleGroup></fieldset>
+            <fieldset><legend>Theme</legend><ToggleGroup type="single" value={settings.theme} onValueChange={value => { if (value) update("theme", value as ReaderTheme); }} variant="outline" size="sm" className="reader-segmented w-full">{(["auto","paper","sepia","night"] as ReaderTheme[]).map(value => <ToggleGroupItem key={value} value={value} aria-label={value}>{value[0].toUpperCase()+value.slice(1)}</ToggleGroupItem>)}</ToggleGroup></fieldset>
             <fieldset><legend>Typeface</legend><ToggleGroup type="single" value={settings.font} onValueChange={value => { if (value) update("font", value as ReaderFont); }} variant="outline" size="sm" className="reader-segmented w-full">{(["serif","sans"] as ReaderFont[]).map(value => <ToggleGroupItem key={value} value={value}>{value === "serif" ? "Serif" : "Sans"}</ToggleGroupItem>)}</ToggleGroup></fieldset>
             <div className="reader-slider-label"><span>Font size</span><span>{settings.fontSize}px</span></div>
-            <Slider min={16} max={24} step={1} value={[settings.fontSize]} onValueChange={value => update("fontSize", value[0] ?? settings.fontSize)} aria-label="Font size" className="my-3"/>
+            <Slider min={16} max={28} step={1} value={[settings.fontSize]} onValueChange={value => update("fontSize", value[0] ?? settings.fontSize)} aria-label="Font size" className="my-3"/>
             <fieldset><legend>Line width</legend><ToggleGroup type="single" value={settings.width} onValueChange={value => { if (value) update("width", value as ReaderWidth); }} variant="outline" size="sm" className="reader-segmented w-full">{([{value:"narrow",label:"Narrow"},{value:"standard",label:"Standard"},{value:"wide",label:"Wide"}] as {value:ReaderWidth;label:string}[]).map(item => <ToggleGroupItem key={item.value} value={item.value}>{item.label}</ToggleGroupItem>)}</ToggleGroup></fieldset>
+            <label className="reader-popover-select-label">Line spacing<Select value={String(settings.lineHeight)} onChange={event => update("lineHeight", Number(event.target.value))} className="reader-popover-select"><option value="1.55">Compact</option><option value="1.7">Close</option><option value="1.85">Comfortable</option><option value="2">Relaxed</option><option value="2.1">Wide</option></Select></label>
+            <label className="reader-popover-select-label">Paragraph spacing<Select value={String(settings.paragraphSpace)} onChange={event => update("paragraphSpace", Number(event.target.value))} className="reader-popover-select"><option value="1">Compact</option><option value="1.25">Close</option><option value="1.45">Comfortable</option><option value="1.7">Relaxed</option><option value="2">Wide</option></Select></label>
           </PopoverContent>
         </Popover>
       </div>

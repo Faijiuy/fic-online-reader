@@ -5,7 +5,7 @@ const config: Config = {
   theme: {
     container: { center: true, padding: "2rem", screens: { "2xl": "1400px" } },
     extend: {
-      fontFamily: { display: ["var(--font-kanit)", "sans-serif"], reading: ["var(--font-newsreader)", "Georgia", "serif"] },
+      fontFamily: { display: ["var(--font-prompt)", "sans-serif"], reading: ["var(--font-newsreader)", "Georgia", "serif"] },
       colors: {
         ink: "var(--app-ink)", panel: "var(--app-panel)",
         border: "hsl(var(--border))", input: "hsl(var(--input))", ring: "hsl(var(--ring))",

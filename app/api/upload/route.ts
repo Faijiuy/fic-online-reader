@@ -2,6 +2,7 @@ import { inflateRawSync } from "node:zlib";
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
+import { getProjectWithVolumes, getProjectsWithVolumes, getVolume } from "@/lib/content-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -144,9 +145,7 @@ function splitDocxIntoVolumeGroups(paragraphs: string[], fallbackVolumeSlug: str
 export async function GET() {
   try {
     const db = await getDatabase();
-    const projects = await db.collection("projects").find({}, {
-      projection: { slug: 1, title: 1, description: 1, universe: 1, status: 1, volumes: 1, _id: 0 }
-    }).sort({ _id: 1 }).toArray();
+    const projects = await getProjectsWithVolumes(db);
     return NextResponse.json({ projects }, { headers: { "Cache-Control": "no-store, max-age=0" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not load projects.";
@@ -167,7 +166,32 @@ export async function POST(request: NextRequest) {
     const action = requiredText(body.action, "action", 40);
     const db = await getDatabase();
     const projects = db.collection<any>("projects");
+    const volumes = db.collection<any>("volumes");
     const chapters = db.collection<any>("chapters");
+
+    if (action === "move-chapter") {
+      const projectSlug = slugOrThrow(body.projectSlug, "Project slug");
+      const volumeSlug = slugOrThrow(body.volumeSlug, "Volume slug");
+      const chapterSlug = slugOrThrow(body.chapterSlug, "Chapter slug");
+      if (body.direction !== -1 && body.direction !== 1) throw new Error("Invalid chapter move direction.");
+      const project = await projects.findOne({ slug: projectSlug });
+      if (!project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+      const volume = await getVolume(db, project._id, volumeSlug);
+      if (!volume) return NextResponse.json({ error: "Volume not found." }, { status: 404 });
+      const ordered = await chapters.find({ volumeId: volume._id }).sort({ sortOrder: 1, _id: 1 }).toArray();
+      const index = ordered.findIndex((item: any) => item.chapterSlug === chapterSlug);
+      const targetIndex = index + body.direction;
+      if (index < 0) return NextResponse.json({ error: "Chapter not found." }, { status: 404 });
+      if (targetIndex < 0 || targetIndex >= ordered.length) return NextResponse.json({ error: "Chapter is already at that end of the list." }, { status: 400 });
+      [ordered[index], ordered[targetIndex]] = [ordered[targetIndex], ordered[index]];
+      if (ordered.length) await chapters.bulkWrite(ordered.map((item: any, order: number) => ({
+        updateOne: {
+          filter: { _id: item._id },
+          update: { $set: { sortOrder: order + 1, updatedAt: new Date() } }
+        }
+      })));
+      return NextResponse.json({ message: "Chapter order saved." });
+    }
 
     if (action === "create-project") {
       const slug = slugOrThrow(body.slug, "Project slug");
@@ -175,7 +199,7 @@ export async function POST(request: NextRequest) {
       const description = requiredText(body.description, "project description", 2000);
       const universe = typeof body.universe === "string" && body.universe.trim() ? body.universe.split(",").map((part: string) => part.trim()).filter(Boolean).slice(0, 10) : [];
       if (await projects.findOne({ slug })) return NextResponse.json({ error: "A project with this slug already exists." }, { status: 409 });
-      await projects.insertOne({ slug, title, description, universe, status: "In progress", volumes: [], createdAt: new Date(), updatedAt: new Date() });
+      await projects.insertOne({ slug, title, description, universe, status: "In progress", createdAt: new Date(), updatedAt: new Date() });
       return NextResponse.json({ message: "Project “" + title + "” created." });
     }
 
@@ -191,10 +215,11 @@ export async function POST(request: NextRequest) {
       let volumeMessage = "";
       if (typeof body.volumeSlug === "string" && body.volumeSlug.trim()) {
         const volumeSlug = slugOrThrow(body.volumeSlug, "Volume slug");
-        const volume = project.volumes.find((item: any) => item.slug === volumeSlug);
+        const volume = await getVolume(db, project._id, volumeSlug);
         if (!volume) throw new Error("Selected volume was not found.");
-        volume.title = requiredText(body.volumeTitle, "volume title", 180);
-        volume.description = typeof body.volumeDescription === "string" ? body.volumeDescription.trim().slice(0, 2000) : "";
+        const volumeTitle = requiredText(body.volumeTitle, "volume title", 180);
+        const volumeDescription = typeof body.volumeDescription === "string" ? body.volumeDescription.trim().slice(0, 2000) : "";
+        await volumes.updateOne({ _id: volume._id }, { $set: { title: volumeTitle, description: volumeDescription, updatedAt: new Date() } });
         volumeMessage = " Volume “" + volume.title + "” updated.";
       }
       project.updatedAt = new Date();
@@ -208,10 +233,9 @@ export async function POST(request: NextRequest) {
       const title = requiredText(body.title, "volume title", 180);
       const project = await projects.findOne({ slug: projectSlug });
       if (!project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
-      if (project.volumes.some((volume: any) => volume.slug === slug)) return NextResponse.json({ error: "This volume already exists in the project." }, { status: 409 });
-      project.volumes.push({ slug, title, description: "", chapters: [] });
-      project.updatedAt = new Date();
-      await projects.replaceOne({ slug: projectSlug }, project);
+      if (await volumes.findOne({ projectId: project._id, slug })) return NextResponse.json({ error: "This volume already exists in the project." }, { status: 409 });
+      const sortOrder = await volumes.countDocuments({ projectId: project._id }) + 1;
+      await volumes.insertOne({ projectId: project._id, slug, title, description: "", sortOrder, createdAt: new Date(), updatedAt: new Date() });
       return NextResponse.json({ message: "Volume “" + title + "” added to " + project.title + "." });
     }
 
@@ -223,17 +247,15 @@ export async function POST(request: NextRequest) {
       if (typeof body.markdown !== "string" || !body.markdown.trim() || body.markdown.length > 1_000_000) throw new Error("Please provide valid chapter Markdown.");
       const project = await projects.findOne({ slug: projectSlug });
       if (!project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
-      const volume = project.volumes.find((item: any) => item.slug === volumeSlug);
+      const volume = await getVolume(db, project._id, volumeSlug);
       if (!volume) return NextResponse.json({ error: "Volume not found. Create the volume first." }, { status: 404 });
-      if (volume.chapters.some((item: any) => item.slug === slug) || await chapters.findOne({ projectSlug, volumeSlug, chapterSlug: slug })) {
+      if (await chapters.findOne({ volumeId: volume._id, chapterSlug: slug })) {
         return NextResponse.json({ error: "A chapter with this slug already exists in this volume." }, { status: 409 });
       }
       const markdown = body.markdown as string;
       const count = wordCount(markdown);
-      await chapters.insertOne({ projectSlug, volumeSlug, chapterSlug: slug, title, markdown, wordCount: count, published: true, tags: [], authorNotes: "", createdAt: new Date(), updatedAt: new Date() });
-      volume.chapters.push({ slug, title, wordCount: count, published: true });
-      project.updatedAt = new Date();
-      await projects.replaceOne({ slug: projectSlug }, project);
+      const sortOrder = await chapters.countDocuments({ volumeId: volume._id }) + 1;
+      await chapters.insertOne({ volumeId: volume._id, chapterSlug: slug, title, markdown, wordCount: count, sortOrder, published: true, tags: [], authorNotes: "", createdAt: new Date(), updatedAt: new Date() });
       return NextResponse.json({ message: "Chapter “" + title + "” uploaded and published.", wordCount: count });
     }
 
@@ -247,7 +269,7 @@ export async function POST(request: NextRequest) {
 
       const project = await projects.findOne({ slug: projectSlug });
       if (!project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
-      const volume = project.volumes.find((item: any) => item.slug === volumeSlug);
+      const volume = await getVolume(db, project._id, volumeSlug);
       if (!volume) return NextResponse.json({ error: "Volume not found. Create the volume first." }, { status: 404 });
 
       const requestedSlugs = new Set<string>();
@@ -264,30 +286,21 @@ export async function POST(request: NextRequest) {
         if (typeof raw.markdown !== "string" || !raw.markdown.trim() || raw.markdown.length > 1_000_000) {
           throw new Error("Please provide valid chapter Markdown (maximum 1 MB per chapter).");
         }
-        if ((volume.chapters ?? []).some((item: any) => item.slug === slug) ||
-            await chapters.findOne({ projectSlug, volumeSlug, chapterSlug: slug })) {
+        if (await chapters.findOne({ volumeId: volume._id, chapterSlug: slug })) {
           return NextResponse.json({ error: "Chapter slug already exists: " + slug + ". No chapters were published." }, { status: 409 });
         }
         const count = wordCount(raw.markdown);
+        const sortOrder = await chapters.countDocuments({ volumeId: volume._id }) + chapterMetadata.length + 1;
         docs.push({
-          projectSlug, volumeSlug, chapterSlug: slug, title, markdown: raw.markdown,
-          wordCount: count, published: true, tags: [], authorNotes: "",
+          volumeId: volume._id, chapterSlug: slug, title, markdown: raw.markdown,
+          wordCount: count, sortOrder, published: true, tags: [], authorNotes: "",
           batchId, createdAt: new Date(), updatedAt: new Date()
         });
-        chapterMetadata.push({ slug, title, wordCount: count, published: true });
+        chapterMetadata.push({ slug, title, wordCount: count, sortOrder, published: true });
       }
 
-      try {
-        await chapters.insertMany(docs, { ordered: true });
-        const update = await projects.updateOne(
-          { slug: projectSlug, "volumes.slug": volumeSlug },
-          { $push: { "volumes.$.chapters": { $each: chapterMetadata } }, $set: { updatedAt: new Date() } } as any
-        );
-        if (update.matchedCount !== 1) throw new Error("Project volume changed during publishing. The batch was rolled back.");
-      } catch (error) {
-        await chapters.deleteMany({ batchId });
-        throw error;
-      }
+      try { await chapters.insertMany(docs, { ordered: true }); }
+      catch (error) { await chapters.deleteMany({ batchId }); throw error; }
 
       return NextResponse.json({
         message: "Published " + docs.length + " chapter(s) to MongoDB.",
@@ -300,6 +313,10 @@ export async function POST(request: NextRequest) {
       const projectSlug = slugOrThrow(body.projectSlug, "Project slug");
       const project = await projects.findOne({ slug: projectSlug });
       if (!project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+      project.volumes = await Promise.all((await volumes.find({ projectId: project._id }).sort({ sortOrder: 1, _id: 1 }).toArray()).map(async (volume: any) => ({
+        ...volume,
+        chapters: await chapters.find({ volumeId: volume._id }).sort({ sortOrder: 1, _id: 1 }).toArray()
+      })));
       const docxBase64 = requiredText(body.docxBase64, "Word document", 2_800_000);
       const paragraphs = extractDocxParagraphs(docxBase64);
       const plans: Array<{ volume: any; create: boolean; chapters: Array<{ number: number; title: string; markdown: string }> }> = [];
@@ -338,33 +355,30 @@ export async function POST(request: NextRequest) {
         }
       }
 
+      for (const plan of plans) {
+        if (plan.create) {
+          const sortOrder = await volumes.countDocuments({ projectId: project._id }) + 1;
+          const inserted = await volumes.insertOne({ projectId: project._id, slug: plan.volume.slug, title: plan.volume.title, description: plan.volume.description ?? "", sortOrder, createdAt: new Date(), updatedAt: new Date() });
+          plan.volume._id = inserted.insertedId;
+        }
+      }
       const destinations = new Set<string>();
       const docs: any[] = [];
       for (const plan of plans) {
         if (destinations.has(plan.volume.slug)) throw new Error("Multiple groups resolve to the same volume.");
         destinations.add(plan.volume.slug);
-        const known = new Set((plan.volume.chapters ?? []).map((chapter: any) => chapter.slug));
+        const known = new Set((plan.volume.chapters ?? []).map((chapter: any) => chapter.chapterSlug));
         for (const chapter of plan.chapters) {
           const slug = "chapter-" + chapter.number;
-          if (known.has(slug) || await chapters.findOne({ projectSlug, volumeSlug: plan.volume.slug, chapterSlug: slug })) {
+          if (known.has(slug) || await chapters.findOne({ volumeId: plan.volume._id, chapterSlug: slug })) {
             throw new Error("Chapter " + chapter.number + " already exists in " + plan.volume.title + ". No chapters were uploaded.");
           }
           const title = "Chapter " + chapter.number + (chapter.title ? " — " + chapter.title : "");
-          docs.push({ projectSlug, volumeSlug: plan.volume.slug, chapterSlug: slug, title, markdown: chapter.markdown, wordCount: wordCount(chapter.markdown), published: true, tags: [], authorNotes: "", createdAt: new Date(), updatedAt: new Date() });
+          const sortOrder = await chapters.countDocuments({ volumeId: plan.volume._id }) + plan.chapters.indexOf(chapter) + 1;
+          docs.push({ volumeId: plan.volume._id, chapterSlug: slug, title, markdown: chapter.markdown, wordCount: wordCount(chapter.markdown), sortOrder, published: true, tags: [], authorNotes: "", createdAt: new Date(), updatedAt: new Date() });
         }
       }
       if (docs.length) await chapters.insertMany(docs);
-      for (const plan of plans) {
-        if (plan.create) project.volumes.push(plan.volume);
-        for (const chapter of plan.chapters) {
-          const slug = "chapter-" + chapter.number;
-          const title = "Chapter " + chapter.number + (chapter.title ? " — " + chapter.title : "");
-          plan.volume.chapters.push({ slug, title, wordCount: wordCount(chapter.markdown), published: true });
-        }
-        plan.volume.chapters.sort((a: any, b: any) => Number((a.slug.match(/\\d+/) || ["0"])[0]) - Number((b.slug.match(/\\d+/) || ["0"])[0]));
-      }
-      project.updatedAt = new Date();
-      await projects.replaceOne({ slug: projectSlug }, project);
       return NextResponse.json({
         message: "Uploaded and published " + docs.length + " chapters to MongoDB.",
         chapters: docs.map(doc => ({ title: doc.title, slug: doc.chapterSlug })),
@@ -393,7 +407,7 @@ export async function POST(request: NextRequest) {
           continue;
         }
         const volumeSlug = slugOrThrow(raw.volumeSlug, "Volume slug");
-        const volume = project.volumes.find((item: any) => item.slug === volumeSlug);
+        const volume = await getVolume(db, project._id, volumeSlug);
         if (!volume) throw new Error("Volume not found.");
         if (kind === "volume") {
           if (confirmTitle !== volume.title) throw new Error("Confirmation text does not match the volume title.");
@@ -401,28 +415,25 @@ export async function POST(request: NextRequest) {
           continue;
         }
         const chapterSlug = slugOrThrow(raw.chapterSlug, "Chapter slug");
-        const chapter = volume.chapters.find((item: any) => item.slug === chapterSlug);
+        const chapter = await chapters.findOne({ volumeId: volume._id, chapterSlug });
         if (!chapter || confirmTitle !== chapter.title) throw new Error("Chapter not found or confirmation text does not match.");
-        selected.push({ kind, projectSlug, volumeSlug, chapterSlug, confirmTitle });
+        selected.push({ kind, projectSlug, volumeSlug, volumeId: volume._id, chapterId: chapter._id, confirmTitle });
       }
       for (const target of selected) {
         if (target.kind === "project") {
+          const project = await projects.findOne({ slug: target.projectSlug });
+          const projectVolumes = await volumes.find({ projectId: project._id }, { projection: { _id: 1 } }).toArray();
+          await chapters.deleteMany({ volumeId: { $in: projectVolumes.map((volume: any) => volume._id) } });
+          await volumes.deleteMany({ projectId: project._id });
           await projects.deleteOne({ slug: target.projectSlug });
-          await chapters.deleteMany({ projectSlug: target.projectSlug });
         } else if (target.kind === "volume") {
           const project = await projects.findOne({ slug: target.projectSlug });
-          if (project) {
-            project.volumes = project.volumes.filter((item: any) => item.slug !== target.volumeSlug);
-            project.updatedAt = new Date();
-            await projects.replaceOne({ slug: target.projectSlug }, project);
-          }
-          await chapters.deleteMany({ projectSlug: target.projectSlug, volumeSlug: target.volumeSlug });
+          const volume = await getVolume(db, project._id, target.volumeSlug);
+          if (volume) { await chapters.deleteMany({ volumeId: volume._id }); await volumes.deleteOne({ _id: volume._id }); }
         } else {
           const project = await projects.findOne({ slug: target.projectSlug });
-          const volume = project?.volumes.find((item: any) => item.slug === target.volumeSlug);
-          if (volume) volume.chapters = volume.chapters.filter((item: any) => item.slug !== target.chapterSlug);
-          if (project) { project.updatedAt = new Date(); await projects.replaceOne({ slug: target.projectSlug }, project); }
-          await chapters.deleteOne({ projectSlug: target.projectSlug, volumeSlug: target.volumeSlug, chapterSlug: target.chapterSlug });
+          const volume = await getVolume(db, project._id, target.volumeSlug);
+          if (volume) await chapters.deleteOne({ _id: target.chapterId, volumeId: volume._id });
         }
       }
       return NextResponse.json({ message: "Successfully deleted " + selected.length + " selected item(s) from MongoDB.", deletedCount: selected.length });

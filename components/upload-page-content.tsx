@@ -1,22 +1,22 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
-import { AlertTriangle, FileUp, FolderKanban, Layers3, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, FileUp, FolderKanban, Layers3, Trash2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 
-type Mode = "project" | "volume" | "chapter" | "settings" | "delete";
-type Chapter = { slug: string; title: string };
+type Mode = "project" | "volume" | "chapter" | "settings" | "delete" | "order";
+type Chapter = { slug: string; title: string; sortOrder?: number };
 type Volume = { slug: string; title: string; description?: string; chapters?: Chapter[] };
 type Project = { slug: string; title: string; description?: string; universe?: string[]; status?: string; volumes: Volume[] };
 type DocxFile = { name: string; size: number; base64: string };
 const MAX_DOCX_SIZE = 2_000_000;
 const MAX_DOCX_FILES = 5;
 const UPLOAD_KEY_SESSION = "fiction-reader-upload-key-session";
-const UPLOAD_KEY_TTL = 90 * 60 * 1000;
+const UPLOAD_KEY_TTL = 24 * 60 * 60 * 1000;
 
 function generateSlug(value: string): string {
   return value
@@ -167,6 +167,24 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
     sessionStorage.removeItem(UPLOAD_KEY_SESSION);
   }
 
+  async function moveChapter(volumeSlug: string, chapterSlug: string, direction: -1 | 1) {
+    if (!secret || !selectedProjectSlug) return;
+    setBusy(true); setMessage(""); setError("");
+    try {
+      const response = await fetch("/api/upload", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-upload-secret": secret },
+        body: JSON.stringify({ action: "move-chapter", projectSlug: selectedProjectSlug, volumeSlug, chapterSlug, direction })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not change chapter order.");
+      setMessage(result.message || "Chapter order saved.");
+      await refreshProjects();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not change chapter order.");
+    } finally { setBusy(false); }
+  }
+
   async function migrateExistingContent() {
     if (!secret) { setError("Enter the upload key before starting migration."); return; }
     setMigrationBusy(true); setMessage(""); setError("");
@@ -185,10 +203,11 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (mode === "order") return;
     const formElement = event.currentTarget;
     setBusy(true); setMessage(""); setError("");
     const form = new FormData(formElement);
-    const actionByMode: Record<Mode, string> = { project: "create-project", volume: "add-volume", chapter: "upload-chapter", settings: "update-project-settings", delete: "delete-content" };
+    const actionByMode: Record<Mode, string> = { project: "create-project", volume: "add-volume", chapter: "upload-chapter", settings: "update-project-settings", delete: "delete-content", order: "move-chapter" };
     const payload: Record<string, string> = { action: actionByMode[mode] };
     for (const [key, value] of form.entries()) {
       if (typeof value === "string") payload[key] = value;
@@ -290,9 +309,9 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
     <section className="upload-panel mt-8 rounded-xl border bg-card p-5 shadow-sm sm:p-6">
       <label className={label} htmlFor="upload-secret">Upload key</label>
       <Input id="upload-secret" type="password" autoComplete="off" value={secret} onChange={e=>updateUploadKey(e.target.value)} placeholder="Enter the upload key configured in Vercel" className={field}/>
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><p className="text-xs leading-5 text-zinc-500">Kept in this browser tab for up to 90 minutes. It clears when the tab is closed or the session expires.</p>{secret&&<Button type="button" variant="link" size="sm" onClick={clearUploadKey} className="h-auto p-0 text-xs text-accent">Clear upload key</Button>}</div>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><p className="text-xs leading-5 text-zinc-500">Kept in this browser tab for up to 24 hours. It clears when the tab is closed or the session expires.</p>{secret&&<Button type="button" variant="link" size="sm" onClick={clearUploadKey} className="h-auto p-0 text-xs text-accent">Clear upload key</Button>}</div>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-        <div><p className="text-sm font-medium">Import existing library</p><p className="mt-1 text-xs text-muted-foreground">Copy the current GitHub story files into MongoDB. Safe to run again if needed.</p></div>
+        <div><p className="text-sm font-medium">Import and normalize library</p><p className="mt-1 text-xs text-muted-foreground">Import GitHub chapters and move existing MongoDB data into separate projects, volumes, and chapters collections. MongoDB-only chapters are preserved.</p></div>
         <Button type="button" variant="outline" onClick={migrateExistingContent} disabled={!secret || migrationBusy}>
           {migrationBusy ? "Migrating…" : "Migrate GitHub content"}
         </Button>
@@ -300,7 +319,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
     </section>
 
     <div className="upload-tabs mt-8 inline-flex w-full flex-wrap gap-1 rounded-lg border bg-muted/50 p-1 sm:w-auto" role="tablist" aria-label={managementOnly ? "Management tools" : "Upload type"}>
-      {(managementOnly ? [{id:"settings" as const,title:"Edit settings"},{id:"delete" as const,title:"Delete"}] : [{id:"project" as const,title:"Project"},{id:"volume" as const,title:"Volume"},{id:"chapter" as const,title:"Chapter"}]).map(item=><Button key={item.id} type="button" variant="outline" role="tab" aria-selected={mode===item.id} onClick={()=>{setMode(item.id);setMessage("");setError("");}} className={`h-10 min-w-32 justify-center border-0 px-4 text-sm ${mode===item.id?"bg-background text-foreground shadow-sm":"bg-transparent text-muted-foreground hover:bg-background/70 hover:text-foreground"}`}>{item.title}</Button>)}
+      {(managementOnly ? [{id:"settings" as const,title:"Edit settings"},{id:"order" as const,title:"Reorder chapters"},{id:"delete" as const,title:"Delete"}] : [{id:"project" as const,title:"Project"},{id:"volume" as const,title:"Volume"},{id:"chapter" as const,title:"Chapter"}]).map(item=><Button key={item.id} type="button" variant="outline" role="tab" aria-selected={mode===item.id} onClick={()=>{setMode(item.id);setMessage("");setError("");}} className={`h-10 min-w-32 justify-center border-0 px-4 text-sm ${mode===item.id?"bg-background text-foreground shadow-sm":"bg-transparent text-muted-foreground hover:bg-background/70 hover:text-foreground"}`}>{item.title}</Button>)}
     </div>
 
     <form key={mode} onSubmit={submit} className="upload-form mt-4 space-y-6 rounded-xl border bg-card p-5 shadow-sm sm:p-7">
@@ -375,6 +394,19 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
           <Input value={deleteConfirmation} onChange={e=>setDeleteConfirmation(e.target.value)} className="mt-2 h-11 bg-background" placeholder="Type DELETE" autoComplete="off"/>
         </div>}
       </>}
+      {mode === "order" && <>
+        <div><label className={label}>Project</label><Select required className={field} value={selectedProjectSlug} onChange={e=>{setSelectedProjectSlug(e.target.value);setSelectedVolumeSlug("");}}><option value="">Choose a project</option>{projects.map(project=><option key={project.slug} value={project.slug}>{project.title}</option>)}</Select></div>
+        <div><label className={label}>Volume</label><Select className={field} value={selectedVolumeSlug} onChange={e=>setSelectedVolumeSlug(e.target.value)} disabled={!selectedProjectSlug}><option value="">Choose a volume</option>{volumes.map(volume=><option key={volume.slug} value={volume.slug}>{volume.title}</option>)}</Select></div>
+        {selectedVolumeSlug && <div className="space-y-2 rounded-lg border p-3">
+          <p className="text-xs leading-5 text-zinc-500">Use the arrows to move chapters. This sequence is saved to MongoDB and controls the contents list and previous/next reader links.</p>
+          {(volumes.find(volume=>volume.slug===selectedVolumeSlug)?.chapters ?? []).map((chapter,index,items)=><div key={chapter.slug} className="flex items-center gap-2 rounded-md border bg-background px-3 py-2">
+            <span className="w-8 shrink-0 text-xs text-muted-foreground">{String(index+1).padStart(2,"0")}</span><span className="min-w-0 flex-1 truncate text-sm">{chapter.title}</span>
+            <Button type="button" variant="outline" size="sm" aria-label={`Move ${chapter.title} up`} disabled={busy||index===0} onClick={()=>moveChapter(selectedVolumeSlug,chapter.slug,-1)} className="h-8 w-8 p-0"><ArrowUp size={14}/></Button>
+            <Button type="button" variant="outline" size="sm" aria-label={`Move ${chapter.title} down`} disabled={busy||index===items.length-1} onClick={()=>moveChapter(selectedVolumeSlug,chapter.slug,1)} className="h-8 w-8 p-0"><ArrowDown size={14}/></Button>
+          </div>)}
+          {!(volumes.find(volume=>volume.slug===selectedVolumeSlug)?.chapters?.length) && <p className="text-sm text-muted-foreground">No chapters in this volume yet.</p>}
+        </div>}
+      </>}
       {mode === "chapter" && <>
         <div><label className={label}>Project</label><Select name="projectSlug" required className={field} value={selectedProjectSlug} onChange={e=>{setSelectedProjectSlug(e.target.value);setSelectedVolumeSlug("");}}><option value="">Choose a project</option>{projects.map(p=><option key={p.slug} value={p.slug}>{p.title}</option>)}</Select></div>
         <div><label className={label}>Volume</label><Select name="volumeSlug" className={field} value={selectedVolumeSlug} onChange={e=>setSelectedVolumeSlug(e.target.value)} disabled={!selectedProjectSlug}><option value="">Choose a fallback volume (optional if detected)</option>{volumes.map(v=><option key={v.slug} value={v.slug}>{v.title}</option>)}</Select><p className="mt-1 text-xs text-zinc-500">Optional when the DOCX filename or VOLUME heading identifies an existing volume. Otherwise, chapters use this fallback.</p>{selectedProjectSlug && volumes.length===0 && <p className="mt-1 text-xs text-zinc-500">This project has no volumes yet. Add a volume first, or upload a DOCX with a detected volume and allow missing-volume creation.</p>}</div>
@@ -392,7 +424,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
       </>}
       {error&&<p role="alert" className="border border-red-500/30 bg-red-500/5 p-3 text-sm text-red-500">{error}</p>}
       {message&&<p role="status" className="whitespace-pre-line border border-emerald-500/30 bg-emerald-500/5 p-3 text-sm text-emerald-600">{message}</p>}
-      <Button type="submit" disabled={busy||!secret||(mode==="chapter"&&!markdown.trim()&&!docxFiles.length)||(mode==="settings"&&!selectedProjectSlug)||(mode==="delete"&&(!deleteSelections.length||deleteConfirmation!=="DELETE"))} variant={mode==="delete"?"destructive":"default"} className="h-11 w-full text-sm font-semibold">{busy?"Saving to GitHub…":mode==="project"?"Create project":mode==="volume"?"Add volume":mode==="settings"?"Save settings":mode==="delete"?"Delete selected permanently":docxFiles.length?"Upload and split "+docxFiles.length+" DOCX files":"Upload and publish chapter"}</Button>
+      {mode !== "order" && <Button type="submit" disabled={busy||!secret||(mode==="chapter"&&!markdown.trim()&&!docxFiles.length)||(mode==="settings"&&!selectedProjectSlug)||(mode==="delete"&&(!deleteSelections.length||deleteConfirmation!=="DELETE"))} variant={mode==="delete"?"destructive":"default"} className="h-11 w-full text-sm font-semibold">{busy?"Saving to GitHub…":mode==="project"?"Create project":mode==="volume"?"Add volume":mode==="settings"?"Save settings":mode==="delete"?"Delete selected permanently":docxFiles.length?"Upload and split "+docxFiles.length+" DOCX files":"Upload and publish chapter"}</Button>}
     </form>
     <p className="mt-5 text-xs leading-5 text-zinc-500">DOCX uploads allow up to 5 files per session, 2 MB each (10 MB total); each file is sent separately. Uploads are committed to the configured GitHub branch. Chapter uploads are marked published immediately and become visible on the reader after Vercel deploys.</p>
   </main>;

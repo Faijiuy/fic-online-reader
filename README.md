@@ -2,6 +2,8 @@
 
 A private Next.js fiction archive and web reader. The application is hosted on Vercel; story metadata and chapter text are stored in MongoDB Atlas.
 
+MongoDB stores projects, volumes, and chapters in separate collections. Volumes reference projects by `projectId` (`ObjectId`), and chapters reference volumes by `volumeId`. The migration keeps existing project and chapter `_id` values, creates volume records, moves chapter order into chapter records, and removes the embedded chapter summaries from project documents. Existing MongoDB-only chapters are preserved.
+
 ## Features
 
 - Responsive project library and chapter reader
@@ -38,7 +40,7 @@ Open http://localhost:3000.
 1. Configure `MONGODB_URI`, `UPLOAD_SECRET`, and `GITHUB_TOKEN` in Vercel Environment Variables.
 2. Deploy this version of the application once.
 3. Open the protected `/upload` page and enter the existing upload key.
-4. Choose **Migrate GitHub content**. The migration imports the project index, project metadata, volume/chapter metadata, and Markdown chapter bodies into MongoDB. It is safe to rerun; matching records are upserted.
+4. Choose **Migrate GitHub content**. The migration converts existing MongoDB records to the normalized collections, then imports project metadata and Markdown chapters from GitHub. It is safe to rerun; matching records are upserted and MongoDB-only chapters are preserved.
 5. Confirm the projects and chapters appear in the library before removing any old GitHub-content environment variables.
 
 The migration reads the configured source branch and does not write to GitHub. Keep the existing GitHub content in the repository as a backup until the MongoDB migration has been verified.
