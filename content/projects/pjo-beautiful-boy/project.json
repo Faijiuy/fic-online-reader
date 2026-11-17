@@ -10,7 +10,26 @@
     {
       "slug": "volume-1",
       "title": "Volume I — THE CHILD SHE MADE",
-      "chapters": []
+      "chapters": [
+        {
+          "slug": "chapter-1",
+          "title": "Chapter 1 — THE LAST BREATH",
+          "wordCount": 3045,
+          "published": true
+        },
+        {
+          "slug": "chapter-2",
+          "title": "Chapter 2 — THE GODDESS WHO REFUSED",
+          "wordCount": 3045,
+          "published": true
+        },
+        {
+          "slug": "chapter-3",
+          "title": "Chapter 3 — THE HARBOR OF THE DEAD",
+          "wordCount": 3360,
+          "published": true
+        }
+      ]
     },
     {
       "slug": "volume-2",
