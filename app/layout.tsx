@@ -1,13 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BookOpen, Github, Search, Settings, Upload } from "lucide-react";
-import { Geist, Kanit, Newsreader } from "next/font/google";
+import { Kanit } from "next/font/google";
 import { ThemeProvider } from "@/components/theme-provider";
 import "./globals.css";
 
 const kanit = Kanit({ subsets: ["latin", "thai"], weight: ["300", "400", "500", "600", "700"], variable: "--font-kanit", display: "swap" });
-const newsreader = Newsreader({ subsets: ["latin"], variable: "--font-newsreader", display: "swap" });
-const geist = Geist({ subsets: ["latin"], variable: "--font-geist", display: "swap" });
 
 export const metadata: Metadata = {
   title: { default: "Fiction Library", template: "%s · Fiction Library" },
@@ -18,7 +16,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return <html lang="en" suppressHydrationWarning>
-    <body className={kanit.variable + " " + newsreader.variable + " " + geist.variable}>
+    <body className={kanit.variable}>
       <ThemeProvider>
         <header className="site-header">
           <div className="site-header-inner">
