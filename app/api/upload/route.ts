@@ -200,7 +200,7 @@ export async function POST(request: NextRequest) {
       if (await github(projectPath)) return NextResponse.json({ error: "A project folder with this slug already exists." }, { status: 409 });
       const project = { slug, title, description, universe, status: "In progress", volumes: [] };
       await writeFile(projectPath, JSON.stringify(project, null, 2) + "\n", `Create project: ${title}`);
-      index.projects.push({ slug, title, description, universe });
+      index.projects.push({ slug, title, description, universe, status: "In progress" });
       await writeFile("content/projects.json", JSON.stringify(index, null, 2) + "\n", `Register project: ${title}`, indexSha);
       return NextResponse.json({ message: `Project “${title}” created.` });
     }
