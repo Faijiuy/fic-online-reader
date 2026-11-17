@@ -7,7 +7,7 @@ const config: Config = {
     extend: {
       fontFamily: { display: ["var(--font-kanit)", "sans-serif"], reading: ["var(--font-newsreader)", "Georgia", "serif"] },
       colors: {
-        ink: "var(--app-ink)", panel: "var(--app-panel)", muted: "var(--app-muted)", accent: "var(--app-accent)",
+        ink: "var(--app-ink)", panel: "var(--app-panel)",
         border: "hsl(var(--border))", input: "hsl(var(--input))", ring: "hsl(var(--ring))",
         background: "hsl(var(--background))", foreground: "hsl(var(--foreground))",
         primary: { DEFAULT: "hsl(var(--primary))", foreground: "hsl(var(--primary-foreground))" },
