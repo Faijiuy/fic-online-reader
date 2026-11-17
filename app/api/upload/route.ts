@@ -121,7 +121,41 @@ function splitDocxIntoChapters(paragraphs: string[]) {
   return chapters;
 }
 
-export async function GET() {
+
+function splitDocxIntoVolumeGroups(paragraphs: string[], fallbackVolumeSlug: string) {
+  type Chapter = { number: number; title: string; markdown: string };
+  type Group = { volumeTitle: string; volumeNumber: number | null; chapters: Chapter[] };
+  const groups: Group[] = [];
+  let active: Group = { volumeTitle: "", volumeNumber: null, chapters: [] };
+  let current: { number: number; title: string; paragraphs: string[] } | null = null;
+  const finishChapter = () => {
+    if (!current) return;
+    active.chapters.push({ number: current.number, title: current.title, markdown: `# Chapter ${current.number}${current.title ? ` — ${current.title}` : ""}\n\n${current.paragraphs.join("\n\n")}\n` });
+    current = null;
+  };
+  const finishGroup = () => { finishChapter(); if (active.chapters.length) groups.push(active); };
+  for (const paragraph of paragraphs) {
+    const vh = paragraph.match(/^\s*VOLUME\s+([0-9]+|[IVXLCDM]+)\s*(?:[—–:-]\s*(.*))?\s*$/i);
+    if (vh) {
+      finishGroup();
+      const token = vh[1].toUpperCase();
+      const vals: Record<string, number> = { I:1,V:5,X:10,L:50,C:100,D:500,M:1000 };
+      let n = /^\d+$/.test(token) ? Number(token) : 0;
+      if (!n) for (let i=0;i<token.length;i++) n += (vals[token[i+1]]??0)>vals[token[i]] ? -vals[token[i]] : vals[token[i]];
+      active = { volumeTitle: `Volume ${token}${vh[2] ? ` — ${vh[2].trim()}` : ""}`, volumeNumber:n||null, chapters:[] };
+      continue;
+    }
+    const h=paragraph.match(/^\s*CHAPTER\s+(\d+)\s*(?:[—–-]\s*(.*))?\s*$/i);
+    if(h){finishChapter();current={number:Number(h[1]),title:(h[2]||"").trim(),paragraphs:[]};}
+    else if(current&&paragraph) current.paragraphs.push(paragraph);
+  }
+  finishGroup();
+  if(!groups.length) throw new Error("No chapter headings were detected. Expected CHAPTER 1 — TITLE headings.");
+  if(groups.some(g=>new Set(g.chapters.map(c=>c.number)).size!==g.chapters.length)) throw new Error("Duplicate chapter numbers were detected within a volume.");
+  if(groups.some(g=>!g.volumeTitle)){if(groups.length>1)throw new Error("Some chapters appear before the first VOLUME heading. Move them under a volume heading or upload them separately.");groups[0].volumeTitle=fallbackVolumeSlug;}
+  return groups;
+}
+\nexport async function GET() {
   try {
     const { data: index } = await readJson("content/projects.json");
     const projects = await Promise.all(index.projects.map(async (item: { slug: string; title: string }) => {
@@ -185,7 +219,51 @@ export async function POST(request: NextRequest) {
     }
 
 
-    if (action === "upload-docx-batch") {
+
+    if (action === "upload-docx-smart") {
+      const projectSlug=slugOrThrow(body.projectSlug,"Project slug");
+      const fallbackVolumeSlug=slugOrThrow(body.volumeSlug,"Fallback volume slug");
+      const docxBase64=requiredText(body.docxBase64,"Word document",2_800_000);
+      const createMissingVolumes=body.createMissingVolumes===true;
+      const path=`content/projects/${projectSlug}/project.json`;
+      const {data:project,sha}=await readJson(path);
+      const groups=splitDocxIntoVolumeGroups(extractDocxParagraphs(docxBase64),fallbackVolumeSlug);
+      const planned=groups.map(group=>{
+        if(!group.volumeNumber){
+          const fallback=project.volumes.find((v:{slug:string})=>v.slug===fallbackVolumeSlug);
+          if(!fallback)throw new Error("Select a valid fallback volume for chapters without a VOLUME heading.");
+          return {...group,volume:fallback,create:false};
+        }
+        const match=project.volumes.find((v:{slug:string,title:string})=>v.slug===`volume-${group.volumeNumber}`||new RegExp(`^volume\\s+${group.volumeNumber}(?:\\b|\\s|—|-)`,"i").test(v.title));
+        if(match)return {...group,volume:match,create:false};
+        if(!createMissingVolumes)throw new Error(`${group.volumeTitle} does not exist. Enable “Create missing volumes” or add it manually. No chapters were uploaded.`);
+        const slug=`volume-${group.volumeNumber}`;
+        if(project.volumes.some((v:{slug:string})=>v.slug===slug))throw new Error(`Volume slug conflict for ${group.volumeTitle}. No chapters were uploaded.`);
+        return {...group,volume:{slug,title:group.volumeTitle,chapters:[]},create:true};
+      });
+      const destinations=new Set<string>();
+      for(const item of planned){
+        if(destinations.has(item.volume.slug))throw new Error(`Multiple groups resolve to ${item.volume.title}. Consolidate their headings first.`);
+        destinations.add(item.volume.slug);
+        const known=new Set((item.volume.chapters??[]).map((c:{slug:string})=>c.slug));
+        for(const chapter of item.chapters){
+          const slug=`chapter-${chapter.number}`;
+          if(known.has(slug)||await github(`content/projects/${projectSlug}/volumes/${item.volume.slug}/chapters/${slug}.md`))throw new Error(`Chapter ${chapter.number} already exists in ${item.volume.title}. No chapters were uploaded.`);
+        }
+      }
+      for(const item of planned){
+        if(item.create)project.volumes.push(item.volume);
+        for(const chapter of item.chapters){
+          const slug=`chapter-${chapter.number}`,title=`Chapter ${chapter.number}${chapter.title?` — ${chapter.title}`:""}`;
+          await writeFile(`content/projects/${projectSlug}/volumes/${item.volume.slug}/chapters/${slug}.md`,chapter.markdown,`Upload ${title} to ${item.volume.title}`);
+          item.volume.chapters.push({slug,title,wordCount:chapter.markdown.trim().split(/\s+/).filter(Boolean).length,published:true});
+        }
+        item.volume.chapters.sort((a:{slug:string},b:{slug:string})=>Number(a.slug.slice(8))-Number(b.slug.slice(8)));
+      }
+      await writeFile(path,JSON.stringify(project,null,2)+"\n",`Smart upload chapters to ${project.title}`,sha);
+      return NextResponse.json({message:`Smart upload complete: ${planned.map(i=>i.volume.title+": "+i.chapters.map(c=>c.number).join(", ")).join("; ")}.`,groups:planned.map(i=>({volume:i.volume.title,chapters:i.chapters.map(c=>c.number),created:i.create}))});
+    }
+\n    if (action === "upload-docx-batch") {
       const projectSlug = slugOrThrow(body.projectSlug, "Project slug");
       const volumeSlug = slugOrThrow(body.volumeSlug, "Volume slug");
       const docxBase64 = requiredText(body.docxBase64, "Word document", 2_800_000);
