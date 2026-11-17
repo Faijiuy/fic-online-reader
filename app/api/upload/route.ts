@@ -228,7 +228,7 @@ export async function POST(request: NextRequest) {
         volume.description = typeof body.volumeDescription === "string" ? body.volumeDescription.trim().slice(0, 2000) : "";
         volumeMessage = ` Volume “${volume.title}” updated.`;
       }
-      await writeFile(path, JSON.stringify(project, null, 2) + "\\n", `Update project settings: ${title}`, sha);
+      await writeFile(path, JSON.stringify(project, null, 2) + "\n", `Update project settings: ${title}`, sha);
       const { data: index, sha: indexSha } = await readJson("content/projects.json");
       const entry = index.projects.find((item: { slug: string }) => item.slug === projectSlug);
       if (!entry) throw new Error("Project index entry was not found after updating project settings.");
@@ -236,7 +236,7 @@ export async function POST(request: NextRequest) {
       entry.description = description;
       entry.universe = universe;
       entry.status = status;
-      await writeFile("content/projects.json", JSON.stringify(index, null, 2) + "\\n", `Update project listing: ${title}`, indexSha);
+      await writeFile("content/projects.json", JSON.stringify(index, null, 2) + "\n", `Update project listing: ${title}`, indexSha);
       return NextResponse.json({ message: `Project settings saved.${volumeMessage}` });
     }
 
