@@ -10,7 +10,26 @@
     {
       "slug": "volume-1",
       "title": "Volume I — THE LAST TEN YEARS",
-      "chapters": []
+      "chapters": [
+        {
+          "slug": "chapter-4",
+          "title": "Chapter 4 — THE WORLD OUTSIDE THE WALLS",
+          "wordCount": 2985,
+          "published": true
+        },
+        {
+          "slug": "chapter-5",
+          "title": "Chapter 5 — THE PRICE OF CONTAINMENT",
+          "wordCount": 3017,
+          "published": true
+        },
+        {
+          "slug": "chapter-6",
+          "title": "Chapter 6 — THE LAST NETWORKS",
+          "wordCount": 2961,
+          "published": true
+        }
+      ]
     },
     {
       "slug": "volume-2",
