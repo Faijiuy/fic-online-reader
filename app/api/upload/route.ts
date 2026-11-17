@@ -264,7 +264,8 @@ export async function POST(request: NextRequest) {
       await writeFile(path,JSON.stringify(project,null,2)+"\n",`Smart upload chapters to ${project.title}`,sha);
       return NextResponse.json({message:`Smart upload complete: ${planned.map(i=>i.volume.title+": "+i.chapters.map(c=>c.number).join(", ")).join("; ")}.`,groups:planned.map(i=>({volume:i.volume.title,chapters:i.chapters.map(c=>c.number),created:i.create}))});
     }
-\n    if (action === "upload-docx-batch") {
+
+    if (action === "upload-docx-batch") {
       const projectSlug = slugOrThrow(body.projectSlug, "Project slug");
       const volumeSlug = slugOrThrow(body.volumeSlug, "Volume slug");
       const docxBase64 = requiredText(body.docxBase64, "Word document", 2_800_000);
