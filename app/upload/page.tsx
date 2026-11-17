@@ -7,8 +7,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 
-type Mode = "project" | "volume" | "chapter" | "settings";
-type Volume = { slug: string; title: string; description?: string };
+type Mode = "project" | "volume" | "chapter" | "settings" | "delete";
+type Chapter = { slug: string; title: string };
+type Volume = { slug: string; title: string; description?: string; chapters?: Chapter[] };
 type Project = { slug: string; title: string; description?: string; universe?: string[]; status?: string; volumes: Volume[] };
 type DocxFile = { name: string; size: number; base64: string };
 const MAX_DOCX_SIZE = 2_000_000;
@@ -82,6 +83,10 @@ export default function UploadPage() {
   const [projectSlugEdited, setProjectSlugEdited] = useState(false);
   const [volumeSlugEdited, setVolumeSlugEdited] = useState(false);
   const [chapterSlugEdited, setChapterSlugEdited] = useState(false);
+  const [deleteKind, setDeleteKind] = useState<"project" | "volume" | "chapter">("chapter");
+  const [deleteVolumeSlug, setDeleteVolumeSlug] = useState("");
+  const [deleteChapterSlug, setDeleteChapterSlug] = useState("");
+  const [deleteConfirmation, setDeleteConfirmation] = useState("");
   const selectedProject = projects.find(project => project.slug === selectedProjectSlug);
   const volumes = selectedProject?.volumes ?? [];
 
@@ -164,10 +169,17 @@ export default function UploadPage() {
     const formElement = event.currentTarget;
     setBusy(true); setMessage(""); setError("");
     const form = new FormData(formElement);
-    const actionByMode: Record<Mode, string> = { project: "create-project", volume: "add-volume", chapter: "upload-chapter", settings: "update-project-settings" };
+    const actionByMode: Record<Mode, string> = { project: "create-project", volume: "add-volume", chapter: "upload-chapter", settings: "update-project-settings", delete: "delete-content" };
     const payload: Record<string, string> = { action: actionByMode[mode] };
     for (const [key, value] of form.entries()) {
       if (typeof value === "string") payload[key] = value;
+    }
+    if (mode === "delete") {
+      payload.kind = deleteKind;
+      payload.projectSlug = selectedProjectSlug;
+      payload.volumeSlug = deleteVolumeSlug;
+      payload.chapterSlug = deleteChapterSlug;
+      payload.confirmTitle = deleteConfirmation;
     }
     if (mode === "chapter" && !docxFiles.length) {
       const fallbackTitle = chapterTitle.trim() || detectChapterTitle(markdown, fileName) || "Untitled Chapter";
@@ -192,6 +204,7 @@ export default function UploadPage() {
         const response=await fetch("/api/upload",{method:"POST",headers:{"Content-Type":"application/json","x-upload-secret":secret},body:JSON.stringify(payload)});
         const result=await response.json();if(!response.ok)throw new Error(result.error||"Upload failed.");
         setMessage(result.message||"Saved to GitHub.");
+        if(mode==="delete"){setDeleteConfirmation("");setDeleteChapterSlug("");await refreshProjects();}
         if(mode==="project"){setProjectSlug("");setProjectSlugEdited(false);await refreshProjects();}
         if(mode==="settings"){await refreshProjects();}
         if(mode==="volume"){setVolumeSlug("");setVolumeSlugEdited(false);}
@@ -244,7 +257,7 @@ export default function UploadPage() {
     </section>
 
     <div className="mt-8 grid grid-cols-2 gap-2 sm:grid-cols-4" role="tablist" aria-label="Upload type">
-      {([{id:"project",title:"Project"},{id:"volume",title:"Volume"},{id:"chapter",title:"Chapter"},{id:"settings",title:"Edit settings"}] as const).map(item=><Button key={item.id} type="button" variant="outline" role="tab" aria-selected={mode===item.id} onClick={()=>{setMode(item.id);setMessage("");setError("");}} className={`h-auto min-h-11 border px-2 text-xs font-medium ${mode===item.id?"border-accent bg-accent/10 text-accent":"border-white/10 bg-panel text-zinc-400 hover:text-white"}`}>{item.title}</Button>)}
+      {([{id:"project",title:"Project"},{id:"volume",title:"Volume"},{id:"chapter",title:"Chapter"},{id:"settings",title:"Edit settings"},{id:"delete",title:"Delete"}] as const).map(item=><Button key={item.id} type="button" variant="outline" role="tab" aria-selected={mode===item.id} onClick={()=>{setMode(item.id);setMessage("");setError("");}} className={`h-auto min-h-11 border px-2 text-xs font-medium ${mode===item.id?"border-accent bg-accent/10 text-accent":"border-white/10 bg-panel text-zinc-400 hover:text-white"}`}>{item.title}</Button>)}
     </div>
 
     <form key={mode} onSubmit={submit} className="mt-4 space-y-5 border border-[var(--app-border)] bg-panel p-4 sm:p-7">
@@ -279,6 +292,20 @@ export default function UploadPage() {
           </>}
         </div>
       </>}
+      {mode === "delete" && <>
+        <div className="rounded-lg border border-red-500/30 bg-red-500/5 p-4">
+          <p className="text-sm font-semibold text-red-400">Permanent deletion</p>
+          <p className="mt-1 text-xs leading-5 text-[var(--app-muted)]">Deleted content is removed from the GitHub repository. This cannot be undone from this form.</p>
+        </div>
+        <div><label className={label}>What do you want to delete?</label><Select className={field} value={deleteKind} onChange={e=>{setDeleteKind(e.target.value as "project"|"volume"|"chapter");setDeleteVolumeSlug("");setDeleteChapterSlug("");setDeleteConfirmation("");}}><option value="chapter">Chapter</option><option value="volume">Volume (including all its chapters)</option><option value="project">Project (including all volumes and chapters)</option></Select></div>
+        <div><label className={label}>Project</label><Select className={field} value={selectedProjectSlug} onChange={e=>{setSelectedProjectSlug(e.target.value);setDeleteVolumeSlug("");setDeleteChapterSlug("");setDeleteConfirmation("");}}><option value="">Choose a project</option>{projects.map(p=><option key={p.slug} value={p.slug}>{p.title}</option>)}</Select></div>
+        {deleteKind !== "project" && <div><label className={label}>Volume</label><Select className={field} value={deleteVolumeSlug} onChange={e=>{setDeleteVolumeSlug(e.target.value);setDeleteChapterSlug("");setDeleteConfirmation("");}} disabled={!selectedProjectSlug}><option value="">Choose a volume</option>{volumes.map(v=><option key={v.slug} value={v.slug}>{v.title}</option>)}</Select></div>}
+        {deleteKind === "chapter" && <div><label className={label}>Chapter</label><Select className={field} value={deleteChapterSlug} onChange={e=>{setDeleteChapterSlug(e.target.value);setDeleteConfirmation("");}} disabled={!deleteVolumeSlug}><option value="">Choose a chapter</option>{(volumes.find(v=>v.slug===deleteVolumeSlug)?.chapters ?? []).map(c=><option key={c.slug} value={c.slug}>{c.title}</option>)}</Select></div>}
+        {(() => {
+          const targetTitle = deleteKind === "project" ? selectedProject?.title : deleteKind === "volume" ? volumes.find(v=>v.slug===deleteVolumeSlug)?.title : (volumes.find(v=>v.slug===deleteVolumeSlug)?.chapters ?? []).find(c=>c.slug===deleteChapterSlug)?.title;
+          return targetTitle ? <div><label className={label}>Type the exact name to confirm: <span className="text-[var(--app-fg)]">{targetTitle}</span></label><Input value={deleteConfirmation} onChange={e=>setDeleteConfirmation(e.target.value)} className={field} placeholder="Enter the exact name" autoComplete="off"/><p className="mt-1 text-xs text-[var(--app-muted)]">The delete button stays disabled until the name matches exactly.</p></div> : null;
+        })()}
+      </>}
       {mode === "chapter" && <>
         <div><label className={label}>Project</label><Select name="projectSlug" required className={field} value={selectedProjectSlug} onChange={e=>{setSelectedProjectSlug(e.target.value);setSelectedVolumeSlug("");}}><option value="">Choose a project</option>{projects.map(p=><option key={p.slug} value={p.slug}>{p.title}</option>)}</Select></div>
         <div><label className={label}>Volume</label><Select name="volumeSlug" className={field} value={selectedVolumeSlug} onChange={e=>setSelectedVolumeSlug(e.target.value)} disabled={!selectedProjectSlug}><option value="">Choose a fallback volume (optional if detected)</option>{volumes.map(v=><option key={v.slug} value={v.slug}>{v.title}</option>)}</Select><p className="mt-1 text-xs text-zinc-500">Optional when the DOCX filename or VOLUME heading identifies an existing volume. Otherwise, chapters use this fallback.</p>{selectedProjectSlug && volumes.length===0 && <p className="mt-1 text-xs text-zinc-500">This project has no volumes yet. Add a volume first, or upload a DOCX with a detected volume and allow missing-volume creation.</p>}</div>
@@ -296,7 +323,7 @@ export default function UploadPage() {
       </>}
       {error&&<p role="alert" className="border border-red-500/30 bg-red-500/5 p-3 text-sm text-red-500">{error}</p>}
       {message&&<p role="status" className="whitespace-pre-line border border-emerald-500/30 bg-emerald-500/5 p-3 text-sm text-emerald-600">{message}</p>}
-      <Button type="submit" disabled={busy||!secret||(mode==="chapter"&&!markdown.trim()&&!docxFiles.length)||(mode==="settings"&&!selectedProjectSlug)} className="h-12 w-full rounded-none bg-[var(--app-accent)] px-5 py-3 text-xs font-semibold uppercase tracking-[.12em] text-white hover:opacity-90">{busy?"Saving to GitHub…":mode==="project"?"Create project":mode==="volume"?"Add volume":mode==="settings"?"Save settings":docxFiles.length?"Upload and split "+docxFiles.length+" DOCX files":"Upload and publish chapter"}</Button>
+      <Button type="submit" disabled={busy||!secret||(mode==="chapter"&&!markdown.trim()&&!docxFiles.length)||(mode==="settings"&&!selectedProjectSlug)||(mode==="delete"&&(!selectedProjectSlug||(deleteKind!=="project"&&!deleteVolumeSlug)||(deleteKind==="chapter"&&!deleteChapterSlug)||!deleteConfirmation.trim()||deleteConfirmation!==(deleteKind==="project"?selectedProject?.title:deleteKind==="volume"?volumes.find(v=>v.slug===deleteVolumeSlug)?.title:(volumes.find(v=>v.slug===deleteVolumeSlug)?.chapters??[]).find(c=>c.slug===deleteChapterSlug)?.title)))} className="h-12 w-full rounded-none bg-[var(--app-accent)] px-5 py-3 text-xs font-semibold uppercase tracking-[.12em] text-white hover:opacity-90">{busy?"Saving to GitHub…":mode==="project"?"Create project":mode==="volume"?"Add volume":mode==="settings"?"Save settings":mode==="delete"?"Delete permanently":docxFiles.length?"Upload and split "+docxFiles.length+" DOCX files":"Upload and publish chapter"}</Button>
     </form>
     <p className="mt-5 text-xs leading-5 text-zinc-500">DOCX uploads allow up to 5 files per session, 2 MB each (10 MB total); each file is sent separately. Uploads are committed to the configured GitHub branch. Chapter uploads are marked published immediately and become visible on the reader after Vercel deploys.</p>
   </main>;
