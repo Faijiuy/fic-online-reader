@@ -122,6 +122,18 @@ function splitDocxIntoChapters(paragraphs: string[]) {
 }
 
 
+function volumeNumberFromText(value: string): number | null {
+  const match = value.match(/(?:^|[^a-z0-9])volume[\\s._-]*([0-9]+|[ivxlcdm]+)(?=$|[^a-z0-9])/i)
+    || value.match(/(?:^|[^a-z0-9])v[\\s._-]*([0-9]+|[ivxlcdm]+)(?=$|[^a-z0-9])/i);
+  if (!match) return null;
+  const token = match[1].toUpperCase();
+  if (/^\\d+$/.test(token)) return Number(token);
+  const values: Record<string, number> = { I:1,V:5,X:10,L:50,C:100,D:500,M:1000 };
+  let total = 0;
+  for (let i = 0; i < token.length; i++) total += (values[token[i+1]] ?? 0) > values[token[i]] ? -values[token[i]] : values[token[i]];
+  return total || null;
+}
+
 function splitDocxIntoVolumeGroups(paragraphs: string[], fallbackVolumeSlug: string) {
   type Chapter = { number: number; title: string; markdown: string };
   type Group = { volumeTitle: string; volumeNumber: number | null; chapters: Chapter[] };
@@ -258,11 +270,21 @@ export async function POST(request: NextRequest) {
 
     if (action === "upload-docx-smart") {
       const projectSlug=slugOrThrow(body.projectSlug,"Project slug");
-      const fallbackVolumeSlug=slugOrThrow(body.volumeSlug,"Fallback volume slug");
+      const selectedFallbackVolumeSlug=slugOrThrow(body.volumeSlug,"Fallback volume slug");
       const docxBase64=requiredText(body.docxBase64,"Word document",2_800_000);
+      const docxFileName=typeof body.docxFileName==="string" ? body.docxFileName.slice(0,240) : "";
       const createMissingVolumes=body.createMissingVolumes===true;
       const path=`content/projects/${projectSlug}/project.json`;
       const {data:project,sha}=await readJson(path);
+      const filenameVolumeNumber=volumeNumberFromText(docxFileName);
+      let fallbackVolumeSlug=selectedFallbackVolumeSlug;
+      if(filenameVolumeNumber!==null){
+        const filenameVolume=project.volumes.find((volume:{slug:string,title:string})=>
+          volumeNumberFromText(volume.slug)===filenameVolumeNumber || volumeNumberFromText(volume.title)===filenameVolumeNumber
+        );
+        if(!filenameVolume) throw new Error(`The filename indicates Volume ${filenameVolumeNumber}, but that volume does not exist in this project. No chapters were uploaded. Please add the volume or correct the filename.`);
+        fallbackVolumeSlug=filenameVolume.slug;
+      }
       const groups=splitDocxIntoVolumeGroups(extractDocxParagraphs(docxBase64),fallbackVolumeSlug);
       const planned=groups.map(group=>{
         if(!group.volumeNumber){
