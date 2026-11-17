@@ -1,8 +1,11 @@
 import Link from "next/link";
-import data from "@/content/projects.json";
+import { readGitHubTextFile } from "@/lib/github-content";
 type P = { slug: string; title: string; description: string; status?: string };
-export default function Projects() {
- const projects = data.projects as P[];
+export const dynamic = "force-dynamic";
+export default async function Projects() {
+ const raw = await readGitHubTextFile("content/projects.json");
+ const data = raw ? JSON.parse(raw) as { projects: P[] } : { projects: [] };
+ const projects = data.projects;
  return <main className="mx-auto min-h-[65vh] max-w-6xl px-5 py-12 sm:px-6 sm:py-16">
   <p className="text-xs uppercase tracking-[.25em] text-accent">Browse collection</p>
   <h1 className="mt-3 font-display text-4xl sm:text-5xl">All projects</h1>
