@@ -230,3 +230,66 @@ body:has(.fic-reader) > header, body:has(.fic-reader) > footer { display: none; 
 .reader-page:has(.theme-paper) { background: #FAF8F5; }
 .reader-page:has(.theme-sepia) { background: #F2EBD9; }
 .reader-page:has(.theme-night) { background: #141413; }
+
+
+/* shadcn/ui semantic tokens — reader theme-aware */
+:root {
+  --radius: 0.25rem;
+  --background: 40 33% 97%;
+  --foreground: 40 8% 10%;
+  --card: 40 33% 97%;
+  --card-foreground: 40 8% 10%;
+  --popover: 40 33% 97%;
+  --popover-foreground: 40 8% 10%;
+  --primary: 30 20% 28%;
+  --primary-foreground: 40 33% 97%;
+  --secondary: 40 18% 92%;
+  --secondary-foreground: 40 8% 16%;
+  --muted: 40 18% 92%;
+  --muted-foreground: 40 6% 42%;
+  --accent: 40 18% 92%;
+  --accent-foreground: 40 8% 16%;
+  --destructive: 0 62% 45%;
+  --destructive-foreground: 0 0% 98%;
+  --border: 40 17% 88%;
+  --input: 40 17% 88%;
+  --ring: 30 20% 38%;
+}
+.theme-sepia {
+  --background: 42 44% 90%;
+  --foreground: 30 23% 14%;
+  --card: 42 44% 90%;
+  --card-foreground: 30 23% 14%;
+  --popover: 42 44% 90%;
+  --popover-foreground: 30 23% 14%;
+  --primary: 30 25% 25%;
+  --primary-foreground: 42 44% 95%;
+  --secondary: 41 31% 84%;
+  --secondary-foreground: 30 23% 14%;
+  --muted: 41 31% 84%;
+  --muted-foreground: 34 15% 41%;
+  --accent: 41 31% 84%;
+  --accent-foreground: 30 23% 14%;
+  --border: 41 31% 81%;
+  --input: 41 31% 81%;
+  --ring: 30 25% 35%;
+}
+.theme-night {
+  --background: 60 2% 8%;
+  --foreground: 48 15% 87%;
+  --card: 60 2% 8%;
+  --card-foreground: 48 15% 87%;
+  --popover: 60 2% 8%;
+  --popover-foreground: 48 15% 87%;
+  --primary: 48 15% 87%;
+  --primary-foreground: 60 2% 8%;
+  --secondary: 60 2% 15%;
+  --secondary-foreground: 48 15% 87%;
+  --muted: 60 2% 15%;
+  --muted-foreground: 50 4% 52%;
+  --accent: 60 2% 15%;
+  --accent-foreground: 48 15% 87%;
+  --border: 60 2% 15%;
+  --input: 60 2% 19%;
+  --ring: 48 15% 70%;
+}
