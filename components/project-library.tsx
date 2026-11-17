@@ -6,6 +6,7 @@ import { ProjectCard } from "@/components/project-card";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 
 type Project = { slug: string; title: string; description?: string; status?: string; universe?: string[] };
 export function ProjectLibrary({ projects }: { projects: Project[] }) {
@@ -26,7 +27,7 @@ export function ProjectLibrary({ projects }: { projects: Project[] }) {
   }, [projects, query, status, sort, universe]);
 
   return <>
-    <div className="mt-9 grid gap-3 border-y border-[var(--app-border)] py-4 sm:grid-cols-[minmax(220px,1fr)_repeat(3,minmax(130px,170px))]">
+    <Card className="mt-9 grid gap-3 p-4 sm:grid-cols-[minmax(220px,1fr)_repeat(3,minmax(130px,170px))]">
       <label className="relative block">
         <span className="sr-only">Search projects</span>
         <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--app-muted)]"/>
@@ -43,8 +44,8 @@ export function ProjectLibrary({ projects }: { projects: Project[] }) {
       <label className="flex min-h-11 items-center border border-[var(--app-border)] bg-panel px-3 text-xs text-[var(--app-muted)]">
         <span className="mr-2 shrink-0">Sort</span><Select value={sort} onChange={event => setSort(event.target.value)} className="h-9 border-0 bg-transparent px-1 shadow-none"><option value="recent">Collection order</option><option value="title">Title A–Z</option><option value="status">Status</option></Select>
       </label>
-    </div>
-    <div className="mt-5 flex items-center justify-between text-xs text-[var(--app-muted)]"><span>{filtered.length} {filtered.length === 1 ? "project" : "projects"}</span>{(query || status !== "all" || universe !== "all" || sort !== "recent") && <Button type="button" variant="ghost" size="sm" onClick={() => { setQuery(""); setStatus("all"); setUniverse("all"); setSort("recent"); }} className="h-auto px-2 text-accent">Clear filters</Button>}</div>
-    {filtered.length ? <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{filtered.map(project => <ProjectCard key={project.slug} {...project}/>)}</div> : <div className="mt-5 border border-dashed border-[var(--app-border)] px-5 py-14 text-center"><p className="font-editorial text-xl">No stories found</p><p className="mt-2 text-sm text-[var(--app-muted)]">Try another search or clear your filters.</p></div>}
+    </Card>
+    <div className="mt-5 flex items-center justify-between text-xs text-muted-foreground"><span>{filtered.length} {filtered.length === 1 ? "project" : "projects"}</span>{(query || status !== "all" || universe !== "all" || sort !== "recent") && <Button type="button" variant="ghost" size="sm" onClick={() => { setQuery(""); setStatus("all"); setUniverse("all"); setSort("recent"); }} className="h-auto px-2 text-accent">Clear filters</Button>}</div>
+    {filtered.length ? <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{filtered.map(project => <ProjectCard key={project.slug} {...project}/>)}</div> : <Card className="mt-5 border-dashed"><div className="px-5 py-14 text-center"><p className="font-editorial text-xl">No stories found</p><p className="mt-2 text-sm text-muted-foreground">Try another search or clear your filters.</p></div></Card>}
   </>;
 }

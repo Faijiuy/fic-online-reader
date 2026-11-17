@@ -7,6 +7,8 @@ import { useAppearance } from "@/components/theme-provider";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
 
 const accents = [
   { id: "gold", label: "Warm gold", color: "#98794d" },
@@ -57,7 +59,7 @@ export default function SettingsPage() {
     <h1 className="mt-3 font-editorial text-4xl sm:text-5xl">Preferences</h1>
     <p className="mt-4 max-w-2xl text-sm leading-7 text-[var(--app-muted)]">Set the atmosphere of the library, then fine-tune the page where your stories live. Preferences are saved in this browser.</p>
 
-    <section className="mt-10 border-y border-[var(--app-border)] py-7">
+    <Card className="mt-10"><CardHeader><CardTitle>Application appearance</CardTitle><CardDescription>Control the look and feel of the library interface.</CardDescription></CardHeader><CardContent>
       <p className="text-[10px] uppercase tracking-[.2em] text-accent">01 · Application appearance</p>
       <h2 className="mt-2 font-editorial text-2xl">Library theme</h2>
       <p className="mt-2 text-sm text-[var(--app-muted)]">Controls the interface around your books.</p>
@@ -75,7 +77,7 @@ export default function SettingsPage() {
       </div>
     </section>
 
-    <section className="border-b border-[var(--app-border)] py-7">
+    </CardContent></Card><Card className="mt-5"><CardHeader><CardTitle>Your reading page</CardTitle><CardDescription>Fine-tune typography and page tone for long reading sessions.</CardDescription></CardHeader><CardContent>
       <p className="text-[10px] uppercase tracking-[.2em] text-accent">02 · Reading appearance</p>
       <h2 className="mt-2 font-editorial text-2xl">Your reading page</h2>
       <p className="mt-2 text-sm text-[var(--app-muted)]">These settings are shared with the controls inside every chapter.</p>
@@ -90,7 +92,7 @@ export default function SettingsPage() {
         {(["light", "sepia", "dark"] as ReaderTheme[]).map(theme => <Button key={theme} type="button" variant="outline" onClick={() => updateReader("theme", theme)} aria-pressed={reader.theme === theme} className={`reader-theme-choice reader-choice-${theme} h-12 ${reader.theme === theme ? "reader-choice-active" : ""}`}>{theme[0].toUpperCase() + theme.slice(1)}</Button>)}
       </div>
       <p className="mt-4 text-xs text-[var(--app-muted)]">{ready ? "Your reading preferences are saved." : "Loading saved preferences…"}</p>
-    </section>
-    <Link href="/projects" className="mt-7 inline-flex text-xs text-accent hover:underline">← Return to library</Link>
+    </CardContent></Card>
+    <Button asChild variant="link" className="mt-7 px-0"><Link href="/projects">← Return to library</Link></Button>
   </main>;
 }

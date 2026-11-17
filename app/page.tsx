@@ -2,6 +2,8 @@ import Link from "next/link";
 import { ArrowRight, BookOpen, Sparkles } from "lucide-react";
 import { readGitHubTextFile } from "@/lib/github-content";
 import { ProjectCard } from "@/components/project-card";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 
 type Project = { slug: string; title: string; description?: string; status?: string; universe?: string[] };
 export const dynamic = "force-dynamic";
@@ -19,7 +21,7 @@ export default async function HomePage() {
         <h1 className="mt-7 max-w-4xl font-editorial text-5xl leading-[1.08] sm:text-6xl lg:text-7xl">A library of <span className="text-accent italic">worlds</span>,<br/>made to be returned to.</h1>
         <p className="mt-7 max-w-xl text-sm leading-7 text-[var(--app-muted)] sm:text-base sm:leading-8">A considered home for long-form stories, expansive universes, and the chapters that bring them to life.</p>
         <div className="mt-9 flex flex-wrap items-center gap-5">
-          <Link href="/projects" className="inline-flex min-h-12 items-center gap-3 bg-[var(--app-accent)] px-5 text-xs font-semibold uppercase tracking-[.12em] text-white transition-opacity hover:opacity-90">Enter the library <ArrowRight size={15}/></Link>
+          <Button asChild size="lg"><Link href="/projects">Enter the library <ArrowRight size={15}/></Link></Button>
           <span className="text-xs text-[var(--app-muted)]">{projects.length} {projects.length === 1 ? "project" : "projects"} in your collection</span>
         </div>
       </div>
@@ -29,7 +31,7 @@ export default async function HomePage() {
         <div><p className="text-[10px] uppercase tracking-[.22em] text-accent">The collection</p><h2 className="mt-3 font-editorial text-3xl sm:text-4xl">Stories to step into</h2><p className="mt-3 text-sm text-[var(--app-muted)]">Your projects, gathered in one place.</p></div>
         <Link href="/projects" className="inline-flex items-center gap-2 pb-1 text-xs font-semibold text-accent hover:underline">Browse all <ArrowRight size={14}/></Link>
       </div>
-      {projects.length === 0 ? <div className="border border-dashed border-[var(--app-border)] px-6 py-14 text-center"><BookOpen className="mx-auto text-accent" size={25}/><h3 className="mt-4 font-editorial text-2xl">Your library is ready</h3><p className="mt-2 text-sm text-[var(--app-muted)]">Approved projects will appear here when added.</p></div> : <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{projects.slice(0, 3).map(project => <ProjectCard key={project.slug} {...project}/>)}</div>}
+      {projects.length === 0 ? <Card className="border-dashed"><CardContent className="px-6 py-14 text-center"><BookOpen className="mx-auto text-primary" size={25}/><h3 className="mt-4 font-editorial text-2xl">Your library is ready</h3><p className="mt-2 text-sm text-muted-foreground">Approved projects will appear here when added.</p></CardContent></Card> : <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{projects.slice(0, 3).map(project => <ProjectCard key={project.slug} {...project}/>)}</div>}
     </section>
   </main>;
 }
