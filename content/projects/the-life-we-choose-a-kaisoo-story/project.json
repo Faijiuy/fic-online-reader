@@ -1,0 +1,107 @@
+{
+  "slug": "the-life-we-choose-a-kaisoo-story",
+  "title": "THE LIFE WE CHOOSE — A KAISOO STORY",
+  "description": "Set after the events of RESIDENT EVIL: PROJECT EDEN — THE WORLD AFTER UMBRELLA, this twelve-chapter story follows KAI and Kyungsoo as they build a connection through the ordinary life of HAVEN-9. Shared work, time apart, honest conversations, and deliberate choices gradually turn familiarity into mutual commitment. Their relationship asks neither of them to deny the past nor to make promises about a future they cannot guarantee; instead, they choose the life they can build together in the present.",
+  "universe": [
+    "Project EDEN: Alternate Apocalypse"
+  ],
+  "status": "In progress",
+  "volumes": [
+    {
+      "slug": "volume-1",
+      "title": "Volume I — SOMETHING FAMILIAR",
+      "chapters": [
+        {
+          "slug": "chapter-1",
+          "title": "Chapter 1 — THE DAYS AFTER",
+          "wordCount": 2761,
+          "published": false
+        },
+        {
+          "slug": "chapter-2",
+          "title": "Chapter 2 — THE SPACE BESIDE YOU",
+          "wordCount": 2594,
+          "published": false
+        },
+        {
+          "slug": "chapter-3",
+          "title": "Chapter 3 — THE THINGS HE NOTICES",
+          "wordCount": 2674,
+          "published": false
+        }
+      ]
+    },
+    {
+      "slug": "volume-2",
+      "title": "Volume II — THE QUIET DIFFERENCE",
+      "chapters": [
+        {
+          "slug": "chapter-4",
+          "title": "Chapter 4 — WHEN HE IS AWAY",
+          "wordCount": 2617,
+          "published": false
+        },
+        {
+          "slug": "chapter-5",
+          "title": "Chapter 5 — A DIFFERENT KIND OF CLOSENESS",
+          "wordCount": 2849,
+          "published": false
+        },
+        {
+          "slug": "chapter-6",
+          "title": "Chapter 6 — WHAT TIME CANNOT CHANGE",
+          "wordCount": 2546,
+          "published": false
+        }
+      ]
+    },
+    {
+      "slug": "volume-3",
+      "title": "Volume III — CHOOSING EACH OTHER",
+      "chapters": [
+        {
+          "slug": "chapter-7",
+          "title": "Chapter 7 — THE WORDS BETWEEN US",
+          "wordCount": 2594,
+          "published": false
+        },
+        {
+          "slug": "chapter-8",
+          "title": "Chapter 8 — THE FIRST CHOICE",
+          "wordCount": 2502,
+          "published": false
+        },
+        {
+          "slug": "chapter-9",
+          "title": "Chapter 9 — NO LONGER JUST FRIENDS",
+          "wordCount": 2529,
+          "published": false
+        }
+      ]
+    },
+    {
+      "slug": "volume-4",
+      "title": "Volume IV — THE LIFE WE CHOOSE",
+      "chapters": [
+        {
+          "slug": "chapter-10",
+          "title": "Chapter 10 — THE WAY WE ARE",
+          "wordCount": 2618,
+          "published": false
+        },
+        {
+          "slug": "chapter-11",
+          "title": "Chapter 11 — A FUTURE WITHOUT PROMISES",
+          "wordCount": 2999,
+          "published": false
+        },
+        {
+          "slug": "chapter-12",
+          "title": "Chapter 12 — THE LIFE WE CHOOSE",
+          "wordCount": 2682,
+          "published": false
+        }
+      ]
+    }
+  ]
+}
