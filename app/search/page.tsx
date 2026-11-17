@@ -1,6 +1,5 @@
 import { readGitHubTextFile } from "@/lib/github-content";
 import { ProjectLibrary } from "@/components/project-library";
-import { Badge } from "@/components/ui/badge";
 
 type Project = { slug: string; title: string; description?: string; status?: string; universe?: string[] };
 export const dynamic = "force-dynamic";

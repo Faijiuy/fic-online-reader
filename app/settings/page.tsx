@@ -75,14 +75,12 @@ export default function SettingsPage() {
           <span className="h-4 w-4 rounded-full" style={{ backgroundColor: item.color }}/>{item.label}{accent === item.id && <Check size={13}/>}
         </Button>)}
       </div>
-    </section>
-
     </CardContent></Card><Card className="mt-5"><CardHeader><CardTitle>Your reading page</CardTitle><CardDescription>Fine-tune typography and page tone for long reading sessions.</CardDescription></CardHeader><CardContent>
       <p className="text-[10px] uppercase tracking-[.2em] text-accent">02 · Reading appearance</p>
       <h2 className="mt-2 font-editorial text-2xl">Your reading page</h2>
       <p className="mt-2 text-sm text-[var(--app-muted)]">These settings are shared with the controls inside every chapter.</p>
       <div className="mt-6 grid gap-5 sm:grid-cols-2">
-        <label className="reader-setting-label">Reading typeface<Select value={reader.font} onChange={event => updateReader("font", event.target.value as ReaderFont)} className="reader-select mt-2"><option value="Georgia">Georgia</option><option value="Palatino Linotype">Palatino</option><option value="Arial">Sans serif</option><option value="system-ui">System</option></Select></label>
+        <Label className="reader-setting-label">Reading typeface<Select value={reader.font} onChange={event => updateReader("font", event.target.value as ReaderFont)} className="reader-select mt-2"><option value="Georgia">Georgia</option><option value="Palatino Linotype">Palatino</option><option value="Arial">Sans serif</option><option value="system-ui">System</option></Select></Label>
         <label className="reader-setting-label">Font size · {reader.fontSize}px<Slider min={15} max={27} step={1} value={[reader.fontSize]} onValueChange={value => updateReader("fontSize", value[0] ?? reader.fontSize)} className="mt-3"/></label>
         <label className="reader-setting-label">Line spacing<Select value={String(reader.lineHeight)} onChange={event => updateReader("lineHeight", Number(event.target.value))} className="reader-select mt-2"><option value="1.55">Compact</option><option value="1.7">Close</option><option value="1.85">Comfortable</option><option value="2">Relaxed</option><option value="2.1">Wide</option></Select></label>
         <label className="reader-setting-label">Paragraph spacing<Select value={String(reader.paragraphSpace)} onChange={event => updateReader("paragraphSpace", Number(event.target.value))} className="reader-select mt-2"><option value="1">Compact</option><option value="1.25">Close</option><option value="1.45">Comfortable</option><option value="1.7">Relaxed</option><option value="2">Wide</option></Select></label>
