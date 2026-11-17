@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
-import { FileUp } from "lucide-react";
+import { AlertTriangle, FileUp, FolderKanban, Layers3, Trash2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select } from "@/components/ui/select";
@@ -266,22 +266,20 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
   const field = "mt-2 min-h-11 w-full border border-[var(--app-border)] bg-[var(--app-bg)] px-3 py-2.5 text-sm text-[var(--app-fg)] outline-none placeholder:text-[var(--app-muted)] focus:border-[var(--app-accent)]";
   const label = "block text-xs font-medium text-[var(--app-muted)]";
 
-  return <main className="mx-auto min-h-[70vh] max-w-4xl px-5 py-12 sm:px-8 sm:py-16">
-    <p className="text-xs uppercase tracking-[.25em] text-accent">{managementOnly ? "Collection management" : "Publish to your library"}</p>
-    <h1 className="mt-3 font-editorial text-4xl sm:text-5xl">{managementOnly ? "Manage library" : "Upload content"}</h1>
-    <p className="mt-4 max-w-2xl text-sm leading-7 text-[var(--app-muted)]">{managementOnly ? "Edit project and volume details or remove chapters, volumes and projects." : "Create projects, add volumes and publish chapters to your fiction library."} Your changes are committed to the connected GitHub library.</p>
+  return <main className="mx-auto min-h-[70vh] max-w-5xl px-5 py-10 sm:px-8 sm:py-14">
+    <div className="space-y-2"><p className="text-xs font-medium uppercase tracking-[0.18em] text-primary">{managementOnly ? "Collection management" : "Publish to your library"}</p><h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{managementOnly ? "Manage library" : "Upload content"}</h1><p className="max-w-2xl text-sm leading-6 text-muted-foreground">{managementOnly ? "Update story details and manage your projects, volumes, and chapters." : "Create projects, add volumes, and publish chapters to your fiction library."} Changes are committed to your connected GitHub repository.</p></div>
 
-    <section className="mt-8 border-y border-[var(--app-border)] bg-panel px-4 py-5 sm:px-6">
+    <section className="mt-8 rounded-xl border bg-card p-5 shadow-sm sm:p-6">
       <label className={label} htmlFor="upload-secret">Upload key</label>
       <Input id="upload-secret" type="password" autoComplete="off" value={secret} onChange={e=>updateUploadKey(e.target.value)} placeholder="Enter the upload key configured in Vercel" className={field}/>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><p className="text-xs leading-5 text-zinc-500">Kept in this browser tab for up to 90 minutes. It clears when the tab is closed or the session expires.</p>{secret&&<Button type="button" variant="link" size="sm" onClick={clearUploadKey} className="h-auto p-0 text-xs text-accent">Clear upload key</Button>}</div>
     </section>
 
-    <div className="mt-8 grid grid-cols-2 gap-2 sm:grid-cols-3" role="tablist" aria-label={managementOnly ? "Management tools" : "Upload type"}>
-      {(managementOnly ? [{id:"settings" as const,title:"Edit settings"},{id:"delete" as const,title:"Delete"}] : [{id:"project" as const,title:"Project"},{id:"volume" as const,title:"Volume"},{id:"chapter" as const,title:"Chapter"}]).map(item=><Button key={item.id} type="button" variant="outline" role="tab" aria-selected={mode===item.id} onClick={()=>{setMode(item.id);setMessage("");setError("");}} className={`h-auto min-h-11 border px-2 text-xs font-medium ${mode===item.id?"border-accent bg-accent/10 text-accent":"border-white/10 bg-panel text-zinc-400 hover:text-white"}`}>{item.title}</Button>)}
+    <div className="mt-8 inline-flex w-full flex-wrap gap-1 rounded-lg border bg-muted/50 p-1 sm:w-auto" role="tablist" aria-label={managementOnly ? "Management tools" : "Upload type"}>
+      {(managementOnly ? [{id:"settings" as const,title:"Edit settings"},{id:"delete" as const,title:"Delete"}] : [{id:"project" as const,title:"Project"},{id:"volume" as const,title:"Volume"},{id:"chapter" as const,title:"Chapter"}]).map(item=><Button key={item.id} type="button" variant="outline" role="tab" aria-selected={mode===item.id} onClick={()=>{setMode(item.id);setMessage("");setError("");}} className={`h-10 min-w-32 justify-center border-0 px-4 text-sm ${mode===item.id?"bg-background text-foreground shadow-sm":"bg-transparent text-muted-foreground hover:bg-background/70 hover:text-foreground"}`}>{item.title}</Button>)}
     </div>
 
-    <form key={mode} onSubmit={submit} className="mt-4 space-y-5 border border-[var(--app-border)] bg-panel p-4 sm:p-7">
+    <form key={mode} onSubmit={submit} className="mt-4 space-y-6 rounded-xl border bg-card p-5 shadow-sm sm:p-7">
       {mode === "project" && <>
         <div><label className={label}>Project title</label><Input name="title" required maxLength={180} className={field} placeholder="e.g. The World After Umbrella" onChange={e=>{if(!projectSlugEdited)setProjectSlug(generateSlug(e.target.value));}}/></div>
         <div><label className={label}>Project slug</label><Input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={projectSlug} onChange={e=>{setProjectSlug(e.target.value);setProjectSlugEdited(true);}} className={field} placeholder="auto-generated-from-title"/><p className="mt-1 text-xs text-zinc-500">Lowercase letters, numbers, and hyphens only.</p></div>
@@ -314,35 +312,31 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
         </div>
       </>}
       {mode === "delete" && <>
-        <div className="rounded-lg border border-red-500/30 bg-red-500/5 p-4">
-          <p className="text-sm font-semibold text-red-400">Permanent bulk deletion</p>
-          <p className="mt-1 text-xs leading-5 text-[var(--app-muted)]">Select any combination of projects, volumes, and chapters. Selecting a project or volume automatically excludes its children to prevent duplicate deletion. Deleted content is permanently removed from GitHub.</p>
+        <div className="flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4"><div className="mt-0.5 rounded-md bg-destructive/10 p-2 text-destructive"><AlertTriangle className="h-4 w-4"/></div><div className="space-y-1"><p className="text-sm font-semibold text-destructive">Permanent deletion</p><p className="text-sm leading-5 text-muted-foreground">Choose projects, volumes, or individual chapters. Selecting a parent automatically excludes its children. Deleted content is permanently removed from GitHub.</p></div></div>
+        <div className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-4 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-center gap-3"><div className="rounded-md bg-primary/10 p-2 text-primary"><Trash2 className="h-4 w-4"/></div><div><p className="text-sm font-semibold">{deleteSelections.length} item(s) selected</p><p className="text-xs text-muted-foreground">Select content below to prepare a bulk deletion.</p></div></div>
+          <Button type="button" variant="outline" size="sm" onClick={() => { setDeleteSelections([]); setDeleteConfirmation(""); }} disabled={!deleteSelections.length} className="w-full sm:w-auto">Clear selection</Button>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm font-medium text-[var(--app-fg)]">{deleteSelections.length} item(s) selected</p>
-          <Button type="button" variant="outline" size="sm" onClick={() => { setDeleteSelections([]); setDeleteConfirmation(""); }} disabled={!deleteSelections.length} className="border-[var(--app-border)] bg-[var(--app-soft)] font-semibold text-[var(--app-fg)] hover:border-[var(--app-accent)] hover:bg-[var(--app-accent)] hover:text-white disabled:cursor-not-allowed disabled:opacity-50">Clear selection</Button>
-        </div>
-        <div className="max-h-[34rem] space-y-4 overflow-y-auto border border-[var(--app-border)] p-3">
+        <div className="max-h-[36rem] space-y-3 overflow-y-auto rounded-lg border bg-background p-3 sm:p-4">
           {projects.map(project => {
             const projectKey = `project|${project.slug}`;
             const projectSelected = deleteSelections.includes(projectKey);
-            return <div key={project.slug} className="space-y-2">
-              <label className="flex items-center gap-3 border-b border-[var(--app-border)] pb-2 text-sm font-semibold text-[var(--app-fg)]">
-                <input type="checkbox" checked={projectSelected} onChange={e => setDeleteSelections(current => e.target.checked ? [...current.filter(key => key !== projectKey && !key.startsWith(`volume|${project.slug}|`) && !key.startsWith(`chapter|${project.slug}|`)), projectKey] : current.filter(key => key !== projectKey))}/>
-                {project.title} <span className="text-xs font-normal text-[var(--app-muted)]">Project</span>
+            return <div key={project.slug} className="space-y-2 rounded-lg border bg-card p-3 sm:p-4">
+              <label className="flex cursor-pointer items-center gap-3 rounded-md pb-2 text-sm font-semibold text-foreground">
+                <input type="checkbox" className="h-4 w-4 shrink-0 rounded border-input accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" checked={projectSelected} onChange={e => setDeleteSelections(current => e.target.checked ? [...current.filter(key => key !== projectKey && !key.startsWith(`volume|${project.slug}|`) && !key.startsWith(`chapter|${project.slug}|`)), projectKey] : current.filter(key => key !== projectKey))}/>
+                <FolderKanban className="h-4 w-4 text-primary"/><span>{project.title}</span><span className="ml-auto rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">Project</span>
               </label>
               {!projectSelected && project.volumes.map(volume => {
                 const volumeKey = `volume|${project.slug}|${volume.slug}`;
                 const volumeSelected = deleteSelections.includes(volumeKey);
-                return <div key={volume.slug} className="ml-5 space-y-2">
-                  <label className="flex items-center gap-3 text-sm text-[var(--app-fg)]">
-                    <input type="checkbox" checked={volumeSelected} onChange={e => setDeleteSelections(current => e.target.checked ? [...current.filter(key => !(key.startsWith(`chapter|${project.slug}|${volume.slug}|`) || key === projectKey)), volumeKey] : current.filter(key => key !== volumeKey))}/>
-                    {volume.title} <span className="text-xs text-[var(--app-muted)]">Volume</span>
+                return <div key={volume.slug} className="ml-4 space-y-2 border-l pl-4">
+                  <label className="flex cursor-pointer items-center gap-3 rounded-md py-1.5 text-sm text-foreground">
+                    <input type="checkbox" className="h-4 w-4 shrink-0 rounded border-input accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" checked={volumeSelected} onChange={e => setDeleteSelections(current => e.target.checked ? [...current.filter(key => !(key.startsWith(`chapter|${project.slug}|${volume.slug}|`) || key === projectKey)), volumeKey] : current.filter(key => key !== volumeKey))}/>
+                    <Layers3 className="h-4 w-4 text-muted-foreground"/><span>{volume.title}</span><span className="ml-auto rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">Volume</span>
                   </label>
                   {!volumeSelected && (volume.chapters ?? []).map(chapter => {
                     const chapterKey = `chapter|${project.slug}|${volume.slug}|${chapter.slug}`;
-                    return <label key={chapter.slug} className="ml-6 flex items-center gap-3 text-xs text-[var(--app-muted)]">
-                      <input type="checkbox" checked={deleteSelections.includes(chapterKey)} onChange={e => setDeleteSelections(current => e.target.checked ? [...current, chapterKey] : current.filter(key => key !== chapterKey))}/>
+                    return <label key={chapter.slug} className="ml-4 flex cursor-pointer items-center gap-3 rounded-md py-1.5 text-sm text-muted-foreground hover:bg-muted/60 hover:text-foreground">
+                      <input type="checkbox" className="h-4 w-4 shrink-0 rounded border-input accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" checked={deleteSelections.includes(chapterKey)} onChange={e => setDeleteSelections(current => e.target.checked ? [...current, chapterKey] : current.filter(key => key !== chapterKey))}/>
                       {chapter.title}
                     </label>;
                   })}
@@ -353,8 +347,8 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
           {!projects.length && <p className="text-sm text-[var(--app-muted)]">No projects found.</p>}
         </div>
         {deleteSelections.length > 0 && <div>
-          <label className={label}>Type DELETE to confirm removal of {deleteSelections.length} selected item(s).</label>
-          <Input value={deleteConfirmation} onChange={e=>setDeleteConfirmation(e.target.value)} className={field} placeholder="Type DELETE" autoComplete="off"/>
+          <label className="text-sm font-medium leading-none">Type DELETE to confirm removal of {deleteSelections.length} selected item(s).</label>
+          <Input value={deleteConfirmation} onChange={e=>setDeleteConfirmation(e.target.value)} className="mt-2 h-11 bg-background" placeholder="Type DELETE" autoComplete="off"/>
         </div>}
       </>}
       {mode === "chapter" && <>
@@ -374,7 +368,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
       </>}
       {error&&<p role="alert" className="border border-red-500/30 bg-red-500/5 p-3 text-sm text-red-500">{error}</p>}
       {message&&<p role="status" className="whitespace-pre-line border border-emerald-500/30 bg-emerald-500/5 p-3 text-sm text-emerald-600">{message}</p>}
-      <Button type="submit" disabled={busy||!secret||(mode==="chapter"&&!markdown.trim()&&!docxFiles.length)||(mode==="settings"&&!selectedProjectSlug)||(mode==="delete"&&(!deleteSelections.length||deleteConfirmation!=="DELETE"))} className="h-12 w-full rounded-none bg-[var(--app-accent)] px-5 py-3 text-xs font-semibold uppercase tracking-[.12em] text-white hover:opacity-90">{busy?"Saving to GitHub…":mode==="project"?"Create project":mode==="volume"?"Add volume":mode==="settings"?"Save settings":mode==="delete"?"Delete selected permanently":docxFiles.length?"Upload and split "+docxFiles.length+" DOCX files":"Upload and publish chapter"}</Button>
+      <Button type="submit" disabled={busy||!secret||(mode==="chapter"&&!markdown.trim()&&!docxFiles.length)||(mode==="settings"&&!selectedProjectSlug)||(mode==="delete"&&(!deleteSelections.length||deleteConfirmation!=="DELETE"))} variant={mode==="delete"?"destructive":"default"} className="h-11 w-full text-sm font-semibold">{busy?"Saving to GitHub…":mode==="project"?"Create project":mode==="volume"?"Add volume":mode==="settings"?"Save settings":mode==="delete"?"Delete selected permanently":docxFiles.length?"Upload and split "+docxFiles.length+" DOCX files":"Upload and publish chapter"}</Button>
     </form>
     <p className="mt-5 text-xs leading-5 text-zinc-500">DOCX uploads allow up to 5 files per session, 2 MB each (10 MB total); each file is sent separately. Uploads are committed to the configured GitHub branch. Chapter uploads are marked published immediately and become visible on the reader after Vercel deploys.</p>
   </main>;
