@@ -164,7 +164,8 @@ export default function UploadPage() {
         const response=await fetch("/api/upload",{method:"POST",headers:{"Content-Type":"application/json","x-upload-secret":secret},body:JSON.stringify(payload)});
         const result=await response.json();if(!response.ok)throw new Error(result.error||"Upload failed.");
         setMessage(result.message||"Saved to GitHub.");
-        if(mode==="project"){setProjectSlug("");setProjectSlugEdited(false);await refreshProjects();}\n        if(mode==="settings"){await refreshProjects();}
+        if(mode==="project"){setProjectSlug("");setProjectSlugEdited(false);await refreshProjects();}
+        if(mode==="settings"){await refreshProjects();}
         if(mode==="volume"){setVolumeSlug("");setVolumeSlugEdited(false);}
         if(mode==="chapter"){setChapterSlug("");setChapterSlugEdited(false);setChapterTitle("");}
         formElement.reset();setMarkdown("");setFileName("");
