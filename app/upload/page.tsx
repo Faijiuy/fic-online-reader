@@ -92,7 +92,7 @@ export default function UploadPage() {
           if(response.ok){succeeded++;outcomes.push(`✓ ${file.name}: ${result.message||"Uploaded"}`);}
           else outcomes.push(`✕ ${file.name}: ${result.error||"Upload failed"}`);
         }
-        setMessage(`Finished: ${succeeded} of ${docxFiles.length} files uploaded.\\n${outcomes.join("\\n")}`);
+        setMessage(`Finished: ${succeeded} of ${docxFiles.length} files uploaded.\n${outcomes.join("\n")}`);
         setDocxFiles([]);setChapterSlug("");setChapterSlugEdited(false);formElement.reset();
       } else {
         if(mode==="chapter")payload.markdown=markdown;
@@ -169,7 +169,7 @@ export default function UploadPage() {
         <div><label className={label}>Or paste chapter Markdown</label><textarea value={markdown} onChange={e=>{setMarkdown(e.target.value);setDocxFiles([]);}} rows={12} className={field+" font-mono text-sm leading-6"} placeholder="# Chapter title&#10;&#10;Your chapter text..."/><p className="mt-1 text-xs text-zinc-500">{markdown.trim()?markdown.trim().split(/\s+/).filter(Boolean).length.toLocaleString()+" words": "Markdown is saved as a published chapter."}</p></div>
       </>}
       {error&&<p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">{error}</p>}
-      {message&&<p role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-300">{message}</p>}
+      {message&&<p role="status" className="whitespace-pre-line rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-300">{message}</p>}
       <button disabled={busy||!secret||(mode==="chapter"&&!markdown.trim()&&!docxFiles.length)} className="min-h-12 w-full rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-ink transition hover:bg-[#e6cca4] disabled:cursor-not-allowed disabled:opacity-40">{busy?"Saving to GitHub…":mode==="project"?"Create project":mode==="volume"?"Add volume":docxFiles.length?"Upload and split "+docxFiles.length+" DOCX files":"Upload and publish chapter"}</button>
     </form>
     <p className="mt-5 text-xs leading-5 text-zinc-500">DOCX uploads allow up to 5 files per session, 2 MB each (10 MB total); each file is sent separately. Uploads are committed to the configured GitHub branch. Chapter uploads are marked published immediately and become visible on the reader after Vercel deploys.</p>
