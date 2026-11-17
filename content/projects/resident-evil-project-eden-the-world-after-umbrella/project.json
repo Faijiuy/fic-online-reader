@@ -114,6 +114,24 @@
       "title": "Volume III — EIGHT FAMILIAR FACES",
       "chapters": [
         {
+          "slug": "chapter-19",
+          "title": "Chapter 19 — A COUNTRY WITHOUT MEMORIES",
+          "wordCount": 2685,
+          "published": true
+        },
+        {
+          "slug": "chapter-20",
+          "title": "Chapter 20 — A PLACE OF HIS OWN",
+          "wordCount": 3002,
+          "published": true
+        },
+        {
+          "slug": "chapter-21",
+          "title": "Chapter 21 — TWELVE KILOMETERS FROM HAVEN-9",
+          "wordCount": 2846,
+          "published": true
+        },
+        {
           "slug": "chapter-22",
           "title": "Chapter 22 — THE MAN IN THE RED LIGHT",
           "wordCount": 2840,
