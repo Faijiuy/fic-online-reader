@@ -61,6 +61,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
   const [mode, setMode] = useState<Mode>(managementOnly ? "settings" : "project");
   const [secret, setSecret] = useState("");
   const [busy, setBusy] = useState(false);
+  const [migrationBusy, setMigrationBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [markdown, setMarkdown] = useState("");
@@ -166,6 +167,22 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
     sessionStorage.removeItem(UPLOAD_KEY_SESSION);
   }
 
+  async function migrateExistingContent() {
+    if (!secret) { setError("Enter the upload key before starting migration."); return; }
+    setMigrationBusy(true); setMessage(""); setError("");
+    try {
+      const response = await fetch("/api/migrate", { method: "POST", headers: { "x-upload-secret": secret } });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Migration failed.");
+      setMessage("Migration complete: " + result.migratedProjects + " projects and " + result.migratedChapters + " chapters copied to MongoDB." + (result.errors?.length ? " Issues: " + result.errors.join("; ") : ""));
+      await refreshProjects();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Migration failed.");
+    } finally {
+      setMigrationBusy(false);
+    }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const formElement = event.currentTarget;
@@ -268,12 +285,18 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
   const label = "block text-xs font-medium text-[var(--app-muted)]";
 
   return <main className="mx-auto min-h-[70vh] max-w-5xl px-5 py-10 sm:px-8 sm:py-14">
-    <div className="space-y-2"><p className="text-xs font-medium uppercase tracking-[0.18em] text-primary">{managementOnly ? "Collection management" : "Publish to your library"}</p><h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{managementOnly ? "Manage library" : "Upload content"}</h1><p className="max-w-2xl text-sm leading-6 text-muted-foreground">{managementOnly ? "Update story details and manage your projects, volumes, and chapters." : "Create projects, add volumes, and publish chapters to your fiction library."} Changes are committed to your connected GitHub repository.</p></div>
+    <div className="space-y-2"><p className="text-xs font-medium uppercase tracking-[0.18em] text-primary">{managementOnly ? "Collection management" : "Publish to your library"}</p><h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{managementOnly ? "Manage library" : "Upload content"}</h1><p className="max-w-2xl text-sm leading-6 text-muted-foreground">{managementOnly ? "Update story details and manage your projects, volumes, and chapters." : "Create projects, add volumes, and publish chapters to your fiction library."} Story content is saved directly to MongoDB; publishing does not require a GitHub commit or redeployment.</p></div>
 
     <section className="mt-8 rounded-xl border bg-card p-5 shadow-sm sm:p-6">
       <label className={label} htmlFor="upload-secret">Upload key</label>
       <Input id="upload-secret" type="password" autoComplete="off" value={secret} onChange={e=>updateUploadKey(e.target.value)} placeholder="Enter the upload key configured in Vercel" className={field}/>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><p className="text-xs leading-5 text-zinc-500">Kept in this browser tab for up to 90 minutes. It clears when the tab is closed or the session expires.</p>{secret&&<Button type="button" variant="link" size="sm" onClick={clearUploadKey} className="h-auto p-0 text-xs text-accent">Clear upload key</Button>}</div>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+        <div><p className="text-sm font-medium">Import existing library</p><p className="mt-1 text-xs text-muted-foreground">Copy the current GitHub story files into MongoDB. Safe to run again if needed.</p></div>
+        <Button type="button" variant="outline" onClick={migrateExistingContent} disabled={!secret || migrationBusy}>
+          {migrationBusy ? "Migrating…" : "Migrate GitHub content"}
+        </Button>
+      </div>
     </section>
 
     <div className="mt-8 inline-flex w-full flex-wrap gap-1 rounded-lg border bg-muted/50 p-1 sm:w-auto" role="tablist" aria-label={managementOnly ? "Management tools" : "Upload type"}>
