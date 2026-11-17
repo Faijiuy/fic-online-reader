@@ -21,7 +21,8 @@ export default function UploadPage() {
     const formElement = event.currentTarget;
     setBusy(true); setMessage(""); setError("");
     const form = new FormData(formElement);
-    const payload: Record<string, string> = { action: mode };
+    const actionByMode: Record<Mode, string> = { project: "create-project", volume: "add-volume", chapter: "upload-chapter" };
+    const payload: Record<string, string> = { action: actionByMode[mode] };
     for (const [key, value] of form.entries()) {
       if (typeof value === "string") payload[key] = value;
     }
