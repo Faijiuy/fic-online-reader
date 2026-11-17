@@ -143,9 +143,9 @@ body.reader-focus .reader-chapter-heading { margin-top: 20px; }
 html:has(.fic-reader) { color-scheme: light; }
 html:has(.fic-reader) body { font-family: var(--font-geist), Arial, sans-serif; }
 body:has(.fic-reader) > header, body:has(.fic-reader) > footer { display: none; }
-.theme-paper { --reader-bg: #FAF8F5; --reader-fg: #1C1B18; --reader-muted: #6E6B63; --reader-border: #E6E2D8; color-scheme: light; }
-.theme-sepia { --reader-bg: #F2EBD9; --reader-fg: #2C241B; --reader-muted: #786B59; --reader-border: #DFD5BE; color-scheme: light; }
-.theme-night { --reader-bg: #141413; --reader-fg: #E4E2DA; --reader-muted: #8A8880; --reader-border: #262624; color-scheme: dark; }
+.theme-paper { --reader-bg: #FAF8F5; --reader-fg: #1C1B18; --reader-muted: #6E6B63; --reader-border: #E6E2D8; --background: 40 33% 97%; --foreground: 40 8% 10%; --muted-foreground: 40 6% 42%; --border: 40 17% 88%; color-scheme: light; }
+.theme-sepia { --reader-bg: #F2EBD9; --reader-fg: #2C241B; --reader-muted: #786B59; --reader-border: #DFD5BE; --background: 42 44% 90%; --foreground: 30 23% 14%; --muted-foreground: 34 15% 41%; --border: 41 31% 81%; color-scheme: light; }
+.theme-night { --reader-bg: #141413; --reader-fg: #E4E2DA; --reader-muted: #8A8880; --reader-border: #262624; --background: 60 2% 8%; --foreground: 48 15% 87%; --muted-foreground: 50 4% 52%; --border: 60 2% 15%; color-scheme: dark; }
 .fic-reader { width: min(100%, 75ch); min-height: 100vh; margin: 0 auto; padding: 0 24px 72px; background: var(--reader-bg); color: var(--reader-fg); transition: background-color .18s ease, color .18s ease; }
 .reader-page { min-height: 100vh; background: var(--reader-bg, #FAF8F5); }
 .reader-back-link, .reader-return-link { width: min(100% - 48px, 65ch); margin: 0 auto; padding: 12px 0; display: flex; align-items: center; gap: 9px; color: var(--reader-muted, #6E6B63); font: 11px var(--font-geist), sans-serif; }
@@ -226,3 +226,7 @@ body:has(.fic-reader) > header, body:has(.fic-reader) > footer { display: none; 
   .reader-back-link, .reader-return-link { width: calc(100% - 38px); }
   .reader-sheet { width: min(360px, 90vw); }
 }
+
+.reader-page:has(.theme-paper) { background: #FAF8F5; }
+.reader-page:has(.theme-sepia) { background: #F2EBD9; }
+.reader-page:has(.theme-night) { background: #141413; }
