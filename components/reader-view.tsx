@@ -1,157 +1,131 @@
 "use client";
 
-import { Children, useEffect, useMemo, useState } from "react";
-import type { CSSProperties, ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Bookmark, BookmarkCheck, ChevronDown, ChevronLeft, ChevronRight, EyeOff, List, Maximize2, Settings2, Type } from "lucide-react";
+import { Bookmark, BookmarkCheck, BookOpen, ChevronDown, ChevronLeft, ChevronRight, List, Settings2, X } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Components } from "react-markdown";
+import { useReaderSettings, type ReaderTheme, type ReaderFont, type ReaderWidth } from "@/hooks/use-reader-settings";
 
-type Theme = "dark" | "sepia" | "light";
-type Font = "Georgia" | "Palatino Linotype" | "Arial" | "system-ui";
-type Preferences = { fontSize: number; lineHeight: number; paragraphSpace: number; font: Font; theme: Theme };
 type ChapterLink = { href: string; title: string };
-type Props = { markdown: string; projectSlug: string; volumeSlug: string; chapterSlug: string; previous?: ChapterLink; next?: ChapterLink };
-
-const DEFAULTS: Preferences = { fontSize: 19, lineHeight: 1.85, paragraphSpace: 1.45, font: "Georgia", theme: "sepia" };
-const STORAGE_KEY = "fiction-reader-preferences-v2";
-
-function headingId(children: ReactNode) {
-  const text = Children.toArray(children).map(child => typeof child === "string" || typeof child === "number" ? String(child) : "").join("");
-  return text.toLowerCase().replace(/[^a-z0-9\s-]/g, "").trim().replace(/\s+/g, "-");
-}
-
-const markdownComponents: Components = {
-  h1: ({ children }) => <h1 id={headingId(children)}>{children}</h1>,
-  h2: ({ children }) => <h2 id={headingId(children)}>{children}</h2>,
-  h3: ({ children }) => <h3 id={headingId(children)}>{children}</h3>
+type ChapterItem = { href: string; title: string; active?: boolean };
+type Props = {
+  markdown: string; projectSlug: string; volumeSlug: string; chapterSlug: string;
+  projectTitle: string; volumeTitle: string; chapterTitle: string; chapterNumber: number; chapterTotal: number;
+  chapters: ChapterItem[]; tags?: string[]; authorNotes?: string;
+  previous?: ChapterLink; next?: ChapterLink;
 };
+const markdownComponents: Components = { h1: ({children}) => <h2>{children}</h2>, h2: ({children}) => <h2>{children}</h2>, h3: ({children}) => <h3>{children}</h3> };
 
-export default function ReaderView({ markdown, projectSlug, volumeSlug, chapterSlug, previous, next }: Props) {
-  const [preferences, setPreferences] = useState<Preferences>(DEFAULTS);
+export default function ReaderView(props: Props) {
+  const { markdown, projectSlug, volumeSlug, chapterSlug, projectTitle, volumeTitle, chapterTitle, chapterNumber, chapterTotal, chapters, tags = [], authorNotes, previous, next } = props;
+  const { settings, update } = useReaderSettings();
+  const [tocOpen, setTocOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [focusMode, setFocusMode] = useState(false);
+  const [bookmark, setBookmark] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [lastPosition, setLastPosition] = useState(0);
-  const [bookmarkPosition, setBookmarkPosition] = useState<number | null>(null);
-  const chapterKey = `${projectSlug}:${volumeSlug}:${chapterSlug}`;
-  const positionKey = `fic-reading-position:${chapterKey}`;
-  const bookmarkKey = `fic-reading-bookmark:${chapterKey}`;
-
+  const [headerVisible, setHeaderVisible] = useState(true);
+  const chapterKey = projectSlug + ":" + volumeSlug + ":" + chapterSlug;
+  const bookmarkKey = "fic-reading-bookmark:" + chapterKey;
+  const positionKey = "fic-reading-position:" + chapterKey;
   const headings = useMemo(() => markdown.split(/\r?\n/).flatMap(line => {
     const match = line.match(/^(#{1,3})\s+(.+)$/);
-    return match ? [{ level: match[1].length, title: match[2].replace(/\*|_/g, "").trim(), id: headingId(match[2].replace(/\*|_/g, "").trim()) }] : [];
+    return match ? [{ level: match[1].length, title: match[2].replace(/[*_]/g, "").trim(), id: match[2].toLowerCase().replace(/[^a-z0-9\s-]/g, "").trim().replace(/\s+/g, "-") }] : [];
   }), [markdown]);
-  const wordCount = useMemo(() => markdown.replace(/[#>*_~`\[\]()!|-]/g, " ").trim().split(/\s+/).filter(Boolean).length, [markdown]);
+  const wordCount = useMemo(() => markdown.replace(/[#>*_~\[\]()!|-]/g, " ").trim().split(/\s+/).filter(Boolean).length, [markdown]);
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("fiction-reader-preferences");
-      if (saved) {
-        const value = JSON.parse(saved) as Partial<Preferences>;
-        setPreferences({
-          fontSize: Math.min(27, Math.max(15, Number(value.fontSize) || DEFAULTS.fontSize)),
-          lineHeight: [1.55, 1.7, 1.85, 2, 2.1].includes(Number(value.lineHeight)) ? Number(value.lineHeight) : DEFAULTS.lineHeight,
-          paragraphSpace: [1, 1.25, 1.45, 1.7, 2].includes(Number(value.paragraphSpace)) ? Number(value.paragraphSpace) : DEFAULTS.paragraphSpace,
-          font: ["Georgia", "Palatino Linotype", "Arial", "system-ui"].includes(value.font || "") ? value.font as Font : DEFAULTS.font,
-          theme: ["dark", "sepia", "light"].includes(value.theme || "") ? value.theme as Theme : DEFAULTS.theme
-        });
-      }
-      const savedPosition = Number(localStorage.getItem(positionKey) || 0);
-      const savedBookmark = localStorage.getItem(bookmarkKey);
-      setLastPosition(Number.isFinite(savedPosition) ? savedPosition : 0);
-      setBookmarkPosition(savedBookmark === null ? null : Number(savedBookmark));
-    } catch { /* Browser storage may be unavailable. */ }
-  }, [positionKey, bookmarkKey]);
-
-  useEffect(() => {
-    const currentProgress = () => {
+    try { setBookmark(localStorage.getItem(bookmarkKey) !== null); } catch {}
+    let previousY = window.scrollY;
+    let timeout = 0;
+    const onScroll = () => {
+      const y = window.scrollY;
       const max = document.documentElement.scrollHeight - window.innerHeight;
-      return max > 0 ? Math.min(100, Math.max(0, (window.scrollY / max) * 100)) : 0;
-    };
-    const updateProgress = () => setProgress(currentProgress());
-    let timeout: number | undefined;
-    const savePosition = () => {
-      updateProgress();
+      setProgress(max > 0 ? Math.min(100, Math.max(0, y / max * 100)) : 0);
+      if (y < 48 || y < previousY - 4) setHeaderVisible(true);
+      else if (y > previousY + 4) setHeaderVisible(false);
+      previousY = y;
       window.clearTimeout(timeout);
       timeout = window.setTimeout(() => {
         try {
-          const position = Math.round(window.scrollY);
-          localStorage.setItem(positionKey, String(position));
-          localStorage.setItem(`fic-reading-progress:${chapterKey}`, String(Math.round(currentProgress())));
-          setLastPosition(position);
-        } catch { /* Continue reading if storage is unavailable. */ }
-      }, 350);
+          localStorage.setItem(positionKey, String(Math.round(window.scrollY)));
+          localStorage.setItem("fic-reading-progress:" + chapterKey, String(Math.round(max > 0 ? window.scrollY / max * 100 : 0)));
+        } catch {}
+      }, 250);
     };
-    updateProgress();
-    window.addEventListener("scroll", savePosition, { passive: true });
-    window.addEventListener("resize", updateProgress);
-    return () => {
-      window.clearTimeout(timeout);
-      window.removeEventListener("scroll", savePosition);
-      window.removeEventListener("resize", updateProgress);
-    };
-  }, [positionKey]);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+    return () => { window.clearTimeout(timeout); window.removeEventListener("scroll", onScroll); };
+  }, [bookmarkKey, chapterKey, positionKey]);
 
   useEffect(() => {
-    document.body.classList.toggle("reader-focus", focusMode);
-    return () => document.body.classList.remove("reader-focus");
-  }, [focusMode]);
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") { setTocOpen(false); setSettingsOpen(false); } };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
-  function update<K extends keyof Preferences>(key: K, value: Preferences[K]) {
-    setPreferences(current => {
-      const nextValue = { ...current, [key]: value };
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(nextValue)); } catch { /* Preferences remain active for this session. */ }
-      return nextValue;
-    });
-  }
   function toggleBookmark() {
-    if (bookmarkPosition === null) {
-      const position = Math.round(window.scrollY);
-      setBookmarkPosition(position);
-      try { localStorage.setItem(bookmarkKey, String(position)); } catch { /* Ignore storage errors. */ }
-    } else {
-      setBookmarkPosition(null);
-      try { localStorage.removeItem(bookmarkKey); } catch { /* Ignore storage errors. */ }
-    }
+    try { if (bookmark) localStorage.removeItem(bookmarkKey); else localStorage.setItem(bookmarkKey, String(Math.round(window.scrollY))); } catch {}
+    setBookmark(value => !value);
   }
-  function jumpTo(position: number) {
-    window.scrollTo({ top: position, behavior: "smooth" });
+  function resume() {
+    try { window.scrollTo({ top: Number(localStorage.getItem(positionKey) || 0), behavior: "smooth" }); } catch {}
   }
+  const canvasStyle = {
+    maxWidth: settings.width === "narrow" ? "58ch" : settings.width === "wide" ? "75ch" : "65ch",
+    fontSize: settings.fontSize,
+    fontFamily: settings.font === "serif" ? "var(--font-newsreader), Georgia, serif" : "var(--font-geist), Arial, sans-serif"
+  } as const;
 
-  return <div className="reader-shell">
-    <div className="reader-progress-track" aria-label={`Reading progress ${Math.round(progress)} percent`}><div className="reader-progress-value" style={{ width: progress + "%" }}/></div>
-    <div className="reader-toolbar">
-      <button type="button" onClick={() => setSettingsOpen(value => !value)} aria-expanded={settingsOpen} className="reader-tool"><Settings2 size={16}/><span>Reading settings</span></button>
-      <div className="flex flex-wrap items-center gap-2">
-        {lastPosition > 0 && <button type="button" onClick={() => jumpTo(lastPosition)} className="reader-tool"><ChevronDown size={15}/><span>Resume</span></button>}
-        <button type="button" onClick={toggleBookmark} aria-pressed={bookmarkPosition !== null} className="reader-tool">{bookmarkPosition === null ? <Bookmark size={15}/> : <BookmarkCheck size={15}/>}<span>{bookmarkPosition === null ? "Bookmark" : "Saved"}</span></button>
-        {bookmarkPosition !== null && <button type="button" onClick={() => jumpTo(bookmarkPosition)} className="reader-tool"><span>Go to bookmark</span></button>}
-        <button type="button" onClick={() => setFocusMode(value => !value)} aria-pressed={focusMode} className="reader-tool">{focusMode ? <Maximize2 size={15}/> : <EyeOff size={15}/>}<span>{focusMode ? "Exit focus" : "Focus mode"}</span></button>
+  return <div className={"fic-reader theme-" + settings.theme} style={canvasStyle}>
+    <div className="reader-progress-track"><div className="reader-progress-value" style={{ width: progress + "%" }} /></div>
+    <div className={"reader-topbar " + (headerVisible ? "" : "reader-topbar-hidden")}>
+      <button type="button" className="reader-icon-button chapter-index-trigger" onClick={() => setTocOpen(true)} aria-label="Open table of contents"><List size={16}/><span>Ch. {chapterNumber} of {chapterTotal}</span></button>
+      <span className="reader-topbar-title">{projectTitle}</span>
+      <div className="reader-topbar-actions">
+        <button type="button" className="reader-icon-button" onClick={toggleBookmark} aria-pressed={bookmark} aria-label={bookmark ? "Remove bookmark" : "Bookmark this chapter"}>{bookmark ? <BookmarkCheck size={17}/> : <Bookmark size={17}/>}</button>
+        <div className="reader-popover-wrap">
+          <button type="button" className="reader-icon-button" onClick={() => setSettingsOpen(value => !value)} aria-expanded={settingsOpen} aria-label="Reader settings"><Settings2 size={17}/></button>
+          {settingsOpen && <section className="reader-settings-popover" aria-label="Reader settings">
+            <div className="reader-settings-heading"><strong>Reading settings</strong><button type="button" onClick={() => setSettingsOpen(false)} aria-label="Close settings"><X size={15}/></button></div>
+            <fieldset><legend>Theme</legend><div className="reader-segmented">{(["paper","sepia","night"] as ReaderTheme[]).map(value => <button key={value} type="button" aria-pressed={settings.theme === value} onClick={() => update("theme", value)}>{value[0].toUpperCase()+value.slice(1)}</button>)}</div></fieldset>
+            <fieldset><legend>Typeface</legend><div className="reader-segmented">{(["serif","sans"] as ReaderFont[]).map(value => <button key={value} type="button" aria-pressed={settings.font === value} onClick={() => update("font", value)}>{value === "serif" ? "Serif" : "Sans"}</button>)}</div></fieldset>
+            <label className="reader-slider-label">Font size <span>{settings.fontSize}px</span><input type="range" min="16" max="24" value={settings.fontSize} onChange={event => update("fontSize", Number(event.target.value))}/></label>
+            <fieldset><legend>Line width</legend><div className="reader-segmented">{([{value:"narrow",label:"Narrow"},{value:"standard",label:"Standard"},{value:"wide",label:"Wide"}] as {value:ReaderWidth;label:string}[]).map(item => <button key={item.value} type="button" aria-pressed={settings.width === item.value} onClick={() => update("width", item.value)}>{item.label}</button>)}</div></fieldset>
+          </section>}
+        </div>
       </div>
     </div>
 
-    {settingsOpen && <section aria-label="Reading appearance" className="reader-settings">
-      <div className="mb-4 flex items-center justify-between gap-3"><div className="flex items-center gap-2 text-sm font-medium"><Type size={16}/> Reading appearance</div><button type="button" onClick={() => { setPreferences(DEFAULTS); try { localStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULTS)); } catch {} }} className="text-xs text-accent hover:underline">Reset</button></div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <label className="reader-setting-label">Typeface<select value={preferences.font} onChange={event => update("font", event.target.value as Font)} className="reader-select"><option value="Georgia">Georgia</option><option value="Palatino Linotype">Palatino</option><option value="Arial">Sans serif</option><option value="system-ui">System</option></select></label>
-        <label className="reader-setting-label">Font size · {preferences.fontSize}px<input type="range" min="15" max="27" value={preferences.fontSize} onChange={event => update("fontSize", Number(event.target.value))} className="mt-3 w-full accent-[var(--app-accent)]"/></label>
-        <label className="reader-setting-label">Line spacing<select value={preferences.lineHeight} onChange={event => update("lineHeight", Number(event.target.value))} className="reader-select"><option value="1.55">Compact</option><option value="1.7">Close</option><option value="1.85">Comfortable</option><option value="2">Relaxed</option><option value="2.1">Wide</option></select></label>
-        <label className="reader-setting-label">Paragraph spacing<select value={preferences.paragraphSpace} onChange={event => update("paragraphSpace", Number(event.target.value))} className="reader-select"><option value="1">Compact</option><option value="1.25">Close</option><option value="1.45">Comfortable</option><option value="1.7">Relaxed</option><option value="2">Wide</option></select></label>
-        <label className="reader-setting-label sm:col-span-2 lg:col-span-1">Page tone<div className="mt-2 grid grid-cols-3 gap-2">{(["light", "sepia", "dark"] as Theme[]).map(theme => <button key={theme} type="button" onClick={() => update("theme", theme)} aria-pressed={preferences.theme === theme} className={`reader-theme-choice reader-choice-${theme} ${preferences.theme === theme ? "reader-choice-active" : ""}`}>{theme[0].toUpperCase() + theme.slice(1)}</button>)}</div></label>
-      </div>
-    </section>}
+    {tocOpen && <div className="reader-sheet-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setTocOpen(false); }}>
+      <aside className="reader-sheet" role="dialog" aria-modal="true" aria-label="Table of contents and story information">
+        <div className="reader-sheet-header"><div><span className="reader-eyebrow">STORY GUIDE</span><h2>{projectTitle}</h2></div><button type="button" className="reader-icon-button" onClick={() => setTocOpen(false)} aria-label="Close table of contents"><X size={18}/></button></div>
+        <div className="reader-sheet-info"><p>{volumeTitle}</p><span>{wordCount.toLocaleString()} words in this chapter</span>{tags.length > 0 && <div className="reader-tags">{tags.map(tag => <span key={tag}>{tag}</span>)}</div>}</div>
+        <h3 className="reader-sheet-section-title">TABLE OF CONTENTS</h3>
+        <nav className="reader-sheet-chapters">{chapters.map(item => <Link key={item.href} href={item.href} onClick={() => setTocOpen(false)} className={item.active ? "active" : ""}><span>{item.title}</span>{item.active && <span>•</span>}</Link>)}</nav>
+        {authorNotes && <section className="reader-sheet-notes"><h3>AUTHOR’S NOTE</h3><p>{authorNotes}</p></section>}
+        <button type="button" className="reader-resume-button" onClick={() => { setTocOpen(false); resume(); }}><BookOpen size={15}/> Resume reading</button>
+      </aside>
+    </div>}
 
-    <div className="reader-meta"><span>{wordCount.toLocaleString()} words</span><span>{Math.max(1, Math.ceil(wordCount / 230))} min read</span><span>{Math.round(progress)}% read</span></div>
-    {headings.length > 0 && <details className="reader-toc"><summary><List size={15}/> In this chapter <ChevronDown size={14}/></summary><nav aria-label="Chapter contents" className="reader-toc-list">{headings.map((heading, index) => <a key={heading.id + index} href={"#" + heading.id} style={{ paddingLeft: (heading.level - 1) * 14 + 10 }}>{heading.title}</a>)}</nav></details>}
-    <article className={`reader-content reader-theme-${preferences.theme}`} style={{ fontSize: preferences.fontSize + "px", lineHeight: preferences.lineHeight, fontFamily: preferences.font, maxWidth: "48rem", marginInline: "auto", padding: "clamp(22px, 5vw, 54px) clamp(18px, 5vw, 62px)", ["--reader-paragraph-gap" as `--${string}`]: preferences.paragraphSpace + "rem" } as CSSProperties}>
+    <header className="reader-story-heading">
+      <p className="reader-eyebrow">{volumeTitle} · CHAPTER {chapterNumber}</p>
+      <h1>{chapterTitle}</h1>
+      <div className="reader-story-meta"><span>{wordCount.toLocaleString()} words</span><span>·</span><span>{Math.max(1, Math.ceil(wordCount / 230))} min read</span></div>
+      <div className="reader-heading-rule"/>
+    </header>
+    {authorNotes && <details className="reader-author-note"><summary>Author’s note <ChevronDown size={14}/></summary><p>{authorNotes}</p></details>}
+    <article className={"reader-prose " + (settings.font === "sans" ? "reader-prose-sans" : "")} style={canvasStyle}>
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{markdown}</ReactMarkdown>
     </article>
-
-    <nav aria-label="Chapter navigation" className="reader-chapter-nav">
-      {previous ? <Link href={previous.href} className="reader-chapter-link"><ChevronLeft size={17}/><span><small>Previous chapter</small><strong>{previous.title}</strong></span></Link> : <span/>}
-      {next ? <Link href={next.href} className="reader-chapter-link reader-chapter-next"><span><small>Next chapter</small><strong>{next.title}</strong></span><ChevronRight size={17}/></Link> : <Link href={"/projects/" + projectSlug} className="reader-chapter-link reader-chapter-next"><span><small>End of this volume</small><strong>Return to project</strong></span><ChevronRight size={17}/></Link>}
-    </nav>
+    {authorNotes && <details className="reader-author-note reader-author-note-bottom"><summary>Author’s note · End of chapter <ChevronDown size={14}/></summary><p>{authorNotes}</p></details>}
+    <footer className="reader-bottom">
+      <div className="reader-bottom-progress"><span>{Math.round(progress)}% read</span><div><i style={{ width: progress + "%" }}/></div></div>
+      <nav className="reader-chapter-nav" aria-label="Chapter navigation">
+        {previous ? <Link href={previous.href}><ChevronLeft size={16}/><span><small>PREVIOUS</small><strong>{previous.title}</strong></span></Link> : <span/>}
+        {next ? <Link href={next.href} className="next"><span><small>NEXT CHAPTER</small><strong>{next.title}</strong></span><ChevronRight size={16}/></Link> : <Link href={"/projects/" + projectSlug} className="next"><span><small>END OF VOLUME</small><strong>Return to story</strong></span><ChevronRight size={16}/></Link>}
+      </nav>
+    </footer>
   </div>;
 }
