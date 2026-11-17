@@ -12,6 +12,24 @@
       "title": "Volume I — THE LAST TEN YEARS",
       "chapters": [
         {
+          "slug": "chapter-1",
+          "title": "Chapter 1 — THE ASSET IN THE DARK",
+          "wordCount": 2992,
+          "published": true
+        },
+        {
+          "slug": "chapter-2",
+          "title": "Chapter 2 — THE CITY THAT WAS LOST",
+          "wordCount": 3006,
+          "published": true
+        },
+        {
+          "slug": "chapter-3",
+          "title": "Chapter 3 — AFTER THE SIRENS",
+          "wordCount": 3002,
+          "published": true
+        },
+        {
           "slug": "chapter-4",
           "title": "Chapter 4 — THE WORLD OUTSIDE THE WALLS",
           "wordCount": 2985,
