@@ -1,4 +1,5 @@
 import { inflateRawSync } from "node:zlib";
+import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
 
@@ -234,6 +235,64 @@ export async function POST(request: NextRequest) {
       project.updatedAt = new Date();
       await projects.replaceOne({ slug: projectSlug }, project);
       return NextResponse.json({ message: "Chapter “" + title + "” uploaded and published.", wordCount: count });
+    }
+
+    // Local MCP publisher: validate and publish a 1–3 chapter Markdown batch.\n    if (action === "upload-chapter-batch") {
+      const projectSlug = slugOrThrow(body.projectSlug, "Project slug");
+      const volumeSlug = slugOrThrow(body.volumeSlug, "Volume slug");
+      if (!Array.isArray(body.chapters) || body.chapters.length < 1 || body.chapters.length > 3) {
+        return NextResponse.json({ error: "Publish between 1 and 3 chapters per batch." }, { status: 400 });
+      }
+
+      const project = await projects.findOne({ slug: projectSlug });
+      if (!project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+      const volume = project.volumes.find((item: any) => item.slug === volumeSlug);
+      if (!volume) return NextResponse.json({ error: "Volume not found. Create the volume first." }, { status: 404 });
+
+      const requestedSlugs = new Set<string>();
+      const batchId = randomUUID();
+      const docs: any[] = [];
+      const chapterMetadata: any[] = [];
+
+      for (const raw of body.chapters) {
+        if (!raw || typeof raw !== "object") throw new Error("Invalid chapter in publishing batch.");
+        const slug = slugOrThrow(raw.slug, "Chapter slug");
+        if (requestedSlugs.has(slug)) throw new Error("Duplicate chapter slugs were supplied in this batch.");
+        requestedSlugs.add(slug);
+        const title = requiredText(raw.title, "chapter title", 240);
+        if (typeof raw.markdown !== "string" || !raw.markdown.trim() || raw.markdown.length > 1_000_000) {
+          throw new Error("Please provide valid chapter Markdown (maximum 1 MB per chapter).");
+        }
+        if ((volume.chapters ?? []).some((item: any) => item.slug === slug) ||
+            await chapters.findOne({ projectSlug, volumeSlug, chapterSlug: slug })) {
+          return NextResponse.json({ error: "Chapter slug already exists: " + slug + ". No chapters were published." }, { status: 409 });
+        }
+        const count = wordCount(raw.markdown);
+        docs.push({
+          projectSlug, volumeSlug, chapterSlug: slug, title, markdown: raw.markdown,
+          wordCount: count, published: true, tags: [], authorNotes: "",
+          batchId, createdAt: new Date(), updatedAt: new Date()
+        });
+        chapterMetadata.push({ slug, title, wordCount: count, published: true });
+      }
+
+      try {
+        await chapters.insertMany(docs, { ordered: true });
+        const update = await projects.updateOne(
+          { slug: projectSlug, "volumes.slug": volumeSlug },
+          { $push: { "volumes.$.chapters": { $each: chapterMetadata } }, $set: { updatedAt: new Date() } } as any
+        );
+        if (update.matchedCount !== 1) throw new Error("Project volume changed during publishing. The batch was rolled back.");
+      } catch (error) {
+        await chapters.deleteMany({ batchId });
+        throw error;
+      }
+
+      return NextResponse.json({
+        message: "Published " + docs.length + " chapter(s) to MongoDB.",
+        chapters: docs.map(doc => ({ slug: doc.chapterSlug, title: doc.title, wordCount: doc.wordCount })),
+        projectSlug, volumeSlug
+      });
     }
 
     if (action === "upload-docx-batch" || action === "upload-docx-smart") {
