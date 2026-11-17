@@ -87,6 +87,7 @@ export default function UploadPage() {
   const [deleteVolumeSlug, setDeleteVolumeSlug] = useState("");
   const [deleteChapterSlug, setDeleteChapterSlug] = useState("");
   const [deleteConfirmation, setDeleteConfirmation] = useState("");
+  const [deleteSelections, setDeleteSelections] = useState<string[]>([]);
   const selectedProject = projects.find(project => project.slug === selectedProjectSlug);
   const volumes = selectedProject?.volumes ?? [];
 
@@ -199,6 +200,31 @@ export default function UploadPage() {
         }
         setMessage(`Finished: ${succeeded} of ${docxFiles.length} files uploaded.\n${outcomes.join("\n")}`);
         setDocxFiles(failedFiles);setChapterSlug("");setChapterSlugEdited(false);formElement.reset();
+      } else if (mode === "delete") {
+        const selectedTargets = deleteSelections.map(key => {
+          const [kind, projectSlug, volumeSlug, chapterSlug] = key.split("|");
+          const project = projects.find(item => item.slug === projectSlug);
+          const volume = project?.volumes.find(item => item.slug === volumeSlug);
+          const chapter = volume?.chapters?.find(item => item.slug === chapterSlug);
+          const title = kind === "project" ? project?.title : kind === "volume" ? volume?.title : chapter?.title;
+          if (!title) throw new Error("A selected item is no longer available. Refresh the page and try again.");
+          return { kind, projectSlug, volumeSlug, chapterSlug, confirmTitle: title };
+        });
+        let deleted = 0;
+        for (const target of selectedTargets) {
+          const response = await fetch("/api/upload", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-upload-secret": secret },
+            body: JSON.stringify({ action: "delete-content", ...target })
+          });
+          const result = await response.json();
+          if (!response.ok) throw new Error(`Deleted ${deleted} item(s), then stopped: ${result.error || "Deletion failed."}`);
+          deleted++;
+        }
+        setMessage(`Successfully deleted ${deleted} item(s).`);
+        setDeleteSelections([]);
+        setDeleteConfirmation("");
+        await refreshProjects();
       } else {
         if(mode==="chapter")payload.markdown=markdown;
         const response=await fetch("/api/upload",{method:"POST",headers:{"Content-Type":"application/json","x-upload-secret":secret},body:JSON.stringify(payload)});
@@ -294,17 +320,47 @@ export default function UploadPage() {
       </>}
       {mode === "delete" && <>
         <div className="rounded-lg border border-red-500/30 bg-red-500/5 p-4">
-          <p className="text-sm font-semibold text-red-400">Permanent deletion</p>
-          <p className="mt-1 text-xs leading-5 text-[var(--app-muted)]">Deleted content is removed from the GitHub repository. This cannot be undone from this form.</p>
+          <p className="text-sm font-semibold text-red-400">Permanent bulk deletion</p>
+          <p className="mt-1 text-xs leading-5 text-[var(--app-muted)]">Select any combination of projects, volumes, and chapters. Selecting a project or volume automatically excludes its children to prevent duplicate deletion. Deleted content is permanently removed from GitHub.</p>
         </div>
-        <div><label className={label}>What do you want to delete?</label><Select className={field} value={deleteKind} onChange={e=>{setDeleteKind(e.target.value as "project"|"volume"|"chapter");setDeleteVolumeSlug("");setDeleteChapterSlug("");setDeleteConfirmation("");}}><option value="chapter">Chapter</option><option value="volume">Volume (including all its chapters)</option><option value="project">Project (including all volumes and chapters)</option></Select></div>
-        <div><label className={label}>Project</label><Select className={field} value={selectedProjectSlug} onChange={e=>{setSelectedProjectSlug(e.target.value);setDeleteVolumeSlug("");setDeleteChapterSlug("");setDeleteConfirmation("");}}><option value="">Choose a project</option>{projects.map(p=><option key={p.slug} value={p.slug}>{p.title}</option>)}</Select></div>
-        {deleteKind !== "project" && <div><label className={label}>Volume</label><Select className={field} value={deleteVolumeSlug} onChange={e=>{setDeleteVolumeSlug(e.target.value);setDeleteChapterSlug("");setDeleteConfirmation("");}} disabled={!selectedProjectSlug}><option value="">Choose a volume</option>{volumes.map(v=><option key={v.slug} value={v.slug}>{v.title}</option>)}</Select></div>}
-        {deleteKind === "chapter" && <div><label className={label}>Chapter</label><Select className={field} value={deleteChapterSlug} onChange={e=>{setDeleteChapterSlug(e.target.value);setDeleteConfirmation("");}} disabled={!deleteVolumeSlug}><option value="">Choose a chapter</option>{(volumes.find(v=>v.slug===deleteVolumeSlug)?.chapters ?? []).map(c=><option key={c.slug} value={c.slug}>{c.title}</option>)}</Select></div>}
-        {(() => {
-          const targetTitle = deleteKind === "project" ? selectedProject?.title : deleteKind === "volume" ? volumes.find(v=>v.slug===deleteVolumeSlug)?.title : (volumes.find(v=>v.slug===deleteVolumeSlug)?.chapters ?? []).find(c=>c.slug===deleteChapterSlug)?.title;
-          return targetTitle ? <div><label className={label}>Type the exact name to confirm: <span className="text-[var(--app-fg)]">{targetTitle}</span></label><Input value={deleteConfirmation} onChange={e=>setDeleteConfirmation(e.target.value)} className={field} placeholder="Enter the exact name" autoComplete="off"/><p className="mt-1 text-xs text-[var(--app-muted)]">The delete button stays disabled until the name matches exactly.</p></div> : null;
-        })()}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm font-medium text-[var(--app-fg)]">{deleteSelections.length} item(s) selected</p>
+          <Button type="button" variant="outline" size="sm" onClick={() => setDeleteSelections([])} disabled={!deleteSelections.length}>Clear selection</Button>
+        </div>
+        <div className="max-h-[34rem] space-y-4 overflow-y-auto border border-[var(--app-border)] p-3">
+          {projects.map(project => {
+            const projectKey = `project|${project.slug}`;
+            const projectSelected = deleteSelections.includes(projectKey);
+            return <div key={project.slug} className="space-y-2">
+              <label className="flex items-center gap-3 border-b border-[var(--app-border)] pb-2 text-sm font-semibold text-[var(--app-fg)]">
+                <input type="checkbox" checked={projectSelected} onChange={e => setDeleteSelections(current => e.target.checked ? [...current.filter(key => !key.split("|").slice(1).includes(project.slug)), projectKey] : current.filter(key => key !== projectKey))}/>
+                {project.title} <span className="text-xs font-normal text-[var(--app-muted)]">Project</span>
+              </label>
+              {!projectSelected && project.volumes.map(volume => {
+                const volumeKey = `volume|${project.slug}|${volume.slug}`;
+                const volumeSelected = deleteSelections.includes(volumeKey);
+                return <div key={volume.slug} className="ml-5 space-y-2">
+                  <label className="flex items-center gap-3 text-sm text-[var(--app-fg)]">
+                    <input type="checkbox" checked={volumeSelected} onChange={e => setDeleteSelections(current => e.target.checked ? [...current.filter(key => !(key.startsWith(`chapter|${project.slug}|${volume.slug}|`) || key === projectKey)), volumeKey] : current.filter(key => key !== volumeKey))}/>
+                    {volume.title} <span className="text-xs text-[var(--app-muted)]">Volume</span>
+                  </label>
+                  {!volumeSelected && (volume.chapters ?? []).map(chapter => {
+                    const chapterKey = `chapter|${project.slug}|${volume.slug}|${chapter.slug}`;
+                    return <label key={chapter.slug} className="ml-6 flex items-center gap-3 text-xs text-[var(--app-muted)]">
+                      <input type="checkbox" checked={deleteSelections.includes(chapterKey)} onChange={e => setDeleteSelections(current => e.target.checked ? [...current, chapterKey] : current.filter(key => key !== chapterKey))}/>
+                      {chapter.title}
+                    </label>;
+                  })}
+                </div>;
+              })}
+            </div>;
+          })}
+          {!projects.length && <p className="text-sm text-[var(--app-muted)]">No projects found.</p>}
+        </div>
+        {deleteSelections.length > 0 && <div>
+          <label className={label}>Type DELETE to confirm removal of {deleteSelections.length} selected item(s).</label>
+          <Input value={deleteConfirmation} onChange={e=>setDeleteConfirmation(e.target.value)} className={field} placeholder="Type DELETE" autoComplete="off"/>
+        </div>}
       </>}
       {mode === "chapter" && <>
         <div><label className={label}>Project</label><Select name="projectSlug" required className={field} value={selectedProjectSlug} onChange={e=>{setSelectedProjectSlug(e.target.value);setSelectedVolumeSlug("");}}><option value="">Choose a project</option>{projects.map(p=><option key={p.slug} value={p.slug}>{p.title}</option>)}</Select></div>
@@ -323,7 +379,7 @@ export default function UploadPage() {
       </>}
       {error&&<p role="alert" className="border border-red-500/30 bg-red-500/5 p-3 text-sm text-red-500">{error}</p>}
       {message&&<p role="status" className="whitespace-pre-line border border-emerald-500/30 bg-emerald-500/5 p-3 text-sm text-emerald-600">{message}</p>}
-      <Button type="submit" disabled={busy||!secret||(mode==="chapter"&&!markdown.trim()&&!docxFiles.length)||(mode==="settings"&&!selectedProjectSlug)||(mode==="delete"&&(!selectedProjectSlug||(deleteKind!=="project"&&!deleteVolumeSlug)||(deleteKind==="chapter"&&!deleteChapterSlug)||!deleteConfirmation.trim()||deleteConfirmation!==(deleteKind==="project"?selectedProject?.title:deleteKind==="volume"?volumes.find(v=>v.slug===deleteVolumeSlug)?.title:(volumes.find(v=>v.slug===deleteVolumeSlug)?.chapters??[]).find(c=>c.slug===deleteChapterSlug)?.title)))} className="h-12 w-full rounded-none bg-[var(--app-accent)] px-5 py-3 text-xs font-semibold uppercase tracking-[.12em] text-white hover:opacity-90">{busy?"Saving to GitHub…":mode==="project"?"Create project":mode==="volume"?"Add volume":mode==="settings"?"Save settings":mode==="delete"?"Delete permanently":docxFiles.length?"Upload and split "+docxFiles.length+" DOCX files":"Upload and publish chapter"}</Button>
+      <Button type="submit" disabled={busy||!secret||(mode==="chapter"&&!markdown.trim()&&!docxFiles.length)||(mode==="settings"&&!selectedProjectSlug)||(mode==="delete"&&(!deleteSelections.length||deleteConfirmation!=="DELETE"))} className="h-12 w-full rounded-none bg-[var(--app-accent)] px-5 py-3 text-xs font-semibold uppercase tracking-[.12em] text-white hover:opacity-90">{busy?"Saving to GitHub…":mode==="project"?"Create project":mode==="volume"?"Add volume":mode==="settings"?"Save settings":mode==="delete"?"Delete selected permanently":docxFiles.length?"Upload and split "+docxFiles.length+" DOCX files":"Upload and publish chapter"}</Button>
     </form>
     <p className="mt-5 text-xs leading-5 text-zinc-500">DOCX uploads allow up to 5 files per session, 2 MB each (10 MB total); each file is sent separately. Uploads are committed to the configured GitHub branch. Chapter uploads are marked published immediately and become visible on the reader after Vercel deploys.</p>
   </main>;
