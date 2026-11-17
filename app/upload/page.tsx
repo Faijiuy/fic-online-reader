@@ -56,8 +56,8 @@ function generateNumberedSlug(value: string, prefix: "volume" | "chapter"): stri
   return total > 0 ? `${prefix}-${total}` : "";
 }
 
-export default function UploadPage() {
-  const [mode, setMode] = useState<Mode>("project");
+export function UploadPageContent({ managementOnly = false }: { managementOnly?: boolean }) {
+  const [mode, setMode] = useState<Mode>(managementOnly ? "settings" : "project");
   const [secret, setSecret] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -118,7 +118,7 @@ export default function UploadPage() {
     const params = new URLSearchParams(window.location.search);
     const requestedMode = params.get("mode");
     const requestedProject = params.get("project");
-    if (requestedMode === "settings") setMode("settings");
+    if (requestedMode === "settings" || requestedMode === "delete") setMode(requestedMode);
     if (!requestedProject) return;
     const project = projects.find(item => item.slug === requestedProject);
     if (!project) return;
@@ -272,9 +272,9 @@ export default function UploadPage() {
   const label = "block text-xs font-medium text-[var(--app-muted)]";
 
   return <main className="mx-auto min-h-[70vh] max-w-4xl px-5 py-12 sm:px-8 sm:py-16">
-    <p className="text-xs uppercase tracking-[.25em] text-accent">Library management</p>
-    <h1 className="mt-3 font-editorial text-4xl sm:text-5xl">Library management</h1>
-    <p className="mt-4 max-w-2xl text-sm leading-7 text-[var(--app-muted)]">Create projects, organize volumes, publish chapters and maintain your collection. Your changes are committed to the connected GitHub library.</p>
+    <p className="text-xs uppercase tracking-[.25em] text-accent">{managementOnly ? "Collection management" : "Publish to your library"}</p>
+    <h1 className="mt-3 font-editorial text-4xl sm:text-5xl">{managementOnly ? "Manage library" : "Upload content"}</h1>
+    <p className="mt-4 max-w-2xl text-sm leading-7 text-[var(--app-muted)]">{managementOnly ? "Edit project and volume details or remove chapters, volumes and projects." : "Create projects, add volumes and publish chapters to your fiction library."} Your changes are committed to the connected GitHub library.</p>
 
     <section className="mt-8 border-y border-[var(--app-border)] bg-panel px-4 py-5 sm:px-6">
       <label className={label} htmlFor="upload-secret">Upload key</label>
@@ -282,8 +282,8 @@ export default function UploadPage() {
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><p className="text-xs leading-5 text-zinc-500">Kept in this browser tab for up to 90 minutes. It clears when the tab is closed or the session expires.</p>{secret&&<Button type="button" variant="link" size="sm" onClick={clearUploadKey} className="h-auto p-0 text-xs text-accent">Clear upload key</Button>}</div>
     </section>
 
-    <div className="mt-8 grid grid-cols-2 gap-2 sm:grid-cols-4" role="tablist" aria-label="Upload type">
-      {([{id:"project",title:"Project"},{id:"volume",title:"Volume"},{id:"chapter",title:"Chapter"},{id:"settings",title:"Edit settings"},{id:"delete",title:"Delete"}] as const).map(item=><Button key={item.id} type="button" variant="outline" role="tab" aria-selected={mode===item.id} onClick={()=>{setMode(item.id);setMessage("");setError("");}} className={`h-auto min-h-11 border px-2 text-xs font-medium ${mode===item.id?"border-accent bg-accent/10 text-accent":"border-white/10 bg-panel text-zinc-400 hover:text-white"}`}>{item.title}</Button>)}
+    <div className="mt-8 grid grid-cols-2 gap-2 sm:grid-cols-3" role="tablist" aria-label={managementOnly ? "Management tools" : "Upload type"}>
+      {(managementOnly ? [{id:"settings" as const,title:"Edit settings"},{id:"delete" as const,title:"Delete"}] : [{id:"project" as const,title:"Project"},{id:"volume" as const,title:"Volume"},{id:"chapter" as const,title:"Chapter"}]).map(item=><Button key={item.id} type="button" variant="outline" role="tab" aria-selected={mode===item.id} onClick={()=>{setMode(item.id);setMessage("");setError("");}} className={`h-auto min-h-11 border px-2 text-xs font-medium ${mode===item.id?"border-accent bg-accent/10 text-accent":"border-white/10 bg-panel text-zinc-400 hover:text-white"}`}>{item.title}</Button>)}
     </div>
 
     <form key={mode} onSubmit={submit} className="mt-4 space-y-5 border border-[var(--app-border)] bg-panel p-4 sm:p-7">
@@ -383,4 +383,9 @@ export default function UploadPage() {
     </form>
     <p className="mt-5 text-xs leading-5 text-zinc-500">DOCX uploads allow up to 5 files per session, 2 MB each (10 MB total); each file is sent separately. Uploads are committed to the configured GitHub branch. Chapter uploads are marked published immediately and become visible on the reader after Vercel deploys.</p>
   </main>;
+}
+
+
+export default function UploadPage() {
+  return <UploadPageContent />;
 }
