@@ -280,7 +280,7 @@ export async function POST(request: NextRequest) {
         await chapters.insertMany(docs, { ordered: true });
         const update = await projects.updateOne(
           { slug: projectSlug, "volumes.slug": volumeSlug },
-          { $push: { "volumes.$.chapters": { $each: chapterMetadata } }, $set: { updatedAt: new Date() } }
+          { $push: { "volumes.$.chapters": { $each: chapterMetadata } }, $set: { updatedAt: new Date() } } as any
         );
         if (update.matchedCount !== 1) throw new Error("Project volume changed during publishing. The batch was rolled back.");
       } catch (error) {
