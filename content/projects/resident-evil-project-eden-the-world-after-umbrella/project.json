@@ -466,7 +466,26 @@
     {
       "slug": "volume-5",
       "title": "Volume V — THE WORLD WE CHOOSE",
-      "chapters": []
+      "chapters": [
+        {
+          "slug": "chapter-79",
+          "title": "Chapter 79 — HAVEN-9 UNDER SIEGE",
+          "wordCount": 2801,
+          "published": true
+        },
+        {
+          "slug": "chapter-80",
+          "title": "Chapter 80 — THE SIX ELEMENTS",
+          "wordCount": 2591,
+          "published": true
+        },
+        {
+          "slug": "chapter-81",
+          "title": "Chapter 81 — THE COMMANDER'S OFFER",
+          "wordCount": 2742,
+          "published": true
+        }
+      ]
     }
   ]
 }
