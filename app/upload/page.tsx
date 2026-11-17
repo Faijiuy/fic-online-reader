@@ -42,6 +42,7 @@ export default function UploadPage() {
   const [error, setError] = useState("");
   const [markdown, setMarkdown] = useState("");
   const [fileName, setFileName] = useState("");
+  const [docxBase64, setDocxBase64] = useState("");
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectSlug, setSelectedProjectSlug] = useState("");
   const [selectedVolumeSlug, setSelectedVolumeSlug] = useState("");
@@ -77,7 +78,10 @@ export default function UploadPage() {
     for (const [key, value] of form.entries()) {
       if (typeof value === "string") payload[key] = value;
     }
-    if (mode === "chapter") payload.markdown = markdown;
+    if (mode === "chapter") {
+      if (docxBase64) { payload.action = "upload-docx-batch"; payload.docxBase64 = docxBase64; }
+      else payload.markdown = markdown;
+    }
     try {
       const response = await fetch("/api/upload", {
         method: "POST",
@@ -94,7 +98,7 @@ export default function UploadPage() {
       if (mode === "volume") { setVolumeSlug(""); setVolumeSlugEdited(false); }
       if (mode === "chapter") { setChapterSlug(""); setChapterSlugEdited(false); }
       formElement.reset();
-      setMarkdown(""); setFileName("");
+      setMarkdown(""); setFileName(""); setDocxBase64("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed.");
     } finally { setBusy(false); }
@@ -102,11 +106,20 @@ export default function UploadPage() {
 
   async function loadFile(file?: File) {
     if (!file) return;
-    if (!file.name.toLowerCase().endsWith(".md") && !file.name.toLowerCase().endsWith(".txt")) {
-      setError("Please choose a Markdown (.md) or text (.txt) chapter file."); return;
+    const lowerName = file.name.toLowerCase();
+    if (!lowerName.endsWith(".md") && !lowerName.endsWith(".txt") && !lowerName.endsWith(".docx")) {
+      setError("Please choose a Word (.docx), Markdown (.md), or text (.txt) file."); return;
     }
-    if (file.size > 1_000_000) { setError("Chapter files must be smaller than 1 MB."); return; }
-    setMarkdown(await file.text()); setFileName(file.name); setError("");
+    if (file.size > 2_500_000) { setError("Files must be smaller than 2.5 MB."); return; }
+    if (lowerName.endsWith(".docx")) {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let binary = "";
+      for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      setDocxBase64(btoa(binary)); setMarkdown("");
+    } else {
+      setMarkdown(await file.text()); setDocxBase64("");
+    }
+    setFileName(file.name); setError("");
   }
 
   const field = "mt-2 min-h-12 w-full rounded-xl border border-white/10 bg-[#111114] px-4 py-3 text-base text-white outline-none placeholder:text-zinc-600 focus:border-accent";
@@ -144,12 +157,12 @@ export default function UploadPage() {
         <div><label className={label}>Volume</label><select name="volumeSlug" required className={field} value={selectedVolumeSlug} onChange={e=>setSelectedVolumeSlug(e.target.value)} disabled={!selectedProjectSlug}><option value="">Choose a volume</option>{volumes.map(v=><option key={v.slug} value={v.slug}>{v.title}</option>)}</select>{selectedProjectSlug && volumes.length===0 && <p className="mt-1 text-xs text-zinc-500">This project has no volumes yet. Add a volume first.</p>}</div>
         <div><label className={label}>Chapter title</label><input name="title" required maxLength={240} className={field} placeholder="Chapter 1 — A New Beginning" onChange={e=>{if(!chapterSlugEdited)setChapterSlug(generateNumberedSlug(e.target.value, "chapter"));}}/></div>
         <div><label className={label}>Chapter slug</label><input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={chapterSlug} onChange={e=>{setChapterSlug(e.target.value);setChapterSlugEdited(true);}} className={field} placeholder="auto-generated-from-title"/></div>
-        <div><label className={label}>Chapter file (.md or .txt)</label><input type="file" accept=".md,.txt,text/markdown,text/plain" onChange={e=>loadFile(e.target.files?.[0])} className="mt-2 block w-full text-sm text-zinc-400 file:mr-4 file:min-h-11 file:rounded-lg file:border-0 file:bg-accent file:px-4 file:font-semibold file:text-ink"/>{fileName&&<p className="mt-2 text-xs text-accent">Loaded: {fileName}</p>}</div>
+        <div><label className={label}>Chapter file (.docx, .md, or .txt)</label><input type="file" accept=".docx,.md,.txt,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/markdown,text/plain" onChange={e=>loadFile(e.target.files?.[0])} className="mt-2 block w-full text-sm text-zinc-400 file:mr-4 file:min-h-11 file:rounded-lg file:border-0 file:bg-accent file:px-4 file:font-semibold file:text-ink"/>{fileName&&<p className="mt-2 text-xs text-accent">Loaded: {fileName}{docxBase64 ? " — Word batch will be split into chapters automatically." : ""}</p>}</div>
         <div><label className={label}>Or paste chapter Markdown</label><textarea value={markdown} onChange={e=>setMarkdown(e.target.value)} rows={12} className={field+" font-mono text-sm leading-6"} placeholder="# Chapter title&#10;&#10;Your chapter text..."/><p className="mt-1 text-xs text-zinc-500">{markdown.trim()?markdown.trim().split(/\s+/).filter(Boolean).length.toLocaleString()+" words": "Markdown is saved as a published chapter."}</p></div>
       </>}
       {error&&<p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">{error}</p>}
       {message&&<p role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-300">{message}</p>}
-      <button disabled={busy||!secret||(mode==="chapter"&&!markdown.trim())} className="min-h-12 w-full rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-ink transition hover:bg-[#e6cca4] disabled:cursor-not-allowed disabled:opacity-40">{busy?"Saving to GitHub…":mode==="project"?"Create project":mode==="volume"?"Add volume":"Upload and publish chapter"}</button>
+      <button disabled={busy||!secret||(mode==="chapter"&&!markdown.trim()&&!docxBase64)} className="min-h-12 w-full rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-ink transition hover:bg-[#e6cca4] disabled:cursor-not-allowed disabled:opacity-40">{busy?"Saving to GitHub…":mode==="project"?"Create project":mode==="volume"?"Add volume":docxBase64?"Split and upload chapters":"Upload and publish chapter"}</button>
     </form>
     <p className="mt-5 text-xs leading-5 text-zinc-500">Uploads are committed to the configured GitHub branch. Chapter uploads are marked published immediately and become visible on the reader after Vercel deploys.</p>
   </main>;
