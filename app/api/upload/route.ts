@@ -115,19 +115,29 @@ function extractDocxParagraphs(base64: string): string[] {
     return text.trim();
   });
 }
+function isStandaloneChapterTitle(value: string): boolean {
+  const text = value.trim();
+  if (!text || text.length > 180 || /[.!?]$/.test(text)) return false;
+  if (/^(?:CHAPTER|VOLUME)\\s+\\d+/i.test(text)) return false;
+  const letters = text.match(/[\\p{L}]/gu) ?? [];
+  if (!letters.length) return false;
+  return letters.filter(letter => letter === letter.toLocaleUpperCase()).length / letters.length >= 0.85;
+}
+
 function splitDocxIntoChapters(paragraphs: string[]) {
   const chapters: { number: number; title: string; markdown: string }[] = [];
   let current: { number: number; title: string; paragraphs: string[] } | null = null;
-  for (const paragraph of paragraphs) {
-    const heading = paragraph.match(/^\s*CHAPTER\s+(\d+)\s*(?:[—–-]\s*(.*))?\s*$/i);
+  for (let index = 0; index < paragraphs.length; index++) {
+    const paragraph = paragraphs[index];
+    const heading = paragraph.match(/^\\s*CHAPTER\\s+(\\d+)\\s*(?:[—–-]\\s*(.*))?\\s*$/i);
     if (heading) {
-      if (current) chapters.push({ number: current.number, title: current.title, markdown: `# Chapter ${current.number}${current.title ? ` — ${current.title}` : ""}\n\n${current.paragraphs.join("\n\n")}\n` });
-      current = { number: Number(heading[1]), title: (heading[2] || "").trim(), paragraphs: [] };
-    } else if (current && paragraph) {
-      current.paragraphs.push(paragraph);
-    }
+      if (current) chapters.push({ number: current.number, title: current.title, markdown: `# Chapter ${current.number}${current.title ? ` — ${current.title}` : ""}\\n\\n${current.paragraphs.join("\\n\\n")}\\n` });
+      let title = (heading[2] || "").trim();
+      if (!title && paragraphs[index + 1] && isStandaloneChapterTitle(paragraphs[index + 1])) title = paragraphs[++index].trim();
+      current = { number: Number(heading[1]), title, paragraphs: [] };
+    } else if (current && paragraph) current.paragraphs.push(paragraph);
   }
-  if (current) chapters.push({ number: current.number, title: current.title, markdown: `# Chapter ${current.number}${current.title ? ` — ${current.title}` : ""}\n\n${current.paragraphs.join("\n\n")}\n` });
+  if (current) chapters.push({ number: current.number, title: current.title, markdown: `# Chapter ${current.number}${current.title ? ` — ${current.title}` : ""}\\n\\n${current.paragraphs.join("\\n\\n")}\\n` });
   if (!chapters.length) throw new Error("No chapter headings were detected. Expected headings such as CHAPTER 1 — THE LAST BREATH.");
   const numbers = chapters.map(chapter => chapter.number);
   if (new Set(numbers).size !== numbers.length) throw new Error("Duplicate chapter numbers were detected in this Word file. Please check the chapter headings.");
@@ -159,7 +169,8 @@ function splitDocxIntoVolumeGroups(paragraphs: string[], fallbackVolumeSlug: str
     current = null;
   };
   const finishGroup = () => { finishChapter(); if (active.chapters.length) groups.push(active); };
-  for (const paragraph of paragraphs) {
+  for (let paragraphIndex = 0; paragraphIndex < paragraphs.length; paragraphIndex++) {
+    const paragraph = paragraphs[paragraphIndex];
     const vh = paragraph.match(/^\s*VOLUME\s+([0-9]+|[IVXLCDM]+)\s*(?:[—–:-]\s*(.*))?\s*$/i);
     if (vh) {
       finishGroup();
@@ -171,8 +182,12 @@ function splitDocxIntoVolumeGroups(paragraphs: string[], fallbackVolumeSlug: str
       continue;
     }
     const h=paragraph.match(/^\s*CHAPTER\s+(\d+)\s*(?:[—–-]\s*(.*))?\s*$/i);
-    if(h){finishChapter();current={number:Number(h[1]),title:(h[2]||"").trim(),paragraphs:[]};}
-    else if(current&&paragraph) current.paragraphs.push(paragraph);
+    if(h){
+      finishChapter();
+      let title=(h[2]||"").trim();
+      if(!title && paragraphs[paragraphIndex+1] && isStandaloneChapterTitle(paragraphs[paragraphIndex+1])) title=paragraphs[++paragraphIndex].trim();
+      current={number:Number(h[1]),title,paragraphs:[]};
+    } else if(current&&paragraph) current.paragraphs.push(paragraph);
   }
   finishGroup();
   if(!groups.length) throw new Error("No chapter headings were detected. Expected CHAPTER 1 — TITLE headings.");
