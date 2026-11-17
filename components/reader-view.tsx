@@ -47,7 +47,7 @@ export default function ReaderView({ markdown, projectSlug, volumeSlug, chapterS
 
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
+      const saved = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("fiction-reader-preferences");
       if (saved) {
         const value = JSON.parse(saved) as Partial<Preferences>;
         setPreferences({
