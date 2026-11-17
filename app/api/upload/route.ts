@@ -42,6 +42,25 @@ async function readJson(path: string) {
   const content = Buffer.from(result.content, "base64").toString("utf8");
   return { data: JSON.parse(content), sha: result.sha };
 }
+
+async function githubGitData(path: string, init?: RequestInit) {
+  const token = process.env.GITHUB_TOKEN;
+  if (!token) throw new Error("Upload service is not configured yet. Add GITHUB_TOKEN in Vercel.");
+  const response = await fetch("https://api.github.com/repos/" + owner + "/" + repo + "/" + path, {
+    ...init,
+    headers: {
+      Authorization: "Bearer " + token,
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+      ...(init?.body ? { "Content-Type": "application/json" } : {})
+    },
+    cache: "no-store"
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload.message || "GitHub Git Data API returned " + response.status + ".");
+  return payload;
+}
+
 async function deleteGithubFile(path: string, sha: string, message: string) {
   return github(path, { method: "DELETE", body: JSON.stringify({ message, sha, branch }) });
 }
@@ -225,6 +244,113 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
     const action = requiredText(body.action, "action", 40);
+
+
+    if (action === "delete-content-batch") {
+      if (!Array.isArray(body.targets) || body.targets.length < 1 || body.targets.length > 100) {
+        return NextResponse.json({ error: "Select between 1 and 100 items to delete." }, { status: 400 });
+      }
+      const { data: index } = await readJson("content/projects.json");
+      const cache = new Map<string, { data: any; path: string }>();
+      const selected: any[] = [];
+      for (const raw of body.targets) {
+        if (!raw || typeof raw !== "object") throw new Error("Invalid deletion target.");
+        const kind = requiredText(raw.kind, "delete target", 20);
+        if (!["project", "volume", "chapter"].includes(kind)) throw new Error("Choose a valid delete target.");
+        const projectSlug = slugOrThrow(raw.projectSlug, "Project slug");
+        const confirmTitle = requiredText(raw.confirmTitle, "confirmation title", kind === "chapter" ? 240 : 180);
+        if (!index.projects.some((item: { slug: string }) => item.slug === projectSlug)) throw new Error("Project not found.");
+        if (!cache.has(projectSlug)) {
+          const path = "content/projects/" + projectSlug + "/project.json";
+          const result = await readJson(path);
+          cache.set(projectSlug, { data: result.data, path });
+        }
+        const project = cache.get(projectSlug)!.data;
+        if (kind === "project") {
+          if (confirmTitle !== project.title) throw new Error("Confirmation text does not match the project title.");
+          selected.push({ kind, projectSlug, confirmTitle });
+          continue;
+        }
+        const volumeSlug = slugOrThrow(raw.volumeSlug, "Volume slug");
+        const volume = (project.volumes ?? []).find((item: { slug: string }) => item.slug === volumeSlug);
+        if (!volume) throw new Error("Volume not found.");
+        if (kind === "volume") {
+          if (confirmTitle !== volume.title) throw new Error("Confirmation text does not match the volume title.");
+          selected.push({ kind, projectSlug, volumeSlug, confirmTitle });
+          continue;
+        }
+        const chapterSlug = slugOrThrow(raw.chapterSlug, "Chapter slug");
+        const chapter = (volume.chapters ?? []).find((item: { slug: string }) => item.slug === chapterSlug);
+        if (!chapter) throw new Error("Chapter not found.");
+        if (confirmTitle !== chapter.title) throw new Error("Confirmation text does not match the chapter title.");
+        selected.push({ kind, projectSlug, volumeSlug, chapterSlug, confirmTitle });
+      }
+
+      const projectDeletes = new Set(selected.filter(item => item.kind === "project").map(item => item.projectSlug));
+      const volumeDeletes = new Set(selected.filter(item => item.kind === "volume" && !projectDeletes.has(item.projectSlug)).map(item => item.projectSlug + "/" + item.volumeSlug));
+      const targets = selected.filter(item => {
+        if (projectDeletes.has(item.projectSlug)) return item.kind === "project";
+        if (item.kind === "chapter" && volumeDeletes.has(item.projectSlug + "/" + item.volumeSlug)) return false;
+        return true;
+      });
+      const removedProjects = new Set<string>();
+      const changedProjects = new Set<string>();
+      const prefixes: string[] = [];
+      const chapterPaths: string[] = [];
+      for (const target of targets) {
+        const project = cache.get(target.projectSlug)!.data;
+        if (target.kind === "project") {
+          prefixes.push("content/projects/" + target.projectSlug + "/");
+          removedProjects.add(target.projectSlug);
+        } else if (target.kind === "volume") {
+          prefixes.push("content/projects/" + target.projectSlug + "/volumes/" + target.volumeSlug + "/");
+          project.volumes = project.volumes.filter((item: { slug: string }) => item.slug !== target.volumeSlug);
+          changedProjects.add(target.projectSlug);
+        } else {
+          chapterPaths.push("content/projects/" + target.projectSlug + "/volumes/" + target.volumeSlug + "/chapters/" + target.chapterSlug + ".md");
+          const volume = project.volumes.find((item: { slug: string }) => item.slug === target.volumeSlug);
+          volume.chapters = (volume.chapters ?? []).filter((item: { slug: string }) => item.slug !== target.chapterSlug);
+          changedProjects.add(target.projectSlug);
+        }
+      }
+
+      const ref = await githubGitData("git/ref/heads/" + encodeURIComponent(branch));
+      const parentSha = ref.object?.sha;
+      if (!parentSha) throw new Error("Could not resolve the current GitHub branch.");
+      const parent = await githubGitData("git/commits/" + parentSha);
+      const currentTree = await githubGitData("git/trees/" + parent.tree.sha + "?recursive=1");
+      if (currentTree.truncated) throw new Error("Repository tree is too large for a safe bulk delete. No files were changed.");
+      const filePaths = new Set<string>();
+      for (const entry of currentTree.tree ?? []) {
+        if (entry.type === "blob" && prefixes.some(prefix => entry.path.startsWith(prefix))) filePaths.add(entry.path);
+      }
+      for (const path of chapterPaths) {
+        if (!(currentTree.tree ?? []).some((entry: any) => entry.type === "blob" && entry.path === path)) {
+          throw new Error("A selected chapter file was not found. No files were changed.");
+        }
+        filePaths.add(path);
+      }
+      const treeElements: any[] = Array.from(filePaths).map(path => ({ path, mode: "100644", type: "blob", sha: null }));
+      const indexNext = { ...index, projects: index.projects.filter((item: { slug: string }) => !removedProjects.has(item.slug)) };
+      const writes: { path: string; content: string }[] = [
+        { path: "content/projects.json", content: JSON.stringify(indexNext, null, 2) + "\n" }
+      ];
+      for (const slug of changedProjects) {
+        const item = cache.get(slug)!;
+        writes.push({ path: item.path, content: JSON.stringify(item.data, null, 2) + "\n" });
+      }
+      const blobs = await Promise.all(writes.map(async item => {
+        const blob = await githubGitData("git/blobs", { method: "POST", body: JSON.stringify({ content: item.content, encoding: "utf-8" }) });
+        return { path: item.path, mode: "100644", type: "blob", sha: blob.sha };
+      }));
+      const nextTree = await githubGitData("git/trees", { method: "POST", body: JSON.stringify({ base_tree: parent.tree.sha, tree: treeElements.concat(blobs) }) });
+      const commit = await githubGitData("git/commits", {
+        method: "POST",
+        body: JSON.stringify({ message: "Bulk delete " + targets.length + " item(s) from fiction library", tree: nextTree.sha, parents: [parentSha] })
+      });
+      await githubGitData("git/refs/heads/" + encodeURIComponent(branch), { method: "PATCH", body: JSON.stringify({ sha: commit.sha, force: false }) });
+      return NextResponse.json({ message: "Successfully deleted " + targets.length + " selected item(s) in one GitHub commit.", deletedCount: targets.length, deletedFileCount: filePaths.size, commit: commit.sha });
+    }
 
     if (action === "delete-content") {
       const kind = requiredText(body.kind, "delete target", 20);
