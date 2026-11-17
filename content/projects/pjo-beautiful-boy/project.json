@@ -6,5 +6,11 @@
     "Percy Jackson Universe"
   ],
   "status": "In progress",
-  "volumes": []
+  "volumes": [
+    {
+      "slug": "volume-1",
+      "title": "Volume I — THE CHILD SHE MADE",
+      "chapters": []
+    }
+  ]
 }
