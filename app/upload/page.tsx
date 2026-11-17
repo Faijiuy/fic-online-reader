@@ -27,11 +27,11 @@ function generateSlug(value: string): string {
 function detectChapterTitle(content: string, fileName: string): string {
   const lines = content.replace(/^\\uFEFF/, "").split(/\\r?\\n/);
   for (const line of lines) {
-    const text = line.trim().replace(/^#+\\s*/, "").replace(/^\\*{1,2}|\\*{1,2}$/g, "").trim();
-    const match = text.match(/^chapter\\s+\\d+\\s*(?:[—–-]\\s*)?(.*)$/i);
+    const text = line.trim().replace(/^#+\s*/, "").replace(/^\*{1,2}|\*{1,2}$/g, "").trim();
+    const match = text.match(/^chapter\s+\d+\s*(?:[—–-]\s*)?(.*)$/i);
     if (match) return text;
   }
-  const fallback = fileName.replace(/\\.(md|txt)$/i, "").replace(/[_-]+/g, " ").trim();
+  const fallback = fileName.replace(/\.(md|txt)$/i, "").replace(/[_-]+/g, " ").trim();
   return fallback;
 }
 
