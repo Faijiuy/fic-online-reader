@@ -24,8 +24,7 @@ async function github(path: string, init?: RequestInit) {
       Authorization: `Bearer ${token}`,
       Accept: "application/vnd.github+json",
       "X-GitHub-Api-Version": "2022-11-28",
-      ...(init?.body ? { "Content-Type": "application/json" } : {}),
-      ...init?.headers
+      ...(init?.body ? { "Content-Type": "application/json" } : {})
     },
     cache: "no-store"
   });
