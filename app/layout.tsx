@@ -11,7 +11,9 @@ const geist = Geist({ subsets: ["latin"], variable: "--font-geist", display: "sw
 
 export const metadata: Metadata = {
   title: { default: "Fiction Library", template: "%s · Fiction Library" },
-  description: "A personal library for long-form fiction."
+  description: "A personal library for long-form fiction.",
+  authors: [{ name: "reizner" }],
+  creator: "reizner"
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -38,6 +40,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <div className="site-footer-inner">
             <span>Fiction Library</span>
             <span>A quiet place for the worlds you create.</span>
+            <span>Created by reizner</span>
           </div>
         </footer>
       </ThemeProvider>
