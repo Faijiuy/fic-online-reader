@@ -270,7 +270,7 @@ export async function POST(request: NextRequest) {
 
     if (action === "upload-docx-smart") {
       const projectSlug=slugOrThrow(body.projectSlug,"Project slug");
-      const selectedFallbackVolumeSlug=slugOrThrow(body.volumeSlug,"Fallback volume slug");
+      const selectedFallbackVolumeSlug=typeof body.volumeSlug==="string" && body.volumeSlug.trim() ? slugOrThrow(body.volumeSlug,"Fallback volume slug") : "";
       const docxBase64=requiredText(body.docxBase64,"Word document",2_800_000);
       const docxFileName=typeof body.docxFileName==="string" ? body.docxFileName.slice(0,240) : "";
       const createMissingVolumes=body.createMissingVolumes===true;
