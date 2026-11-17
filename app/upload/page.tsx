@@ -224,25 +224,25 @@ export default function UploadPage() {
     setError("");
   }
 
-  const field = "mt-2 min-h-12 w-full rounded-xl border border-white/10 bg-[#111114] px-4 py-3 text-base text-white outline-none placeholder:text-zinc-600 focus:border-accent";
-  const label = "block text-sm font-medium text-zinc-300";
+  const field = "mt-2 min-h-11 w-full border border-[var(--app-border)] bg-[var(--app-bg)] px-3 py-2.5 text-sm text-[var(--app-fg)] outline-none placeholder:text-[var(--app-muted)] focus:border-[var(--app-accent)]";
+  const label = "block text-xs font-medium text-[var(--app-muted)]";
 
-  return <main className="mx-auto min-h-[70vh] max-w-3xl px-5 py-10 sm:px-6 sm:py-14">
+  return <main className="mx-auto min-h-[70vh] max-w-4xl px-5 py-12 sm:px-8 sm:py-16">
     <p className="text-xs uppercase tracking-[.25em] text-accent">Library management</p>
-    <h1 className="mt-3 font-display text-4xl sm:text-5xl">Manual upload</h1>
-    <p className="mt-4 text-sm leading-6 text-zinc-400">Create projects, add volumes, and publish Markdown chapters directly to your GitHub library.</p>
+    <h1 className="mt-3 font-editorial text-4xl sm:text-5xl">Library management</h1>
+    <p className="mt-4 max-w-2xl text-sm leading-7 text-[var(--app-muted)]">Create projects, organize volumes, publish chapters and maintain your collection. Your changes are committed to the connected GitHub library.</p>
 
-    <section className="mt-8 rounded-2xl border border-white/10 bg-panel p-4 sm:p-6">
+    <section className="mt-8 border-y border-[var(--app-border)] bg-panel px-4 py-5 sm:px-6">
       <label className={label} htmlFor="upload-secret">Upload key</label>
       <input id="upload-secret" type="password" autoComplete="off" value={secret} onChange={e=>updateUploadKey(e.target.value)} placeholder="Enter the upload key configured in Vercel" className={field}/>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><p className="text-xs leading-5 text-zinc-500">Kept in this browser tab for up to 90 minutes. It clears when the tab is closed or the session expires.</p>{secret&&<button type="button" onClick={clearUploadKey} className="text-xs text-accent hover:underline">Clear upload key</button>}</div>
     </section>
 
-    <div className="mt-7 grid grid-cols-4 gap-2" role="tablist" aria-label="Upload type">
-      {([{id:"project",title:"Project"},{id:"volume",title:"Volume"},{id:"chapter",title:"Chapter"},{id:"settings",title:"Edit settings"}] as const).map(item=><button key={item.id} type="button" role="tab" aria-selected={mode===item.id} onClick={()=>{setMode(item.id);setMessage("");setError("");}} className={`min-h-12 rounded-xl border px-2 text-sm font-medium transition ${mode===item.id?"border-accent bg-accent/10 text-accent":"border-white/10 bg-panel text-zinc-400 hover:text-white"}`}>{item.title}</button>)}
+    <div className="mt-8 grid grid-cols-2 gap-2 sm:grid-cols-4" role="tablist" aria-label="Upload type">
+      {([{id:"project",title:"Project"},{id:"volume",title:"Volume"},{id:"chapter",title:"Chapter"},{id:"settings",title:"Edit settings"}] as const).map(item=><button key={item.id} type="button" role="tab" aria-selected={mode===item.id} onClick={()=>{setMode(item.id);setMessage("");setError("");}} className={`min-h-11 border px-2 text-xs font-medium transition ${mode===item.id?"border-accent bg-accent/10 text-accent":"border-white/10 bg-panel text-zinc-400 hover:text-white"}`}>{item.title}</button>)}
     </div>
 
-    <form key={mode} onSubmit={submit} className="mt-4 space-y-5 rounded-2xl border border-white/10 bg-panel p-4 sm:p-6">
+    <form key={mode} onSubmit={submit} className="mt-4 space-y-5 border border-[var(--app-border)] bg-panel p-4 sm:p-7">
       {mode === "project" && <>
         <div><label className={label}>Project title</label><input name="title" required maxLength={180} className={field} placeholder="e.g. The World After Umbrella" onChange={e=>{if(!projectSlugEdited)setProjectSlug(generateSlug(e.target.value));}}/></div>
         <div><label className={label}>Project slug</label><input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={projectSlug} onChange={e=>{setProjectSlug(e.target.value);setProjectSlugEdited(true);}} className={field} placeholder="auto-generated-from-title"/><p className="mt-1 text-xs text-zinc-500">Lowercase letters, numbers, and hyphens only.</p></div>
@@ -257,7 +257,7 @@ export default function UploadPage() {
 
       {mode === "settings" && <>
         <div><label className={label}>Project to edit</label><select name="projectSlug" required className={field} value={selectedProjectSlug} onChange={e=>{const slug=e.target.value;const project=projects.find(item=>item.slug===slug);setSelectedProjectSlug(slug);setSelectedVolumeSlug("");setEditTitle(project?.title??"");setEditDescription(project?.description??"");setEditUniverse(project?.universe?.join(", ")??"");setEditStatus(project?.status??"In progress");setEditVolumeTitle("");setEditVolumeDescription("");}}><option value="">Choose a project</option>{projects.map(item=><option key={item.slug} value={item.slug}>{item.title}</option>)}</select></div>
-        <div className="rounded-xl border border-white/10 p-4 space-y-4">
+        <div className="border border-[var(--app-border)] p-4 space-y-4">
           <p className="text-sm font-semibold text-white">Project details</p>
           <div><label className={label}>Project title</label><input name="title" required maxLength={180} value={editTitle} onChange={e=>setEditTitle(e.target.value)} className={field} disabled={!selectedProjectSlug}/></div>
           <div><label className={label}>Description</label><textarea name="description" required maxLength={2000} rows={5} value={editDescription} onChange={e=>setEditDescription(e.target.value)} className={field} disabled={!selectedProjectSlug}/></div>
@@ -282,9 +282,9 @@ export default function UploadPage() {
         <div><label className={label}>Chapter file (.docx, .md, or .txt)</label><input type="file" accept=".docx,.md,.txt,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/markdown,text/plain" multiple onChange={e=>loadFiles(e.target.files)} className="mt-2 block w-full text-sm text-zinc-400 file:mr-4 file:min-h-11 file:rounded-lg file:border-0 file:bg-accent file:px-4 file:font-semibold file:text-ink"/>{fileName&&<p className="mt-2 text-xs text-accent">Loaded: {fileName} · chapter title and slug detected below</p>}{docxFiles.length>0&&<div className="mt-3 space-y-2 rounded-xl border border-white/10 p-3"><div className="flex justify-between gap-2 text-xs text-zinc-300"><span>DOCX upload queue</span><span>{docxFiles.length}/{MAX_DOCX_FILES} files · {(docxFiles.reduce((sum,file)=>sum+file.size,0)/1_000_000).toFixed(2)} MB total</span></div>{docxFiles.map((file,index)=><div key={file.name+index} className="flex items-center justify-between gap-3 text-xs"><span className="min-w-0 truncate text-zinc-300">{file.name} <span className="text-zinc-500">({(file.size/1_000_000).toFixed(2)} MB)</span></span><button type="button" disabled={busy} onClick={()=>setDocxFiles(current=>current.filter((_,i)=>i!==index))} className="shrink-0 text-zinc-500 hover:text-red-300">Remove</button></div>)}<label className="flex items-start gap-2 text-xs text-zinc-300"><input type="checkbox" checked={createMissingVolumes} onChange={e=>setCreateMissingVolumes(e.target.checked)} className="mt-0.5"/> Create missing volumes automatically when VOLUME headings are detected.</label><p className="text-xs text-zinc-500">Smart upload detects headings such as VOLUME I — THE BEGINNING and routes chapters to that volume. Chapters without a volume heading use the selected volume. Files upload sequentially; failed files stay queued for retry.</p></div>}{uploadProgress&&<p role="status" className="mt-2 text-xs text-accent">{uploadProgress}</p>}</div>
         <div><label className={label}>Or paste chapter Markdown</label><textarea value={markdown} onChange={e=>{setMarkdown(e.target.value);setDocxFiles([]);}} rows={12} className={field+" font-mono text-sm leading-6"} placeholder="# Chapter title&#10;&#10;Your chapter text..."/><p className="mt-1 text-xs text-zinc-500">{markdown.trim()?markdown.trim().split(/\s+/).filter(Boolean).length.toLocaleString()+" words": "Markdown is saved as a published chapter."}</p></div>
       </>}
-      {error&&<p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">{error}</p>}
-      {message&&<p role="status" className="whitespace-pre-line rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-300">{message}</p>}
-      <button disabled={busy||!secret||(mode==="chapter"&&!markdown.trim()&&!docxFiles.length)||(mode==="settings"&&!selectedProjectSlug)} className="min-h-12 w-full rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-ink transition hover:bg-[#e6cca4] disabled:cursor-not-allowed disabled:opacity-40">{busy?"Saving to GitHub…":mode==="project"?"Create project":mode==="volume"?"Add volume":mode==="settings"?"Save settings":docxFiles.length?"Upload and split "+docxFiles.length+" DOCX files":"Upload and publish chapter"}</button>
+      {error&&<p role="alert" className="border border-red-500/30 bg-red-500/5 p-3 text-sm text-red-500">{error}</p>}
+      {message&&<p role="status" className="whitespace-pre-line border border-emerald-500/30 bg-emerald-500/5 p-3 text-sm text-emerald-600">{message}</p>}
+      <button disabled={busy||!secret||(mode==="chapter"&&!markdown.trim()&&!docxFiles.length)||(mode==="settings"&&!selectedProjectSlug)} className="min-h-12 w-full bg-[var(--app-accent)] px-5 py-3 text-xs font-semibold uppercase tracking-[.12em] text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40">{busy?"Saving to GitHub…":mode==="project"?"Create project":mode==="volume"?"Add volume":mode==="settings"?"Save settings":docxFiles.length?"Upload and split "+docxFiles.length+" DOCX files":"Upload and publish chapter"}</button>
     </form>
     <p className="mt-5 text-xs leading-5 text-zinc-500">DOCX uploads allow up to 5 files per session, 2 MB each (10 MB total); each file is sent separately. Uploads are committed to the configured GitHub branch. Chapter uploads are marked published immediately and become visible on the reader after Vercel deploys.</p>
   </main>;
