@@ -234,7 +234,8 @@ export async function POST(request: NextRequest) {
       const volumeSlug = slugOrThrow(body.volumeSlug, "Volume slug");
       const slug = slugOrThrow(body.slug, "Chapter slug");
       const title = requiredText(body.title, "chapter title", 240);
-      const markdown = requiredText(body.markdown, "chapter Markdown", 1_000_000);
+      if (typeof body.markdown !== "string" || !body.markdown.trim() || body.markdown.length > 1_000_000) throw new Error("Please provide valid chapter Markdown.");
+      const markdown = body.markdown;
       const path = `content/projects/${projectSlug}/project.json`;
       const { data: project, sha } = await readJson(path);
       const volume = project.volumes.find((item: { slug: string }) => item.slug === volumeSlug);
@@ -245,7 +246,7 @@ export async function POST(request: NextRequest) {
       const chapterPath = `content/projects/${projectSlug}/volumes/${volumeSlug}/chapters/${slug}.md`;
       if (await github(chapterPath)) return NextResponse.json({ error: "A Markdown file with this chapter slug already exists." }, { status: 409 });
       const wordCount = markdown.trim().split(/\s+/).filter(Boolean).length;
-      await writeFile(chapterPath, markdown.endsWith("\n") ? markdown : markdown + "\n", `Upload chapter: ${title}`);
+      await writeFile(chapterPath, markdown, `Upload chapter: ${title}`);
       volume.chapters.push({ slug, title, wordCount, published: true });
       await writeFile(path, JSON.stringify(project, null, 2) + "\n", `Register chapter: ${title}`, sha);
       return NextResponse.json({ message: `Chapter “${title}” uploaded and published.`, wordCount });
