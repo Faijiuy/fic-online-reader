@@ -175,7 +175,7 @@ export default function UploadPage() {
         const outcomes: string[] = []; const failedFiles: DocxFile[] = []; let succeeded = 0;
         for (let index=0; index<docxFiles.length; index++) {
           const file=docxFiles[index]; setUploadProgress(`Uploading ${index+1}/${docxFiles.length}: ${file.name}`);
-          const response=await fetch("/api/upload",{method:"POST",headers:{"Content-Type":"application/json","x-upload-secret":secret},body:JSON.stringify({...payload,action:"upload-docx-smart",docxBase64:file.base64,createMissingVolumes})});
+          const response=await fetch("/api/upload",{method:"POST",headers:{"Content-Type":"application/json","x-upload-secret":secret},body:JSON.stringify({...payload,action:"upload-docx-smart",docxBase64:file.base64,docxFileName:file.name,createMissingVolumes})});
           const result=await response.json();
           if(response.ok){succeeded++;outcomes.push(`✓ ${file.name}: ${result.message||"Uploaded"}`);}
           else { failedFiles.push(file); outcomes.push(`✕ ${file.name}: ${result.error||"Upload failed"}`); }
