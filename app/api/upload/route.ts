@@ -282,17 +282,26 @@ export async function POST(request: NextRequest) {
         const filenameVolume=project.volumes.find((volume:{slug:string,title:string})=>
           volumeNumberFromText(volume.slug)===filenameVolumeNumber || volumeNumberFromText(volume.title)===filenameVolumeNumber
         );
-        if(!filenameVolume) throw new Error(`The filename indicates Volume ${filenameVolumeNumber}, but that volume does not exist in this project. No chapters were uploaded. Please add the volume or correct the filename.`);
-        fallbackVolumeSlug=filenameVolume.slug;
+        // Detected filename volume takes priority over the manually selected fallback.
+        if(filenameVolume) fallbackVolumeSlug=filenameVolume.slug;
+        else fallbackVolumeSlug=`volume-${filenameVolumeNumber}`;
       }
       const groups=splitDocxIntoVolumeGroups(extractDocxParagraphs(docxBase64),fallbackVolumeSlug);
       const planned=groups.map(group=>{
         if(!group.volumeNumber){
-          const fallback=project.volumes.find((v:{slug:string})=>v.slug===fallbackVolumeSlug);
-          if(!fallback)throw new Error("Select a valid fallback volume for chapters without a VOLUME heading.");
-          return {...group,volume:fallback,create:false};
+          const fallback=project.volumes.find((v:{slug:string,title:string})=>
+            v.slug===fallbackVolumeSlug ||
+            (filenameVolumeNumber!==null && (volumeNumberFromText(v.slug)===filenameVolumeNumber || volumeNumberFromText(v.title)===filenameVolumeNumber))
+          );
+          if(fallback)return {...group,volume:fallback,create:false};
+          if(filenameVolumeNumber!==null && createMissingVolumes){
+            return {...group,volume:{slug:fallbackVolumeSlug,title:`Volume ${filenameVolumeNumber}`,chapters:[]},create:true};
+          }
+          throw new Error("Select a valid fallback volume for chapters without a VOLUME heading, or enable creation of missing detected volumes.");
         }
-        const match=project.volumes.find((v:{slug:string,title:string})=>v.slug===`volume-${group.volumeNumber}`||new RegExp(`^volume\\s+${group.volumeNumber}(?:\\b|\\s|—|-)`,"i").test(v.title));
+        const match=project.volumes.find((v:{slug:string,title:string})=>
+          volumeNumberFromText(v.slug)===group.volumeNumber || volumeNumberFromText(v.title)===group.volumeNumber
+        );
         if(match)return {...group,volume:match,create:false};
         if(!createMissingVolumes)throw new Error(`${group.volumeTitle} does not exist. Enable “Create missing volumes” or add it manually. No chapters were uploaded.`);
         const slug=`volume-${group.volumeNumber}`;
