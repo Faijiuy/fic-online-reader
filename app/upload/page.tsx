@@ -65,7 +65,9 @@ export default function UploadPage() {
   const [selectedVolumeSlug, setSelectedVolumeSlug] = useState("");
   const [projectSlug, setProjectSlug] = useState("");
   const [volumeSlug, setVolumeSlug] = useState("");
-  const [chapterSlug, setChapterSlug] = useState("");\n  const [chapterTitle, setChapterTitle] = useState("");\n  const [projectSlugEdited, setProjectSlugEdited] = useState(false);
+  const [chapterSlug, setChapterSlug] = useState("");
+  const [chapterTitle, setChapterTitle] = useState("");
+  const [projectSlugEdited, setProjectSlugEdited] = useState(false);
   const [volumeSlugEdited, setVolumeSlugEdited] = useState(false);
   const [chapterSlugEdited, setChapterSlugEdited] = useState(false);
   const selectedProject = projects.find(project => project.slug === selectedProjectSlug);
