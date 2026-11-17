@@ -298,7 +298,26 @@
     {
       "slug": "volume-4",
       "title": "Volume IV — A PLACE AMONG THE LIVING",
-      "chapters": []
+      "chapters": [
+        {
+          "slug": "chapter-46",
+          "title": "Chapter 46 — THE THINGS PEOPLE NEED",
+          "wordCount": 2941,
+          "published": true
+        },
+        {
+          "slug": "chapter-47",
+          "title": "Chapter 47 — THE CITY UNDER THE CITY",
+          "wordCount": 2553,
+          "published": true
+        },
+        {
+          "slug": "chapter-48",
+          "title": "Chapter 48 — A DAY WITHOUT ORDERS",
+          "wordCount": 3053,
+          "published": true
+        }
+      ]
     },
     {
       "slug": "volume-5",
