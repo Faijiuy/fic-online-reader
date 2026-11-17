@@ -25,7 +25,7 @@ export default function SettingsPage() {
 
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(READER_KEY);
+      const saved = localStorage.getItem(READER_KEY) || localStorage.getItem("fiction-reader-preferences");
       if (saved) {
         const value = JSON.parse(saved) as Partial<ReaderPreferences>;
         setReader({
