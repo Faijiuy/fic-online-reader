@@ -24,6 +24,17 @@ function generateSlug(value: string): string {
     .replace(/-+$/g, "");
 }
 
+function detectChapterTitle(content: string, fileName: string): string {
+  const lines = content.replace(/^\\uFEFF/, "").split(/\\r?\\n/);
+  for (const line of lines) {
+    const text = line.trim().replace(/^#+\\s*/, "").replace(/^\\*{1,2}|\\*{1,2}$/g, "").trim();
+    const match = text.match(/^chapter\\s+\\d+\\s*(?:[—–-]\\s*)?(.*)$/i);
+    if (match) return text;
+  }
+  const fallback = fileName.replace(/\\.(md|txt)$/i, "").replace(/[_-]+/g, " ").trim();
+  return fallback;
+}
+
 function generateNumberedSlug(value: string, prefix: "volume" | "chapter"): string {
   const match = value.trim().match(new RegExp("^" + prefix + "\\s+([0-9]+|[ivxlcdm]+)", "i"));
   if (!match) return "";
@@ -54,7 +65,7 @@ export default function UploadPage() {
   const [selectedVolumeSlug, setSelectedVolumeSlug] = useState("");
   const [projectSlug, setProjectSlug] = useState("");
   const [volumeSlug, setVolumeSlug] = useState("");
-  const [chapterSlug, setChapterSlug] = useState("");
+  const [chapterSlug, setChapterSlug] = useState("");\n  const [chapterTitle, setChapterTitle] = useState("");\n  const [chapterTitleEdited, setChapterTitleEdited] = useState(false);
   const [projectSlugEdited, setProjectSlugEdited] = useState(false);
   const [volumeSlugEdited, setVolumeSlugEdited] = useState(false);
   const [chapterSlugEdited, setChapterSlugEdited] = useState(false);
@@ -146,7 +157,7 @@ export default function UploadPage() {
         setMessage(result.message||"Saved to GitHub.");
         if(mode==="project"){setProjectSlug("");setProjectSlugEdited(false);await refreshProjects();}
         if(mode==="volume"){setVolumeSlug("");setVolumeSlugEdited(false);}
-        if(mode==="chapter"){setChapterSlug("");setChapterSlugEdited(false);}
+        if(mode==="chapter"){setChapterSlug("");setChapterSlugEdited(false);setChapterTitle("");setChapterTitleEdited(false);}
         formElement.reset();setMarkdown("");setFileName("");
       }
     } catch(err){setError(err instanceof Error?err.message:"Upload failed.");}
@@ -170,7 +181,12 @@ export default function UploadPage() {
     }else{
       if(incoming.length!==1){setError("Choose one Markdown or text file at a time.");return;}
       if(incoming[0].size>1_000_000){setError("Markdown/text files must be smaller than 1 MB.");return;}
-      setMarkdown(await incoming[0].text());setDocxFiles([]);setFileName(incoming[0].name);
+      const text = await incoming[0].text();
+      setMarkdown(text);setDocxFiles([]);setFileName(incoming[0].name);
+      const detectedTitle = detectChapterTitle(text, incoming[0].name);
+      setChapterTitle(detectedTitle);setChapterTitleEdited(false);
+      const detectedSlug = generateNumberedSlug(detectedTitle, "chapter") || generateSlug(detectedTitle);
+      setChapterSlug(detectedSlug);setChapterSlugEdited(false);
     }
     setError("");
   }
@@ -208,9 +224,9 @@ export default function UploadPage() {
       {mode === "chapter" && <>
         <div><label className={label}>Project</label><select name="projectSlug" required className={field} value={selectedProjectSlug} onChange={e=>{setSelectedProjectSlug(e.target.value);setSelectedVolumeSlug("");}}><option value="">Choose a project</option>{projects.map(p=><option key={p.slug} value={p.slug}>{p.title}</option>)}</select></div>
         <div><label className={label}>Volume</label><select name="volumeSlug" required className={field} value={selectedVolumeSlug} onChange={e=>setSelectedVolumeSlug(e.target.value)} disabled={!selectedProjectSlug}><option value="">Choose a volume</option>{volumes.map(v=><option key={v.slug} value={v.slug}>{v.title}</option>)}</select>{selectedProjectSlug && volumes.length===0 && <p className="mt-1 text-xs text-zinc-500">This project has no volumes yet. Add a volume first.</p>}</div>
-        <div><label className={label}>Chapter title</label><input name="title" required maxLength={240} className={field} placeholder="Chapter 1 — A New Beginning" onChange={e=>{if(!chapterSlugEdited)setChapterSlug(generateNumberedSlug(e.target.value, "chapter"));}}/></div>
-        <div><label className={label}>Chapter slug</label><input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={chapterSlug} onChange={e=>{setChapterSlug(e.target.value);setChapterSlugEdited(true);}} className={field} placeholder="auto-generated-from-title"/></div>
-        <div><label className={label}>Chapter file (.docx, .md, or .txt)</label><input type="file" accept=".docx,.md,.txt,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/markdown,text/plain" multiple onChange={e=>loadFiles(e.target.files)} className="mt-2 block w-full text-sm text-zinc-400 file:mr-4 file:min-h-11 file:rounded-lg file:border-0 file:bg-accent file:px-4 file:font-semibold file:text-ink"/>{fileName&&<p className="mt-2 text-xs text-accent">Loaded: {fileName}</p>}{docxFiles.length>0&&<div className="mt-3 space-y-2 rounded-xl border border-white/10 p-3"><div className="flex justify-between gap-2 text-xs text-zinc-300"><span>DOCX upload queue</span><span>{docxFiles.length}/{MAX_DOCX_FILES} files · {(docxFiles.reduce((sum,file)=>sum+file.size,0)/1_000_000).toFixed(2)} MB total</span></div>{docxFiles.map((file,index)=><div key={file.name+index} className="flex items-center justify-between gap-3 text-xs"><span className="min-w-0 truncate text-zinc-300">{file.name} <span className="text-zinc-500">({(file.size/1_000_000).toFixed(2)} MB)</span></span><button type="button" disabled={busy} onClick={()=>setDocxFiles(current=>current.filter((_,i)=>i!==index))} className="shrink-0 text-zinc-500 hover:text-red-300">Remove</button></div>)}<p className="text-xs text-zinc-500">Files upload sequentially and are split into chapters individually. Successfully uploaded files are cleared; failed files stay in the queue so you can retry them.</p></div>}{uploadProgress&&<p role="status" className="mt-2 text-xs text-accent">{uploadProgress}</p>}</div>
+        <div><label className={label}>Chapter title</label><input name="title" required maxLength={240} value={chapterTitle} className={field} placeholder="Chapter 1 — A New Beginning" onChange={e=>{setChapterTitle(e.target.value);setChapterTitleEdited(true);if(!chapterSlugEdited)setChapterSlug(generateNumberedSlug(e.target.value, "chapter") || generateSlug(e.target.value));}}/><p className="mt-1 text-xs text-zinc-500">Detected from the uploaded Markdown/text heading or filename. You can edit it.</p></div>
+        <div><label className={label}>Chapter slug</label><input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={chapterSlug} onChange={e=>{setChapterSlug(e.target.value);setChapterSlugEdited(true);}} className={field} placeholder="auto-generated-from-title"/><p className="mt-1 text-xs text-zinc-500">Generated from the detected chapter number/title. You can type a custom slug.</p></div>
+        <div><label className={label}>Chapter file (.docx, .md, or .txt)</label><input type="file" accept=".docx,.md,.txt,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/markdown,text/plain" multiple onChange={e=>loadFiles(e.target.files)} className="mt-2 block w-full text-sm text-zinc-400 file:mr-4 file:min-h-11 file:rounded-lg file:border-0 file:bg-accent file:px-4 file:font-semibold file:text-ink"/>{fileName&&<p className="mt-2 text-xs text-accent">Loaded: {fileName} · chapter title and slug detected below</p>}{docxFiles.length>0&&<div className="mt-3 space-y-2 rounded-xl border border-white/10 p-3"><div className="flex justify-between gap-2 text-xs text-zinc-300"><span>DOCX upload queue</span><span>{docxFiles.length}/{MAX_DOCX_FILES} files · {(docxFiles.reduce((sum,file)=>sum+file.size,0)/1_000_000).toFixed(2)} MB total</span></div>{docxFiles.map((file,index)=><div key={file.name+index} className="flex items-center justify-between gap-3 text-xs"><span className="min-w-0 truncate text-zinc-300">{file.name} <span className="text-zinc-500">({(file.size/1_000_000).toFixed(2)} MB)</span></span><button type="button" disabled={busy} onClick={()=>setDocxFiles(current=>current.filter((_,i)=>i!==index))} className="shrink-0 text-zinc-500 hover:text-red-300">Remove</button></div>)}<p className="text-xs text-zinc-500">Files upload sequentially and are split into chapters individually. Successfully uploaded files are cleared; failed files stay in the queue so you can retry them.</p></div>}{uploadProgress&&<p role="status" className="mt-2 text-xs text-accent">{uploadProgress}</p>}</div>
         <div><label className={label}>Or paste chapter Markdown</label><textarea value={markdown} onChange={e=>{setMarkdown(e.target.value);setDocxFiles([]);}} rows={12} className={field+" font-mono text-sm leading-6"} placeholder="# Chapter title&#10;&#10;Your chapter text..."/><p className="mt-1 text-xs text-zinc-500">{markdown.trim()?markdown.trim().split(/\s+/).filter(Boolean).length.toLocaleString()+" words": "Markdown is saved as a published chapter."}</p></div>
       </>}
       {error&&<p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">{error}</p>}
