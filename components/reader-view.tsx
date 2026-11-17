@@ -2,11 +2,17 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Bookmark, BookmarkCheck, BookOpen, ChevronDown, ChevronLeft, ChevronRight, List, Settings2, X } from "lucide-react";
+import { Bookmark, BookmarkCheck, BookOpen, ChevronDown, ChevronLeft, ChevronRight, List, Settings2 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Components } from "react-markdown";
 import { useReaderSettings, type ReaderTheme, type ReaderFont, type ReaderWidth } from "@/hooks/use-reader-settings";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Slider } from "@/components/ui/slider";
+import { Separator } from "@/components/ui/separator";
 
 type ChapterLink = { href: string; title: string };
 type ChapterItem = { href: string; title: string; active?: boolean };
@@ -29,10 +35,6 @@ export default function ReaderView(props: Props) {
   const chapterKey = projectSlug + ":" + volumeSlug + ":" + chapterSlug;
   const bookmarkKey = "fic-reading-bookmark:" + chapterKey;
   const positionKey = "fic-reading-position:" + chapterKey;
-  const headings = useMemo(() => markdown.split(/\r?\n/).flatMap(line => {
-    const match = line.match(/^(#{1,3})\s+(.+)$/);
-    return match ? [{ level: match[1].length, title: match[2].replace(/[*_]/g, "").trim(), id: match[2].toLowerCase().replace(/[^a-z0-9\s-]/g, "").trim().replace(/\s+/g, "-") }] : [];
-  }), [markdown]);
   const wordCount = useMemo(() => markdown.replace(/[#>*_~\[\]()!|-]/g, " ").trim().split(/\s+/).filter(Boolean).length, [markdown]);
 
   useEffect(() => {
@@ -59,12 +61,6 @@ export default function ReaderView(props: Props) {
     return () => { window.clearTimeout(timeout); window.removeEventListener("scroll", onScroll); };
   }, [bookmarkKey, chapterKey, positionKey]);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") { setTocOpen(false); setSettingsOpen(false); } };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
   function toggleBookmark() {
     try { if (bookmark) localStorage.removeItem(bookmarkKey); else localStorage.setItem(bookmarkKey, String(Math.round(window.scrollY))); } catch {}
     setBookmark(value => !value);
@@ -81,33 +77,36 @@ export default function ReaderView(props: Props) {
   return <div className={"fic-reader theme-" + settings.theme} style={canvasStyle}>
     <div className="reader-progress-track"><div className="reader-progress-value" style={{ width: progress + "%" }} /></div>
     <div className={"reader-topbar " + (headerVisible ? "" : "reader-topbar-hidden")}>
-      <button type="button" className="reader-icon-button chapter-index-trigger" onClick={() => setTocOpen(true)} aria-label="Open table of contents"><List size={16}/><span>Ch. {chapterNumber} of {chapterTotal}</span></button>
+      <Button type="button" variant="ghost" size="sm" className="reader-icon-button chapter-index-trigger" onClick={() => setTocOpen(true)} aria-label="Open table of contents"><List size={16}/><span>Ch. {chapterNumber} of {chapterTotal}</span></Button>
       <span className="reader-topbar-title">{projectTitle}</span>
       <div className="reader-topbar-actions">
-        <button type="button" className="reader-icon-button" onClick={toggleBookmark} aria-pressed={bookmark} aria-label={bookmark ? "Remove bookmark" : "Bookmark this chapter"}>{bookmark ? <BookmarkCheck size={17}/> : <Bookmark size={17}/>}</button>
-        <div className="reader-popover-wrap">
-          <button type="button" className="reader-icon-button" onClick={() => setSettingsOpen(value => !value)} aria-expanded={settingsOpen} aria-label="Reader settings"><Settings2 size={17}/></button>
-          {settingsOpen && <section className="reader-settings-popover" aria-label="Reader settings">
-            <div className="reader-settings-heading"><strong>Reading settings</strong><button type="button" onClick={() => setSettingsOpen(false)} aria-label="Close settings"><X size={15}/></button></div>
-            <fieldset><legend>Theme</legend><div className="reader-segmented">{(["paper","sepia","night"] as ReaderTheme[]).map(value => <button key={value} type="button" aria-pressed={settings.theme === value} onClick={() => update("theme", value)}>{value[0].toUpperCase()+value.slice(1)}</button>)}</div></fieldset>
-            <fieldset><legend>Typeface</legend><div className="reader-segmented">{(["serif","sans"] as ReaderFont[]).map(value => <button key={value} type="button" aria-pressed={settings.font === value} onClick={() => update("font", value)}>{value === "serif" ? "Serif" : "Sans"}</button>)}</div></fieldset>
-            <label className="reader-slider-label">Font size <span>{settings.fontSize}px</span><input type="range" min="16" max="24" value={settings.fontSize} onChange={event => update("fontSize", Number(event.target.value))}/></label>
-            <fieldset><legend>Line width</legend><div className="reader-segmented">{([{value:"narrow",label:"Narrow"},{value:"standard",label:"Standard"},{value:"wide",label:"Wide"}] as {value:ReaderWidth;label:string}[]).map(item => <button key={item.value} type="button" aria-pressed={settings.width === item.value} onClick={() => update("width", item.value)}>{item.label}</button>)}</div></fieldset>
-          </section>}
-        </div>
+        <Button type="button" variant="ghost" size="icon" className="reader-icon-button" onClick={toggleBookmark} aria-pressed={bookmark} aria-label={bookmark ? "Remove bookmark" : "Bookmark this chapter"}>{bookmark ? <BookmarkCheck size={17}/> : <Bookmark size={17}/>}</Button>
+        <Popover open={settingsOpen} onOpenChange={setSettingsOpen}>
+          <PopoverTrigger asChild><Button type="button" variant="ghost" size="icon" className="reader-icon-button" aria-label="Reader settings"><Settings2 size={17}/></Button></PopoverTrigger>
+          <PopoverContent align="end" sideOffset={8} className="reader-settings-popover">
+            <div className="reader-settings-heading"><strong>Reading settings</strong></div>
+            <fieldset><legend>Theme</legend><ToggleGroup type="single" value={settings.theme} onValueChange={value => { if (value) update("theme", value as ReaderTheme); }} variant="outline" size="sm" className="reader-segmented w-full">{(["paper","sepia","night"] as ReaderTheme[]).map(value => <ToggleGroupItem key={value} value={value} aria-label={value}>{value[0].toUpperCase()+value.slice(1)}</ToggleGroupItem>)}</ToggleGroup></fieldset>
+            <fieldset><legend>Typeface</legend><ToggleGroup type="single" value={settings.font} onValueChange={value => { if (value) update("font", value as ReaderFont); }} variant="outline" size="sm" className="reader-segmented w-full">{(["serif","sans"] as ReaderFont[]).map(value => <ToggleGroupItem key={value} value={value}>{value === "serif" ? "Serif" : "Sans"}</ToggleGroupItem>)}</ToggleGroup></fieldset>
+            <div className="reader-slider-label"><span>Font size</span><span>{settings.fontSize}px</span></div>
+            <Slider min={16} max={24} step={1} value={[settings.fontSize]} onValueChange={value => update("fontSize", value[0] ?? settings.fontSize)} aria-label="Font size" className="my-3"/>
+            <fieldset><legend>Line width</legend><ToggleGroup type="single" value={settings.width} onValueChange={value => { if (value) update("width", value as ReaderWidth); }} variant="outline" size="sm" className="reader-segmented w-full">{([{value:"narrow",label:"Narrow"},{value:"standard",label:"Standard"},{value:"wide",label:"Wide"}] as {value:ReaderWidth;label:string}[]).map(item => <ToggleGroupItem key={item.value} value={item.value}>{item.label}</ToggleGroupItem>)}</ToggleGroup></fieldset>
+          </PopoverContent>
+        </Popover>
       </div>
     </div>
 
-    {tocOpen && <div className="reader-sheet-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setTocOpen(false); }}>
-      <aside className="reader-sheet" role="dialog" aria-modal="true" aria-label="Table of contents and story information">
-        <div className="reader-sheet-header"><div><span className="reader-eyebrow">STORY GUIDE</span><h2>{projectTitle}</h2></div><button type="button" className="reader-icon-button" onClick={() => setTocOpen(false)} aria-label="Close table of contents"><X size={18}/></button></div>
+    <Sheet open={tocOpen} onOpenChange={setTocOpen}>
+      <SheetContent side="left" className="reader-sheet">
+        <SheetHeader className="reader-sheet-header"><div><span className="reader-eyebrow">STORY GUIDE</span><SheetTitle className="reader-sheet-title">{projectTitle}</SheetTitle></div></SheetHeader>
+        <SheetDescription className="sr-only">Chapter list and story information for {projectTitle}.</SheetDescription>
         <div className="reader-sheet-info"><p>{volumeTitle}</p><span>{wordCount.toLocaleString()} words in this chapter</span>{tags.length > 0 && <div className="reader-tags">{tags.map(tag => <span key={tag}>{tag}</span>)}</div>}</div>
+        <Separator className="my-3"/>
         <h3 className="reader-sheet-section-title">TABLE OF CONTENTS</h3>
         <nav className="reader-sheet-chapters">{chapters.map(item => <Link key={item.href} href={item.href} onClick={() => setTocOpen(false)} className={item.active ? "active" : ""}><span>{item.title}</span>{item.active && <span>•</span>}</Link>)}</nav>
         {authorNotes && <section className="reader-sheet-notes"><h3>AUTHOR’S NOTE</h3><p>{authorNotes}</p></section>}
-        <button type="button" className="reader-resume-button" onClick={() => { setTocOpen(false); resume(); }}><BookOpen size={15}/> Resume reading</button>
-      </aside>
-    </div>}
+        <Button type="button" variant="outline" className="reader-resume-button" onClick={() => { setTocOpen(false); resume(); }}><BookOpen size={15}/> Resume reading</Button>
+      </SheetContent>
+    </Sheet>
 
     <header className="reader-story-heading">
       <p className="reader-eyebrow">{volumeTitle} · CHAPTER {chapterNumber}</p>
@@ -123,8 +122,8 @@ export default function ReaderView(props: Props) {
     <footer className="reader-bottom">
       <div className="reader-bottom-progress"><span>{Math.round(progress)}% read</span><div><i style={{ width: progress + "%" }}/></div></div>
       <nav className="reader-chapter-nav" aria-label="Chapter navigation">
-        {previous ? <Link href={previous.href}><ChevronLeft size={16}/><span><small>PREVIOUS</small><strong>{previous.title}</strong></span></Link> : <span/>}
-        {next ? <Link href={next.href} className="next"><span><small>NEXT CHAPTER</small><strong>{next.title}</strong></span><ChevronRight size={16}/></Link> : <Link href={"/projects/" + projectSlug} className="next"><span><small>END OF VOLUME</small><strong>Return to story</strong></span><ChevronRight size={16}/></Link>}
+        {previous ? <Button asChild variant="ghost" className="reader-chapter-link"><Link href={previous.href}><ChevronLeft size={16}/><span><small>PREVIOUS</small><strong>{previous.title}</strong></span></Link></Button> : <span/>}
+        {next ? <Button asChild variant="ghost" className="reader-chapter-link next"><Link href={next.href}><span><small>NEXT CHAPTER</small><strong>{next.title}</strong></span><ChevronRight size={16}/></Link></Button> : <Button asChild variant="ghost" className="reader-chapter-link next"><Link href={"/projects/" + projectSlug}><span><small>END OF VOLUME</small><strong>Return to story</strong></span><ChevronRight size={16}/></Link></Button>}
       </nav>
     </footer>
   </div>;
