@@ -34,7 +34,7 @@ See [content/README.md](content/README.md) for the metadata structure.
 
 ## Privacy status
 
-The HTTP Basic Authentication middleware has been removed temporarily at the user's request. The deployed Vercel site is therefore not access-restricted right now. A private GitHub repository does not make the deployed website private. Google sign-in restricted to one authorized Google account remains a planned future feature. Do not publish private manuscripts until access protection has been configured and tested.
+Vercel Authentication is enabled with the All Deployments scope, according to the repository owner's confirmation. The production URL was tested in an Incognito window and required sign-in. A private GitHub repository does not make the deployed website private. Keep Vercel Authentication enabled for all deployments, avoid shareable-link and protection-bypass exceptions, and retest access after changing deployment settings. Google sign-in restricted to one authorized Google account remains a planned future feature.
 
 ## Publishing workflow
 
