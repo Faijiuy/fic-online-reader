@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { BookOpen, Github, Search, Settings, Upload } from "lucide-react";
+import { BookOpen, Github, Search, Settings, Settings2, Upload } from "lucide-react";
 import { Kanit } from "next/font/google";
 import { ThemeProvider } from "@/components/theme-provider";
 import "./globals.css";
@@ -28,6 +28,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <Link href="/projects">Library</Link>
               <Link href="/search"><Search size={15}/> Search</Link>
               <Link href="/upload"><Upload size={15}/> Upload</Link>
+              <Link href="/manage"><Settings2 size={15}/> Manage</Link>
               <Link href="/settings" aria-label="Appearance settings" title="Appearance settings"><Settings size={17}/><span className="sr-only">Settings</span></Link>
               <a href="https://github.com/Faijiuy/fic-online-reader" target="_blank" rel="noreferrer" aria-label="GitHub"><Github size={17}/></a>
             </nav>
