@@ -1,11 +1,10 @@
 "use client";
 
-import { FormEvent, useState } from "react";
-import data from "@/content/projects.json";
+import { FormEvent, useEffect, useState } from "react";
 
 type Mode = "project" | "volume" | "chapter";
-type Project = { slug: string; title: string };
-const projects = data.projects as Project[];
+type Volume = { slug: string; title: string };
+type Project = { slug: string; title: string; volumes: Volume[] };
 
 export default function UploadPage() {
   const [mode, setMode] = useState<Mode>("project");
@@ -15,6 +14,24 @@ export default function UploadPage() {
   const [error, setError] = useState("");
   const [markdown, setMarkdown] = useState("");
   const [fileName, setFileName] = useState("");
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [selectedProjectSlug, setSelectedProjectSlug] = useState("");
+  const [selectedVolumeSlug, setSelectedVolumeSlug] = useState("");
+  const selectedProject = projects.find(project => project.slug === selectedProjectSlug);
+  const volumes = selectedProject?.volumes ?? [];
+
+  async function refreshProjects() {
+    try {
+      const response = await fetch("/api/upload", { cache: "no-store" });
+      if (!response.ok) throw new Error("Could not load projects.");
+      const result = await response.json();
+      setProjects(result.projects ?? []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load projects.");
+    }
+  }
+
+  useEffect(() => { void refreshProjects(); }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -36,6 +53,7 @@ export default function UploadPage() {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Upload failed.");
       setMessage(result.message || "Saved to GitHub.");
+      if (mode === "project") await refreshProjects();
       formElement.reset();
       setMarkdown(""); setFileName("");
     } catch (err) {
@@ -78,13 +96,13 @@ export default function UploadPage() {
         <div><label className={label}>Universe / fandoms (optional)</label><input name="universe" className={field} placeholder="Resident Evil, Avengers"/></div>
       </>}
       {mode === "volume" && <>
-        <div><label className={label}>Project</label><select name="projectSlug" required className={field}><option value="">Choose a project</option>{projects.map(p=><option key={p.slug} value={p.slug}>{p.title}</option>)}</select><p className="mt-1 text-xs text-zinc-500">New projects appear here after the project is created and the page is refreshed.</p></div>
+        <div><label className={label}>Project</label><select name="projectSlug" required className={field} value={selectedProjectSlug} onChange={e=>{setSelectedProjectSlug(e.target.value);setSelectedVolumeSlug("");}}><option value="">Choose a project</option>{projects.map(p=><option key={p.slug} value={p.slug}>{p.title}</option>)}</select><p className="mt-1 text-xs text-zinc-500">Project list refreshes automatically after creation.</p></div>
         <div><label className={label}>Volume title</label><input name="title" required maxLength={180} className={field} placeholder="e.g. Volume I — The Beginning"/></div>
         <div><label className={label}>Volume slug</label><input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" className={field} placeholder="volume-1"/></div>
       </>}
       {mode === "chapter" && <>
-        <div><label className={label}>Project</label><select name="projectSlug" required className={field}><option value="">Choose a project</option>{projects.map(p=><option key={p.slug} value={p.slug}>{p.title}</option>)}</select></div>
-        <div><label className={label}>Volume slug</label><input name="volumeSlug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" className={field} placeholder="volume-1"/><p className="mt-1 text-xs text-zinc-500">Enter the volume slug exactly as it appears in the project.</p></div>
+        <div><label className={label}>Project</label><select name="projectSlug" required className={field} value={selectedProjectSlug} onChange={e=>{setSelectedProjectSlug(e.target.value);setSelectedVolumeSlug("");}}><option value="">Choose a project</option>{projects.map(p=><option key={p.slug} value={p.slug}>{p.title}</option>)}</select></div>
+        <div><label className={label}>Volume</label><select name="volumeSlug" required className={field} value={selectedVolumeSlug} onChange={e=>setSelectedVolumeSlug(e.target.value)} disabled={!selectedProjectSlug}><option value="">Choose a volume</option>{volumes.map(v=><option key={v.slug} value={v.slug}>{v.title}</option>)}</select>{selectedProjectSlug && volumes.length===0 && <p className="mt-1 text-xs text-zinc-500">This project has no volumes yet. Add a volume first.</p>}</div>
         <div><label className={label}>Chapter title</label><input name="title" required maxLength={240} className={field} placeholder="Chapter 1 — A New Beginning"/></div>
         <div><label className={label}>Chapter slug</label><input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" className={field} placeholder="chapter-1"/></div>
         <div><label className={label}>Chapter file (.md or .txt)</label><input type="file" accept=".md,.txt,text/markdown,text/plain" onChange={e=>loadFile(e.target.files?.[0])} className="mt-2 block w-full text-sm text-zinc-400 file:mr-4 file:min-h-11 file:rounded-lg file:border-0 file:bg-accent file:px-4 file:font-semibold file:text-ink"/>{fileName&&<p className="mt-2 text-xs text-accent">Loaded: {fileName}</p>}</div>
