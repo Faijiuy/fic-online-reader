@@ -1,3 +1,12 @@
 {
-  "projects": []
+  "projects": [
+    {
+      "slug": "pjo-beautiful-boy",
+      "title": "PJO: Beautiful Boy",
+      "description": "When Jason Grace falls in his final battle, death should have been the end of his story. But Juno, the goddess who refuses to lose her son, defies the natural order and brings his soul back—not in the body he once knew, but in the form of a newborn god.\nRaised with the love of Hera and Zeus, surrounded by divine siblings and a family determined to protect him, Jason must grow into a life he never expected. As fragments of his former memories slowly return, he discovers that he is both the boy who once lived and someone entirely new.\nWith powers over Storms, Protection, and Unity, Jason must find his place among the gods, reconnect with the people he once called friends, and decide what kind of future he truly wants.\nBecause being given a second life doesn't mean he owes the world his first one.\nAnd this time, Jason gets to choose.",
+      "universe": [
+        "Percy Jackson Universe"
+      ]
+    }
+  ]
 }
