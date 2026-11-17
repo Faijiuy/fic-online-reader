@@ -1,15 +1,16 @@
-import fs from "node:fs";
-import path from "node:path";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { readGitHubTextFile } from "@/lib/github-content";
+
+export const dynamic = "force-dynamic";
 type C = { slug: string; title: string; wordCount?: number; published?: boolean };
 type V = { slug: string; title: string; chapters: C[] };
 type P = { slug: string; title: string; description: string; universe?: string[]; status?: string; volumes: V[] };
-export default function ProjectPage({ params }: { params: { slug: string } }) {
+export default async function ProjectPage({ params }: { params: { slug: string } }) {
  const slug=params.slug.replace(/[^a-z0-9-]/gi,"");
- const file=path.join(process.cwd(),"content/projects",slug,"project.json");
- if(!fs.existsSync(file)) notFound();
- const p=JSON.parse(fs.readFileSync(file,"utf8")) as P;
+ const raw=await readGitHubTextFile(`content/projects/${slug}/project.json`);
+ if(!raw) notFound();
+ const p=JSON.parse(raw) as P;
  return <main className="mx-auto min-h-[65vh] max-w-4xl px-5 py-12 sm:px-6 sm:py-16">
   <Link href="/projects" className="inline-block py-2 text-sm text-zinc-500">← All projects</Link>
   <p className="mt-8 text-xs uppercase tracking-[.2em] text-accent sm:mt-10 sm:tracking-[.25em]">{p.universe?.join(" × ")||"Fiction project"}</p>
