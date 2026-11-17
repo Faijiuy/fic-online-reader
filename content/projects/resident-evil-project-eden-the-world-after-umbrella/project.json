@@ -88,7 +88,26 @@
     {
       "slug": "volume-2",
       "title": "Volume II — THE LONELY WORLD",
-      "chapters": []
+      "chapters": [
+        {
+          "slug": "chapter-13",
+          "title": "Chapter 13 — THE FIRST DAY OF FREEDOM",
+          "wordCount": 2566,
+          "published": true
+        },
+        {
+          "slug": "chapter-14",
+          "title": "Chapter 14 — THE EMPTY HIGHWAYS",
+          "wordCount": 2566,
+          "published": true
+        },
+        {
+          "slug": "chapter-15",
+          "title": "Chapter 15 — THE ARMORIES OF THE DEAD",
+          "wordCount": 2661,
+          "published": true
+        }
+      ]
     },
     {
       "slug": "volume-3",
