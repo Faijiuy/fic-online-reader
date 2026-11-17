@@ -85,7 +85,7 @@ function extractDocxParagraphs(base64: string): string[] {
       const localExtraLength = zip.readUInt16LE(localOffset + 28);
       const start = localOffset + 30 + localNameLength + localExtraLength;
       const compressed = zip.subarray(start, start + compressedSize);
-      const data = method === 0 ? compressed : method === 8 ? inflateRawSync(compressed) : null;
+      const data = method === 0 ? compressed : method === 8 ? inflateRawSync(compressed, { maxOutputLength: 10_000_000 }) : null;
       if (!data) throw new Error("This DOCX compression format is not supported.");
       xml = data.toString("utf8");
       break;
