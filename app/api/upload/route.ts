@@ -1,3 +1,4 @@
+import { inflateRawSync } from "node:zlib";
 import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -51,6 +52,74 @@ function slugOrThrow(value: unknown, label: string) {
   return value;
 }
 
+
+
+function decodeXml(value: string): string {
+  return value.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+}
+function extractDocxParagraphs(base64: string): string[] {
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(base64) || base64.length > 3_400_000) {
+    throw new Error("The Word file is invalid or exceeds the 2.5 MB limit.");
+  }
+  const zip = Buffer.from(base64, "base64");
+  let eocd = -1;
+  for (let i = zip.length - 22; i >= Math.max(0, zip.length - 65557); i--) {
+    if (zip.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error("This file is not a valid DOCX document.");
+  const entries = zip.readUInt16LE(eocd + 10);
+  let offset = zip.readUInt32LE(eocd + 16);
+  let xml = "";
+  for (let i = 0; i < entries; i++) {
+    if (zip.readUInt32LE(offset) !== 0x02014b50) throw new Error("The Word file has an invalid ZIP structure.");
+    const method = zip.readUInt16LE(offset + 10);
+    const compressedSize = zip.readUInt32LE(offset + 20);
+    const nameLength = zip.readUInt16LE(offset + 28);
+    const extraLength = zip.readUInt16LE(offset + 30);
+    const commentLength = zip.readUInt16LE(offset + 32);
+    const localOffset = zip.readUInt32LE(offset + 42);
+    const name = zip.toString("utf8", offset + 46, offset + 46 + nameLength);
+    if (name === "word/document.xml") {
+      const localNameLength = zip.readUInt16LE(localOffset + 26);
+      const localExtraLength = zip.readUInt16LE(localOffset + 28);
+      const start = localOffset + 30 + localNameLength + localExtraLength;
+      const compressed = zip.subarray(start, start + compressedSize);
+      const data = method === 0 ? compressed : method === 8 ? inflateRawSync(compressed) : null;
+      if (!data) throw new Error("This DOCX compression format is not supported.");
+      xml = data.toString("utf8");
+      break;
+    }
+    offset += 46 + nameLength + extraLength + commentLength;
+  }
+  if (!xml) throw new Error("Could not find the document text inside this DOCX file.");
+  return [...xml.matchAll(/<w:p(?:\\s[^>]*)?>([\\s\\S]*?)<\\/w:p>/g)].map(match => {
+    const paragraph = match[1]
+      .replace(/<w:tab\\s*\\/>/g, "\\t")
+      .replace(/<w:br(?:\\s[^>]*)?\\/>/g, "\\n");
+    const text = [...paragraph.matchAll(/<w:t(?:\\s[^>]*)?>([\\s\\S]*?)<\\/w:t>/g)]
+      .map(part => decodeXml(part[1])).join("");
+    return text.trim();
+  });
+}
+function splitDocxIntoChapters(paragraphs: string[]) {
+  const chapters: { number: number; title: string; markdown: string }[] = [];
+  let current: { number: number; title: string; paragraphs: string[] } | null = null;
+  for (const paragraph of paragraphs) {
+    const heading = paragraph.match(/^\\s*CHAPTER\\s+(\\d+)\\s*(?:[—–-]\\s*(.*))?\\s*$/i);
+    if (heading) {
+      if (current) chapters.push({ number: current.number, title: current.title, markdown: `# Chapter ${current.number}${current.title ? ` — ${current.title}` : ""}\\n\\n${current.paragraphs.join("\\n\\n")}\\n` });
+      current = { number: Number(heading[1]), title: (heading[2] || "").trim(), paragraphs: [] };
+    } else if (current && paragraph) {
+      current.paragraphs.push(paragraph);
+    }
+  }
+  if (current) chapters.push({ number: current.number, title: current.title, markdown: `# Chapter ${current.number}${current.title ? ` — ${current.title}` : ""}\\n\\n${current.paragraphs.join("\\n\\n")}\\n` });
+  if (!chapters.length) throw new Error("No chapter headings were detected. Expected headings such as CHAPTER 1 — THE LAST BREATH.");
+  const numbers = chapters.map(chapter => chapter.number);
+  if (new Set(numbers).size !== numbers.length) throw new Error("Duplicate chapter numbers were detected in this Word file. Please check the chapter headings.");
+  return chapters;
+}
 
 export async function GET() {
   try {
@@ -113,6 +182,51 @@ export async function POST(request: NextRequest) {
       project.volumes.push({ slug, title, chapters: [] });
       await writeFile(path, JSON.stringify(project, null, 2) + "\n", `Add volume ${title} to ${project.title}`, sha);
       return NextResponse.json({ message: `Volume “${title}” added to ${project.title}.` });
+    }
+
+
+    if (action === "upload-docx-batch") {
+      const projectSlug = slugOrThrow(body.projectSlug, "Project slug");
+      const volumeSlug = slugOrThrow(body.volumeSlug, "Volume slug");
+      const docxBase64 = requiredText(body.docxBase64, "Word document", 3_400_000);
+      const path = `content/projects/${projectSlug}/project.json`;
+      const { data: project, sha } = await readJson(path);
+      const volume = project.volumes.find((item: { slug: string }) => item.slug === volumeSlug);
+      if (!volume) return NextResponse.json({ error: "Volume not found. Create the volume first." }, { status: 404 });
+      const chapters = splitDocxIntoChapters(extractDocxParagraphs(docxBase64));
+      const existing = new Set((volume.chapters ?? []).map((item: { slug: string }) => item.slug));
+      const duplicates = chapters.filter(chapter => existing.has(`chapter-${chapter.number}`));
+      if (duplicates.length) {
+        return NextResponse.json({ error: `These chapters already exist in this volume: ${duplicates.map(chapter => chapter.number).join(", ")}. No files were uploaded.` }, { status: 409 });
+      }
+      for (const chapter of chapters) {
+        const chapterSlug = `chapter-${chapter.number}`;
+        const chapterPath = `content/projects/${projectSlug}/volumes/${volumeSlug}/chapters/${chapterSlug}.md`;
+        if (await github(chapterPath)) {
+          return NextResponse.json({ error: `Chapter ${chapter.number} already has a file in GitHub. No new files were uploaded.` }, { status: 409 });
+        }
+      }
+      for (const chapter of chapters) {
+        const chapterSlug = `chapter-${chapter.number}`;
+        const chapterTitle = `Chapter ${chapter.number}${chapter.title ? ` — ${chapter.title}` : ""}`;
+        await writeFile(
+          `content/projects/${projectSlug}/volumes/${volumeSlug}/chapters/${chapterSlug}.md`,
+          chapter.markdown,
+          `Upload ${chapterTitle}`
+        );
+        volume.chapters.push({
+          slug: chapterSlug,
+          title: chapterTitle,
+          wordCount: chapter.markdown.trim().split(/\\s+/).filter(Boolean).length,
+          published: true
+        });
+      }
+      volume.chapters.sort((a: { slug: string }, b: { slug: string }) => Number(a.slug.slice(8)) - Number(b.slug.slice(8)));
+      await writeFile(path, JSON.stringify(project, null, 2) + "\\n", `Register ${chapters.length} chapters in ${volume.title}`, sha);
+      return NextResponse.json({
+        message: `Detected and uploaded ${chapters.length} chapters: ${chapters.map(chapter => chapter.number).join(", ")}.`,
+        chapters: chapters.map(chapter => ({ number: chapter.number, title: chapter.title, slug: `chapter-${chapter.number}` }))
+      });
     }
 
     if (action === "upload-chapter") {
