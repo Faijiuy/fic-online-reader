@@ -15,14 +15,14 @@
 }
 html[data-theme="dark"] {
   color-scheme: dark;
-  --app-bg: #171714;
-  --app-fg: #eeeae1;
-  --app-panel: #201f1b;
-  --app-muted: #aaa69b;
-  --app-border: rgba(255,255,255,.11);
+  --app-bg: #10100f;
+  --app-fg: #e8e5dc;
+  --app-panel: #181816;
+  --app-muted: #969287;
+  --app-border: rgba(255,255,255,.09);
   --app-accent: #d0b486;
   --app-ink: #171714;
-  --app-soft: #29271f;
+  --app-soft: #22211d;
 }
 html[data-accent="rose"] { --app-accent: #c77f88; }
 html[data-accent="blue"] { --app-accent: #7898b7; }
@@ -293,3 +293,25 @@ body:has(.fic-reader) > header, body:has(.fic-reader) > footer { display: none; 
   --input: 60 2% 19%;
   --ring: 48 15% 70%;
 }
+
+
+/* Dark reader surfaces: lower luminance and soften contrast for long sessions. */
+.theme-night {
+  --reader-bg: #10100f;
+  --reader-fg: #e5e1d8;
+  --reader-muted: #969187;
+  --reader-border: #2a2925;
+}
+.reader-page:has(.theme-night) { background: #10100f; }
+.theme-night .reader-settings-popover,
+.theme-night .reader-sheet { background: #151513; color: #e5e1d8; border-color: #2a2925; }
+.theme-night .reader-sheet-info,
+.theme-night .reader-sheet-chapters a,
+.theme-night .reader-author-note { color: #969187; }
+.theme-night .reader-sheet-chapters a { border-color: #2a2925; }
+.reader-settings-popover { color: var(--reader-fg); }
+.reader-settings-popover .reader-segmented button { min-width: 0; flex: 1; padding-inline: 5px; }
+.reader-settings-popover .reader-segmented button[data-state="on"] { background: var(--reader-bg); color: var(--reader-fg); border-color: var(--reader-fg); }
+.reader-sheet-title { margin-top: 8px; font: 400 24px/1.2 var(--font-newsreader), Georgia, serif; }
+.reader-sheet .reader-resume-button { width: 100%; margin-top: auto; }
+.reader-chapter-nav > a, .reader-chapter-nav > button { max-width: 48%; }
