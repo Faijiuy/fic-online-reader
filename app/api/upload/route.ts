@@ -118,8 +118,8 @@ function extractDocxParagraphs(base64: string): string[] {
 function isStandaloneChapterTitle(value: string): boolean {
   const text = value.trim();
   if (!text || text.length > 180 || /[.!?]$/.test(text)) return false;
-  if (/^(?:CHAPTER|VOLUME)\\s+\\d+/i.test(text)) return false;
-  const letters = text.match(/[\\p{L}]/gu) ?? [];
+  if (/^(?:CHAPTER|VOLUME)\s+\d+/i.test(text)) return false;
+  const letters = text.match(/[\p{L}]/gu) ?? [];
   if (!letters.length) return false;
   return letters.filter(letter => letter === letter.toLocaleUpperCase()).length / letters.length >= 0.85;
 }
@@ -129,15 +129,15 @@ function splitDocxIntoChapters(paragraphs: string[]) {
   let current: { number: number; title: string; paragraphs: string[] } | null = null;
   for (let index = 0; index < paragraphs.length; index++) {
     const paragraph = paragraphs[index];
-    const heading = paragraph.match(/^\\s*CHAPTER\\s+(\\d+)\\s*(?:[—–-]\\s*(.*))?\\s*$/i);
+    const heading = paragraph.match(/^\s*CHAPTER\s+(\d+)\s*(?:[—–-]\s*(.*))?\s*$/i);
     if (heading) {
-      if (current) chapters.push({ number: current.number, title: current.title, markdown: `# Chapter ${current.number}${current.title ? ` — ${current.title}` : ""}\\n\\n${current.paragraphs.join("\\n\\n")}\\n` });
+      if (current) chapters.push({ number: current.number, title: current.title, markdown: `# Chapter ${current.number}${current.title ? ` — ${current.title}` : ""}\n\n${current.paragraphs.join("\n\n")}\n` });
       let title = (heading[2] || "").trim();
       if (!title && paragraphs[index + 1] && isStandaloneChapterTitle(paragraphs[index + 1])) title = paragraphs[++index].trim();
       current = { number: Number(heading[1]), title, paragraphs: [] };
     } else if (current && paragraph) current.paragraphs.push(paragraph);
   }
-  if (current) chapters.push({ number: current.number, title: current.title, markdown: `# Chapter ${current.number}${current.title ? ` — ${current.title}` : ""}\\n\\n${current.paragraphs.join("\\n\\n")}\\n` });
+  if (current) chapters.push({ number: current.number, title: current.title, markdown: `# Chapter ${current.number}${current.title ? ` — ${current.title}` : ""}\n\n${current.paragraphs.join("\n\n")}\n` });
   if (!chapters.length) throw new Error("No chapter headings were detected. Expected headings such as CHAPTER 1 — THE LAST BREATH.");
   const numbers = chapters.map(chapter => chapter.number);
   if (new Set(numbers).size !== numbers.length) throw new Error("Duplicate chapter numbers were detected in this Word file. Please check the chapter headings.");
