@@ -42,6 +42,19 @@ async function readJson(path: string) {
   const content = Buffer.from(result.content, "base64").toString("utf8");
   return { data: JSON.parse(content), sha: result.sha };
 }
+async function deleteGithubFile(path: string, sha: string, message: string) {
+  return github(path, { method: "DELETE", body: JSON.stringify({ message, sha, branch }) });
+}
+async function listDirectoryFiles(path: string): Promise<{ path: string; sha: string }[]> {
+  const entries = await github(path);
+  if (!Array.isArray(entries)) return [];
+  const files: { path: string; sha: string }[] = [];
+  for (const entry of entries) {
+    if (entry.type === "file" && entry.sha) files.push({ path: entry.path, sha: entry.sha });
+    else if (entry.type === "dir") files.push(...await listDirectoryFiles(entry.path));
+  }
+  return files;
+}
 async function writeFile(path: string, content: string, message: string, sha?: string) {
   return github(path, { method: "PUT", body: JSON.stringify({
     message, content: Buffer.from(content, "utf8").toString("base64"), branch, ...(sha ? { sha } : {})
@@ -197,6 +210,49 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
     const action = requiredText(body.action, "action", 40);
+
+    if (action === "delete-content") {
+      const kind = requiredText(body.kind, "delete target", 20);
+      const projectSlug = slugOrThrow(body.projectSlug, "Project slug");
+      const { data: index, sha: indexSha } = await readJson("content/projects.json");
+      const entry = index.projects.find((item: { slug: string }) => item.slug === projectSlug);
+      if (!entry) throw new Error("Project not found.");
+      const projectPath = `content/projects/${projectSlug}/project.json`;
+      const { data: project, sha: projectSha } = await readJson(projectPath);
+      if (kind === "project") {
+        if (requiredText(body.confirmTitle, "confirmation title", 180) !== project.title) throw new Error("Confirmation text does not match the project title.");
+        const files = await listDirectoryFiles(`content/projects/${projectSlug}`);
+        for (const file of files) await deleteGithubFile(file.path, file.sha, `Delete project ${project.title}`);
+        index.projects = index.projects.filter((item: { slug: string }) => item.slug !== projectSlug);
+        await writeFile("content/projects.json", JSON.stringify(index, null, 2) + "\\n", `Remove project ${project.title}`, indexSha);
+        return NextResponse.json({ message: `Project “${project.title}” and its volumes and chapters were deleted.` });
+      }
+      const volumeSlug = slugOrThrow(body.volumeSlug, "Volume slug");
+      const volume = project.volumes.find((item: { slug: string }) => item.slug === volumeSlug);
+      if (!volume) throw new Error("Volume not found.");
+      if (kind === "volume") {
+        if (requiredText(body.confirmTitle, "confirmation title", 180) !== volume.title) throw new Error("Confirmation text does not match the volume title.");
+        const files = await listDirectoryFiles(`content/projects/${projectSlug}/volumes/${volumeSlug}`);
+        for (const file of files) await deleteGithubFile(file.path, file.sha, `Delete volume ${volume.title}`);
+        project.volumes = project.volumes.filter((item: { slug: string }) => item.slug !== volumeSlug);
+        await writeFile(projectPath, JSON.stringify(project, null, 2) + "\\n", `Remove volume ${volume.title}`, projectSha);
+        return NextResponse.json({ message: `Volume “${volume.title}” and its chapters were deleted.` });
+      }
+      if (kind === "chapter") {
+        const chapterSlug = slugOrThrow(body.chapterSlug, "Chapter slug");
+        const chapter = (volume.chapters ?? []).find((item: { slug: string }) => item.slug === chapterSlug);
+        if (!chapter) throw new Error("Chapter not found.");
+        if (requiredText(body.confirmTitle, "confirmation title", 240) !== chapter.title) throw new Error("Confirmation text does not match the chapter title.");
+        const chapterPath = `content/projects/${projectSlug}/volumes/${volumeSlug}/chapters/${chapterSlug}.md`;
+        const file = await github(chapterPath);
+        if (!file) throw new Error("Chapter file not found in GitHub.");
+        await deleteGithubFile(chapterPath, file.sha, `Delete chapter ${chapter.title}`);
+        volume.chapters = (volume.chapters ?? []).filter((item: { slug: string }) => item.slug !== chapterSlug);
+        await writeFile(projectPath, JSON.stringify(project, null, 2) + "\\n", `Remove chapter ${chapter.title}`, projectSha);
+        return NextResponse.json({ message: `Chapter “${chapter.title}” was deleted.` });
+      }
+      throw new Error("Choose a valid delete target.");
+    }
 
     if (action === "create-project") {
       const slug = slugOrThrow(body.slug, "Project slug");
