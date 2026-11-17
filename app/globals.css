@@ -319,3 +319,100 @@ body:has(.fic-reader) > header, body:has(.fic-reader) > footer { display: none; 
 .reader-sheet-title { margin-top: 8px; font: 400 24px/1.2 var(--font-newsreader), Georgia, serif; }
 .reader-sheet .reader-resume-button { width: 100%; margin-top: auto; }
 .reader-chapter-nav > a, .reader-chapter-nav > button { max-width: 48%; }
+
+
+/* Application-wide shadcn theme foundation */
+:root, html[data-theme="light"] {
+  --radius: .75rem;
+  --background: 40 20% 97%;
+  --foreground: 30 10% 14%;
+  --card: 0 0% 100%;
+  --card-foreground: 30 10% 14%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 30 10% 14%;
+  --primary: 32 32% 43%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 40 15% 92%;
+  --secondary-foreground: 30 10% 20%;
+  --muted: 40 15% 92%;
+  --muted-foreground: 30 6% 43%;
+  --accent: 40 15% 92%;
+  --accent-foreground: 30 10% 20%;
+  --destructive: 0 67% 48%;
+  --destructive-foreground: 0 0% 98%;
+  --border: 35 12% 86%;
+  --input: 35 12% 82%;
+  --ring: 32 32% 43%;
+}
+html[data-theme="dark"] {
+  --background: 30 5% 7%;
+  --foreground: 40 14% 91%;
+  --card: 30 4% 10%;
+  --card-foreground: 40 14% 91%;
+  --popover: 30 4% 10%;
+  --popover-foreground: 40 14% 91%;
+  --primary: 37 38% 68%;
+  --primary-foreground: 30 8% 10%;
+  --secondary: 30 4% 15%;
+  --secondary-foreground: 40 14% 91%;
+  --muted: 30 4% 15%;
+  --muted-foreground: 38 8% 61%;
+  --accent: 30 4% 16%;
+  --accent-foreground: 40 14% 91%;
+  --destructive: 0 58% 48%;
+  --destructive-foreground: 0 0% 98%;
+  --border: 30 4% 19%;
+  --input: 30 4% 23%;
+  --ring: 37 38% 68%;
+}
+html[data-accent="rose"] { --primary: 350 38% 61%; --ring: 350 38% 61%; }
+html[data-accent="blue"] { --primary: 210 30% 59%; --ring: 210 30% 59%; }
+html[data-accent="emerald"] { --primary: 148 18% 55%; --ring: 148 18% 55%; }
+html[data-accent="violet"] { --primary: 260 23% 63%; --ring: 260 23% 63%; }
+html[data-accent="gold"] { --primary: 32 32% 43%; --ring: 32 32% 43%; }
+html[data-theme="dark"][data-accent="gold"] { --primary: 37 38% 68%; --ring: 37 38% 68%; }
+
+body { background: var(--app-bg); color: var(--app-fg); }
+::selection { background: color-mix(in srgb, var(--app-accent) 35%, transparent); color: var(--app-fg); }
+.site-header { background: color-mix(in srgb, var(--app-panel) 88%, transparent); border-color: var(--app-border); }
+.site-header-inner { max-width: 1280px; min-height: 68px; padding-inline: 24px; }
+.brand-mark { width: 38px; height: 38px; border-radius: 12px; background: var(--app-soft); border-color: transparent; }
+.brand-name { font-size: 19px; font-weight: 600; }
+.main-nav { gap: 5px; font-size: 13px; }
+.main-nav a { min-height: 38px; padding: 0 12px; border-radius: 9px; }
+.main-nav a:hover { color: var(--app-fg); background: var(--app-soft); }
+.main-nav a[aria-label="Appearance settings"], .main-nav a[aria-label="GitHub"] { width: 38px; justify-content: center; padding: 0; }
+.site-footer { margin-top: 72px; border-color: var(--app-border); }
+.site-footer-inner { max-width: 1280px; padding-inline: 24px; }
+main:not(.reader-page) { color: var(--app-fg); }
+main:not(.reader-page) input:not([type="checkbox"]), main:not(.reader-page) textarea, main:not(.reader-page) select {
+  border-radius: 10px; border-color: var(--app-border); background: var(--app-bg); color: var(--app-fg);
+}
+main:not(.reader-page) input:focus, main:not(.reader-page) textarea:focus, main:not(.reader-page) select:focus {
+  outline: 2px solid color-mix(in srgb, var(--app-accent) 45%, transparent); outline-offset: 1px;
+}
+main:not(.reader-page) button { transition: background-color .16s ease, border-color .16s ease, color .16s ease, transform .16s ease; }
+main:not(.reader-page) .bg-card, main:not(.reader-page) .bg-panel { background-color: var(--app-panel); }
+main:not(.reader-page) .rounded-xl { border-radius: 14px; }
+main:not(.reader-page) .border { border-color: var(--app-border); }
+main:not(.reader-page) .shadow-sm { box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 8px 24px rgba(0,0,0,.025); }
+main:not(.reader-page) .text-muted-foreground { color: var(--app-muted); }
+main:not(.reader-page) .bg-muted { background: var(--app-soft); }
+main:not(.reader-page) .text-primary { color: var(--app-accent); }
+main:not(.reader-page) .bg-primary { background: var(--app-accent); }
+main:not(.reader-page) .border-input { border-color: var(--app-border); }
+main:not(.reader-page) .ring-ring { --tw-ring-color: var(--app-accent); }
+main:not(.reader-page) .font-editorial { letter-spacing: -.035em; }
+main:not(.reader-page) .site-card, main:not(.reader-page) article.group { border-radius: 14px; overflow: hidden; background: var(--app-panel); box-shadow: 0 1px 2px rgba(0,0,0,.035); }
+main:not(.reader-page) article.group:hover { transform: translateY(-2px); box-shadow: 0 12px 28px rgba(0,0,0,.07); }
+main:not(.reader-page) .border-dashed { border-radius: 14px; }
+main:not(.reader-page) a:focus-visible, main:not(.reader-page) button:focus-visible { outline-color: var(--app-accent); }
+@media (max-width: 700px) {
+  .site-header-inner { min-height: auto; padding: 12px 16px 8px; flex-wrap: wrap; gap: 8px; }
+  .brand { padding-block: 2px; }
+  .main-nav { width: 100%; gap: 3px; overflow-x: auto; padding-bottom: 3px; scrollbar-width: none; }
+  .main-nav::-webkit-scrollbar { display: none; }
+  .main-nav a { min-height: 36px; padding-inline: 10px; white-space: nowrap; font-size: 12px; }
+  .main-nav a[aria-label="Appearance settings"], .main-nav a[aria-label="GitHub"] { flex: 0 0 36px; }
+  .site-footer-inner { padding-inline: 18px; }
+}
