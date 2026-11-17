@@ -51,6 +51,25 @@ function slugOrThrow(value: unknown, label: string) {
   return value;
 }
 
+
+export async function GET() {
+  try {
+    const { data: index } = await readJson("content/projects.json");
+    const projects = await Promise.all(index.projects.map(async (item: { slug: string; title: string }) => {
+      try {
+        const { data: project } = await readJson(`content/projects/${item.slug}/project.json`);
+        return { slug: item.slug, title: item.title, volumes: (project.volumes ?? []).map((volume: { slug: string; title: string }) => ({ slug: volume.slug, title: volume.title })) };
+      } catch {
+        return { slug: item.slug, title: item.title, volumes: [] };
+      }
+    }));
+    return NextResponse.json({ projects }, { headers: { "Cache-Control": "no-store, max-age=0" } });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Could not load projects.";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
+
 export async function POST(request: NextRequest) {
   try {
     const configuredSecret = process.env.UPLOAD_SECRET;
