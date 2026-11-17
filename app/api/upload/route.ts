@@ -93,11 +93,11 @@ function extractDocxParagraphs(base64: string): string[] {
     offset += 46 + nameLength + extraLength + commentLength;
   }
   if (!xml) throw new Error("Could not find the document text inside this DOCX file.");
-  return [...xml.matchAll(/<w:p(?:\\s[^>]*)?>([\\s\\S]*?)<\\/w:p>/g)].map(match => {
+  return [...xml.matchAll(/<w:p(?:\s[^>]*)?>([\s\S]*?)<\/w:p>/g)].map(match => {
     const paragraph = match[1]
-      .replace(/<w:tab\\s*\\/>/g, "\\t")
-      .replace(/<w:br(?:\\s[^>]*)?\\/>/g, "\\n");
-    const text = [...paragraph.matchAll(/<w:t(?:\\s[^>]*)?>([\\s\\S]*?)<\\/w:t>/g)]
+      .replace(/<w:tab\s*\/>/g, "\t")
+      .replace(/<w:br(?:\s[^>]*)?\/>/g, "\n");
+    const text = [...paragraph.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)]
       .map(part => decodeXml(part[1])).join("");
     return text.trim();
   });
@@ -106,15 +106,15 @@ function splitDocxIntoChapters(paragraphs: string[]) {
   const chapters: { number: number; title: string; markdown: string }[] = [];
   let current: { number: number; title: string; paragraphs: string[] } | null = null;
   for (const paragraph of paragraphs) {
-    const heading = paragraph.match(/^\\s*CHAPTER\\s+(\\d+)\\s*(?:[—–-]\\s*(.*))?\\s*$/i);
+    const heading = paragraph.match(/^\s*CHAPTER\s+(\d+)\s*(?:[—–-]\s*(.*))?\s*$/i);
     if (heading) {
-      if (current) chapters.push({ number: current.number, title: current.title, markdown: `# Chapter ${current.number}${current.title ? ` — ${current.title}` : ""}\\n\\n${current.paragraphs.join("\\n\\n")}\\n` });
+      if (current) chapters.push({ number: current.number, title: current.title, markdown: `# Chapter ${current.number}${current.title ? ` — ${current.title}` : ""}\n\n${current.paragraphs.join("\n\n")}\n` });
       current = { number: Number(heading[1]), title: (heading[2] || "").trim(), paragraphs: [] };
     } else if (current && paragraph) {
       current.paragraphs.push(paragraph);
     }
   }
-  if (current) chapters.push({ number: current.number, title: current.title, markdown: `# Chapter ${current.number}${current.title ? ` — ${current.title}` : ""}\\n\\n${current.paragraphs.join("\\n\\n")}\\n` });
+  if (current) chapters.push({ number: current.number, title: current.title, markdown: `# Chapter ${current.number}${current.title ? ` — ${current.title}` : ""}\n\n${current.paragraphs.join("\n\n")}\n` });
   if (!chapters.length) throw new Error("No chapter headings were detected. Expected headings such as CHAPTER 1 — THE LAST BREATH.");
   const numbers = chapters.map(chapter => chapter.number);
   if (new Set(numbers).size !== numbers.length) throw new Error("Duplicate chapter numbers were detected in this Word file. Please check the chapter headings.");
@@ -217,12 +217,12 @@ export async function POST(request: NextRequest) {
         volume.chapters.push({
           slug: chapterSlug,
           title: chapterTitle,
-          wordCount: chapter.markdown.trim().split(/\\s+/).filter(Boolean).length,
+          wordCount: chapter.markdown.trim().split(/\s+/).filter(Boolean).length,
           published: true
         });
       }
       volume.chapters.sort((a: { slug: string }, b: { slug: string }) => Number(a.slug.slice(8)) - Number(b.slug.slice(8)));
-      await writeFile(path, JSON.stringify(project, null, 2) + "\\n", `Register ${chapters.length} chapters in ${volume.title}`, sha);
+      await writeFile(path, JSON.stringify(project, null, 2) + "\n", `Register ${chapters.length} chapters in ${volume.title}`, sha);
       return NextResponse.json({
         message: `Detected and uploaded ${chapters.length} chapters: ${chapters.map(chapter => chapter.number).join(", ")}.`,
         chapters: chapters.map(chapter => ({ number: chapter.number, title: chapter.title, slug: `chapter-${chapter.number}` }))
