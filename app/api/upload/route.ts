@@ -235,6 +235,7 @@ export async function POST(request: NextRequest) {
       entry.title = title;
       entry.description = description;
       entry.universe = universe;
+      entry.status = status;
       await writeFile("content/projects.json", JSON.stringify(index, null, 2) + "\\n", `Update project listing: ${title}`, indexSha);
       return NextResponse.json({ message: `Project settings saved.${volumeMessage}` });
     }
