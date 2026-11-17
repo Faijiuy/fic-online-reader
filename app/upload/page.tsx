@@ -5,6 +5,9 @@ import { FormEvent, useEffect, useState } from "react";
 type Mode = "project" | "volume" | "chapter";
 type Volume = { slug: string; title: string };
 type Project = { slug: string; title: string; volumes: Volume[] };
+type DocxFile = { name: string; size: number; base64: string };
+const MAX_DOCX_SIZE = 2_000_000;
+const MAX_DOCX_FILES = 5;
 
 function generateSlug(value: string): string {
   return value
@@ -42,7 +45,8 @@ export default function UploadPage() {
   const [error, setError] = useState("");
   const [markdown, setMarkdown] = useState("");
   const [fileName, setFileName] = useState("");
-  const [docxBase64, setDocxBase64] = useState("");
+  const [docxFiles, setDocxFiles] = useState<DocxFile[]>([]);
+  const [uploadProgress, setUploadProgress] = useState("");
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectSlug, setSelectedProjectSlug] = useState("");
   const [selectedVolumeSlug, setSelectedVolumeSlug] = useState("");
@@ -78,48 +82,52 @@ export default function UploadPage() {
     for (const [key, value] of form.entries()) {
       if (typeof value === "string") payload[key] = value;
     }
-    if (mode === "chapter") {
-      if (docxBase64) { payload.action = "upload-docx-batch"; payload.docxBase64 = docxBase64; }
-      else payload.markdown = markdown;
-    }
     try {
-      const response = await fetch("/api/upload", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-upload-secret": secret },
-        body: JSON.stringify(payload)
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Upload failed.");
-      setMessage(result.message || "Saved to GitHub.");
-      if (mode === "project") {
-        setProjectSlug(""); setProjectSlugEdited(false);
-        await refreshProjects();
+      if (mode === "chapter" && docxFiles.length) {
+        const outcomes: string[] = []; let succeeded = 0;
+        for (let index=0; index<docxFiles.length; index++) {
+          const file=docxFiles[index]; setUploadProgress(`Uploading ${index+1}/${docxFiles.length}: ${file.name}`);
+          const response=await fetch("/api/upload",{method:"POST",headers:{"Content-Type":"application/json","x-upload-secret":secret},body:JSON.stringify({...payload,action:"upload-docx-batch",docxBase64:file.base64})});
+          const result=await response.json();
+          if(response.ok){succeeded++;outcomes.push(`✓ ${file.name}: ${result.message||"Uploaded"}`);}
+          else outcomes.push(`✕ ${file.name}: ${result.error||"Upload failed"}`);
+        }
+        setMessage(`Finished: ${succeeded} of ${docxFiles.length} files uploaded.\\n${outcomes.join("\\n")}`);
+        setDocxFiles([]);setChapterSlug("");setChapterSlugEdited(false);formElement.reset();
+      } else {
+        if(mode==="chapter")payload.markdown=markdown;
+        const response=await fetch("/api/upload",{method:"POST",headers:{"Content-Type":"application/json","x-upload-secret":secret},body:JSON.stringify(payload)});
+        const result=await response.json();if(!response.ok)throw new Error(result.error||"Upload failed.");
+        setMessage(result.message||"Saved to GitHub.");
+        if(mode==="project"){setProjectSlug("");setProjectSlugEdited(false);await refreshProjects();}
+        if(mode==="volume"){setVolumeSlug("");setVolumeSlugEdited(false);}
+        if(mode==="chapter"){setChapterSlug("");setChapterSlugEdited(false);}
+        formElement.reset();setMarkdown("");setFileName("");
       }
-      if (mode === "volume") { setVolumeSlug(""); setVolumeSlugEdited(false); }
-      if (mode === "chapter") { setChapterSlug(""); setChapterSlugEdited(false); }
-      formElement.reset();
-      setMarkdown(""); setFileName(""); setDocxBase64("");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Upload failed.");
-    } finally { setBusy(false); }
+    } catch(err){setError(err instanceof Error?err.message:"Upload failed.");}
+    finally{setBusy(false);setUploadProgress("");}
   }
 
-  async function loadFile(file?: File) {
-    if (!file) return;
-    const lowerName = file.name.toLowerCase();
-    if (!lowerName.endsWith(".md") && !lowerName.endsWith(".txt") && !lowerName.endsWith(".docx")) {
-      setError("Please choose a Word (.docx), Markdown (.md), or text (.txt) file."); return;
+  async function loadFiles(fileList?: FileList | null) {
+    if(!fileList?.length)return;
+    const incoming=Array.from(fileList);
+    const invalid=incoming.find(file=>![".docx",".md",".txt"].some(ext=>file.name.toLowerCase().endsWith(ext)));
+    if(invalid){setError(`Unsupported file: ${invalid.name}. Choose .docx, .md, or .txt.`);return;}
+    const docx=incoming.filter(file=>file.name.toLowerCase().endsWith(".docx"));
+    if(docx.length){
+      if(incoming.length!==docx.length){setError("Select DOCX files together, or one Markdown/text file.");return;}
+      if(docx.length+docxFiles.length>MAX_DOCX_FILES){setError(`You can queue up to ${MAX_DOCX_FILES} DOCX files per session.`);return;}
+      const oversized=docx.find(file=>file.size>MAX_DOCX_SIZE);
+      if(oversized){setError(`${oversized.name} exceeds the 2 MB per-file limit.`);return;}
+      const encoded:DocxFile[]=[];
+      for(const file of docx){const bytes=new Uint8Array(await file.arrayBuffer());let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));encoded.push({name:file.name,size:file.size,base64:btoa(binary)});}
+      setDocxFiles(current=>[...current,...encoded]);setFileName("");setMarkdown("");
+    }else{
+      if(incoming.length!==1){setError("Choose one Markdown or text file at a time.");return;}
+      if(incoming[0].size>1_000_000){setError("Markdown/text files must be smaller than 1 MB.");return;}
+      setMarkdown(await incoming[0].text());setDocxFiles([]);setFileName(incoming[0].name);
     }
-    if (file.size > 2_500_000) { setError("Files must be smaller than 2.5 MB."); return; }
-    if (lowerName.endsWith(".docx")) {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      let binary = "";
-      for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-      setDocxBase64(btoa(binary)); setMarkdown("");
-    } else {
-      setMarkdown(await file.text()); setDocxBase64("");
-    }
-    setFileName(file.name); setError("");
+    setError("");
   }
 
   const field = "mt-2 min-h-12 w-full rounded-xl border border-white/10 bg-[#111114] px-4 py-3 text-base text-white outline-none placeholder:text-zinc-600 focus:border-accent";
@@ -157,13 +165,13 @@ export default function UploadPage() {
         <div><label className={label}>Volume</label><select name="volumeSlug" required className={field} value={selectedVolumeSlug} onChange={e=>setSelectedVolumeSlug(e.target.value)} disabled={!selectedProjectSlug}><option value="">Choose a volume</option>{volumes.map(v=><option key={v.slug} value={v.slug}>{v.title}</option>)}</select>{selectedProjectSlug && volumes.length===0 && <p className="mt-1 text-xs text-zinc-500">This project has no volumes yet. Add a volume first.</p>}</div>
         <div><label className={label}>Chapter title</label><input name="title" required maxLength={240} className={field} placeholder="Chapter 1 — A New Beginning" onChange={e=>{if(!chapterSlugEdited)setChapterSlug(generateNumberedSlug(e.target.value, "chapter"));}}/></div>
         <div><label className={label}>Chapter slug</label><input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={chapterSlug} onChange={e=>{setChapterSlug(e.target.value);setChapterSlugEdited(true);}} className={field} placeholder="auto-generated-from-title"/></div>
-        <div><label className={label}>Chapter file (.docx, .md, or .txt)</label><input type="file" accept=".docx,.md,.txt,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/markdown,text/plain" onChange={e=>loadFile(e.target.files?.[0])} className="mt-2 block w-full text-sm text-zinc-400 file:mr-4 file:min-h-11 file:rounded-lg file:border-0 file:bg-accent file:px-4 file:font-semibold file:text-ink"/>{fileName&&<p className="mt-2 text-xs text-accent">Loaded: {fileName}{docxBase64 ? " — Word batch will be split into chapters automatically." : ""}</p>}</div>
-        <div><label className={label}>Or paste chapter Markdown</label><textarea value={markdown} onChange={e=>{setMarkdown(e.target.value);setDocxBase64("");}} rows={12} className={field+" font-mono text-sm leading-6"} placeholder="# Chapter title&#10;&#10;Your chapter text..."/><p className="mt-1 text-xs text-zinc-500">{markdown.trim()?markdown.trim().split(/\s+/).filter(Boolean).length.toLocaleString()+" words": "Markdown is saved as a published chapter."}</p></div>
+        <div><label className={label}>Chapter file (.docx, .md, or .txt)</label><input type="file" accept=".docx,.md,.txt,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/markdown,text/plain" multiple onChange={e=>loadFiles(e.target.files)} className="mt-2 block w-full text-sm text-zinc-400 file:mr-4 file:min-h-11 file:rounded-lg file:border-0 file:bg-accent file:px-4 file:font-semibold file:text-ink"/>{fileName&&<p className="mt-2 text-xs text-accent">Loaded: {fileName}</p>}{docxFiles.length>0&&<div className="mt-3 space-y-2 rounded-xl border border-white/10 p-3"><div className="flex justify-between gap-2 text-xs text-zinc-300"><span>DOCX upload queue</span><span>{docxFiles.length}/{MAX_DOCX_FILES} files · {(docxFiles.reduce((sum,file)=>sum+file.size,0)/1_000_000).toFixed(2)} MB total</span></div>{docxFiles.map((file,index)=><div key={file.name+index} className="flex items-center justify-between gap-3 text-xs"><span className="min-w-0 truncate text-zinc-300">{file.name} <span className="text-zinc-500">({(file.size/1_000_000).toFixed(2)} MB)</span></span><button type="button" disabled={busy} onClick={()=>setDocxFiles(current=>current.filter((_,i)=>i!==index))} className="shrink-0 text-zinc-500 hover:text-red-300">Remove</button></div>)}<p className="text-xs text-zinc-500">Files upload sequentially and are split into chapters individually.</p></div>}{uploadProgress&&<p role="status" className="mt-2 text-xs text-accent">{uploadProgress}</p>}</div>
+        <div><label className={label}>Or paste chapter Markdown</label><textarea value={markdown} onChange={e=>{setMarkdown(e.target.value);setDocxFiles([]);}} rows={12} className={field+" font-mono text-sm leading-6"} placeholder="# Chapter title&#10;&#10;Your chapter text..."/><p className="mt-1 text-xs text-zinc-500">{markdown.trim()?markdown.trim().split(/\s+/).filter(Boolean).length.toLocaleString()+" words": "Markdown is saved as a published chapter."}</p></div>
       </>}
       {error&&<p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">{error}</p>}
       {message&&<p role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-300">{message}</p>}
-      <button disabled={busy||!secret||(mode==="chapter"&&!markdown.trim()&&!docxBase64)} className="min-h-12 w-full rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-ink transition hover:bg-[#e6cca4] disabled:cursor-not-allowed disabled:opacity-40">{busy?"Saving to GitHub…":mode==="project"?"Create project":mode==="volume"?"Add volume":docxBase64?"Split and upload chapters":"Upload and publish chapter"}</button>
+      <button disabled={busy||!secret||(mode==="chapter"&&!markdown.trim()&&!docxFiles.length)} className="min-h-12 w-full rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-ink transition hover:bg-[#e6cca4] disabled:cursor-not-allowed disabled:opacity-40">{busy?"Saving to GitHub…":mode==="project"?"Create project":mode==="volume"?"Add volume":docxFiles.length?"Upload and split "+docxFiles.length+" DOCX files":"Upload and publish chapter"}</button>
     </form>
-    <p className="mt-5 text-xs leading-5 text-zinc-500">Uploads are committed to the configured GitHub branch. Chapter uploads are marked published immediately and become visible on the reader after Vercel deploys.</p>
+    <p className="mt-5 text-xs leading-5 text-zinc-500">DOCX uploads allow up to 5 files per session, 2 MB each (10 MB total); each file is sent separately. Uploads are committed to the configured GitHub branch. Chapter uploads are marked published immediately and become visible on the reader after Vercel deploys.</p>
   </main>;
 }
