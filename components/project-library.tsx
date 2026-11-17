@@ -38,10 +38,10 @@ export function ProjectLibrary({ projects }: { projects: Project[] }) {
       </label>
       <label className="flex min-h-11 items-center border border-[var(--app-border)] bg-panel px-3 text-xs text-[var(--app-muted)]">
         <span className="sr-only">Filter by universe</span>
-        <Select value={universe} onChange={event => setUniverse(event.target.value)} className="h-9 border-0 bg-transparent px-1 shadow-none"><option value="all">All universes</option>{universes.map(value => <option key={value} value={value}>{value}</option>)}</select>
+        <Select value={universe} onChange={event => setUniverse(event.target.value)} className="h-9 border-0 bg-transparent px-1 shadow-none"><option value="all">All universes</option>{universes.map(value => <option key={value} value={value}>{value}</option>)}</Select>
       </label>
       <label className="flex min-h-11 items-center border border-[var(--app-border)] bg-panel px-3 text-xs text-[var(--app-muted)]">
-        <span className="mr-2 shrink-0">Sort</span><Select value={sort} onChange={event => setSort(event.target.value)} className="h-9 border-0 bg-transparent px-1 shadow-none"><option value="recent">Collection order</option><option value="title">Title A–Z</option><option value="status">Status</option></select>
+        <span className="mr-2 shrink-0">Sort</span><Select value={sort} onChange={event => setSort(event.target.value)} className="h-9 border-0 bg-transparent px-1 shadow-none"><option value="recent">Collection order</option><option value="title">Title A–Z</option><option value="status">Status</option></Select>
       </label>
     </div>
     <div className="mt-5 flex items-center justify-between text-xs text-[var(--app-muted)]"><span>{filtered.length} {filtered.length === 1 ? "project" : "projects"}</span>{(query || status !== "all" || universe !== "all" || sort !== "recent") && <Button type="button" variant="ghost" size="sm" onClick={() => { setQuery(""); setStatus("all"); setUniverse("all"); setSort("recent"); }} className="h-auto px-2 text-accent">Clear filters</Button>}</div>
