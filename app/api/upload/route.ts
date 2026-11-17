@@ -162,7 +162,7 @@ export async function GET() {
     const projects = await Promise.all(index.projects.map(async (item: { slug: string; title: string }) => {
       try {
         const { data: project } = await readJson(`content/projects/${item.slug}/project.json`);
-        return { slug: item.slug, title: item.title, volumes: (project.volumes ?? []).map((volume: { slug: string; title: string }) => ({ slug: volume.slug, title: volume.title })) };
+        return { slug: item.slug, title: project.title ?? item.title, description: project.description ?? "", universe: project.universe ?? [], status: project.status ?? "In progress", volumes: (project.volumes ?? []).map((volume: { slug: string; title: string; description?: string }) => ({ slug: volume.slug, title: volume.title, description: volume.description ?? "" })) };
       } catch {
         return { slug: item.slug, title: item.title, volumes: [] };
       }
@@ -203,6 +203,40 @@ export async function POST(request: NextRequest) {
       index.projects.push({ slug, title, description, universe });
       await writeFile("content/projects.json", JSON.stringify(index, null, 2) + "\n", `Register project: ${title}`, indexSha);
       return NextResponse.json({ message: `Project “${title}” created.` });
+    }
+
+
+    if (action === "update-project-settings") {
+      const projectSlug = slugOrThrow(body.projectSlug, "Project slug");
+      const title = requiredText(body.title, "project title", 180);
+      const description = requiredText(body.description, "project description", 2000);
+      const universe = typeof body.universe === "string" && body.universe.trim()
+        ? body.universe.split(",").map((part: string) => part.trim()).filter(Boolean).slice(0, 10) : [];
+      const status = typeof body.status === "string" && body.status.trim() ? body.status.trim().slice(0, 80) : "In progress";
+      const path = `content/projects/${projectSlug}/project.json`;
+      const { data: project, sha } = await readJson(path);
+      project.title = title;
+      project.description = description;
+      project.universe = universe;
+      project.status = status;
+      let volumeMessage = "";
+      if (typeof body.volumeSlug === "string" && body.volumeSlug.trim()) {
+        const volumeSlug = slugOrThrow(body.volumeSlug, "Volume slug");
+        const volume = project.volumes.find((item: { slug: string }) => item.slug === volumeSlug);
+        if (!volume) throw new Error("Selected volume was not found.");
+        volume.title = requiredText(body.volumeTitle, "volume title", 180);
+        volume.description = typeof body.volumeDescription === "string" ? body.volumeDescription.trim().slice(0, 2000) : "";
+        volumeMessage = ` Volume “${volume.title}” updated.`;
+      }
+      await writeFile(path, JSON.stringify(project, null, 2) + "\\n", `Update project settings: ${title}`, sha);
+      const { data: index, sha: indexSha } = await readJson("content/projects.json");
+      const entry = index.projects.find((item: { slug: string }) => item.slug === projectSlug);
+      if (!entry) throw new Error("Project index entry was not found after updating project settings.");
+      entry.title = title;
+      entry.description = description;
+      entry.universe = universe;
+      await writeFile("content/projects.json", JSON.stringify(index, null, 2) + "\\n", `Update project listing: ${title}`, indexSha);
+      return NextResponse.json({ message: `Project settings saved.${volumeMessage}` });
     }
 
     if (action === "add-volume") {
