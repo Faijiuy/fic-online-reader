@@ -365,7 +365,7 @@ export async function POST(request: NextRequest) {
         const files = await listDirectoryFiles(`content/projects/${projectSlug}`);
         for (const file of files) await deleteGithubFile(file.path, file.sha, `Delete project ${project.title}`);
         index.projects = index.projects.filter((item: { slug: string }) => item.slug !== projectSlug);
-        await writeFile("content/projects.json", JSON.stringify(index, null, 2) + "\\n", `Remove project ${project.title}`, indexSha);
+        await writeFile("content/projects.json", JSON.stringify(index, null, 2) + "\n", `Remove project ${project.title}`, indexSha);
         return NextResponse.json({ message: `Project “${project.title}” and its volumes and chapters were deleted.` });
       }
       const volumeSlug = slugOrThrow(body.volumeSlug, "Volume slug");
@@ -376,7 +376,7 @@ export async function POST(request: NextRequest) {
         const files = await listDirectoryFiles(`content/projects/${projectSlug}/volumes/${volumeSlug}`);
         for (const file of files) await deleteGithubFile(file.path, file.sha, `Delete volume ${volume.title}`);
         project.volumes = project.volumes.filter((item: { slug: string }) => item.slug !== volumeSlug);
-        await writeFile(projectPath, JSON.stringify(project, null, 2) + "\\n", `Remove volume ${volume.title}`, projectSha);
+        await writeFile(projectPath, JSON.stringify(project, null, 2) + "\n", `Remove volume ${volume.title}`, projectSha);
         return NextResponse.json({ message: `Volume “${volume.title}” and its chapters were deleted.` });
       }
       if (kind === "chapter") {
@@ -389,7 +389,7 @@ export async function POST(request: NextRequest) {
         if (!file) throw new Error("Chapter file not found in GitHub.");
         await deleteGithubFile(chapterPath, file.sha, `Delete chapter ${chapter.title}`);
         volume.chapters = (volume.chapters ?? []).filter((item: { slug: string }) => item.slug !== chapterSlug);
-        await writeFile(projectPath, JSON.stringify(project, null, 2) + "\\n", `Remove chapter ${chapter.title}`, projectSha);
+        await writeFile(projectPath, JSON.stringify(project, null, 2) + "\n", `Remove chapter ${chapter.title}`, projectSha);
         return NextResponse.json({ message: `Chapter “${chapter.title}” was deleted.` });
       }
       throw new Error("Choose a valid delete target.");
