@@ -123,11 +123,11 @@ function splitDocxIntoChapters(paragraphs: string[]) {
 
 
 function volumeNumberFromText(value: string): number | null {
-  const match = value.match(/(?:^|[^a-z0-9])volume[\\s._-]*([0-9]+|[ivxlcdm]+)(?=$|[^a-z0-9])/i)
-    || value.match(/(?:^|[^a-z0-9])v[\\s._-]*([0-9]+|[ivxlcdm]+)(?=$|[^a-z0-9])/i);
+  const match = value.match(/(?:^|[^a-z0-9])volume[\s._-]*([0-9]+|[ivxlcdm]+)(?=$|[^a-z0-9])/i)
+    || value.match(/(?:^|[^a-z0-9])v[\s._-]*([0-9]+|[ivxlcdm]+)(?=$|[^a-z0-9])/i);
   if (!match) return null;
   const token = match[1].toUpperCase();
-  if (/^\\d+$/.test(token)) return Number(token);
+  if (/^\d+$/.test(token)) return Number(token);
   const values: Record<string, number> = { I:1,V:5,X:10,L:50,C:100,D:500,M:1000 };
   let total = 0;
   for (let i = 0; i < token.length; i++) total += (values[token[i+1]] ?? 0) > values[token[i]] ? -values[token[i]] : values[token[i]];
