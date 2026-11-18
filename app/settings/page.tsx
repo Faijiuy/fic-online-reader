@@ -16,7 +16,17 @@ const accents = [
   { id: "blue", label: "Ocean blue", color: "#7c9ec5" },
   { id: "emerald", label: "Emerald", color: "#6eaa91" },
   { id: "violet", label: "Violet", color: "#9b86df" },
-  { id: "coral", label: "Vibrant coral", color: "#f05a46" }
+  { id: "coral", label: "Vibrant coral", color: "#f05a46" },
+  { id: "tangerine", label: "Tangerine", color: "#f38b45" },
+  { id: "teal", label: "Teal", color: "#36c9b0" },
+  { id: "indigo", label: "Indigo", color: "#6158f5" },
+  { id: "magenta", label: "Magenta", color: "#e34a99" },
+  { id: "sky", label: "Sky blue", color: "#16a9e8" },
+  { id: "cobalt", label: "Cobalt", color: "#3478f6" },
+  { id: "yellow", label: "Sunshine yellow", color: "#f2c300" },
+  { id: "orange", label: "Bright orange", color: "#ef7627" },
+  { id: "lime", label: "Lime green", color: "#82c91e" },
+  { id: "forest", label: "Forest green", color: "#25a765" }
 ] as const;
 export default function SettingsPage() {
   const { mode, accent, setMode, setAccent } = useAppearance();

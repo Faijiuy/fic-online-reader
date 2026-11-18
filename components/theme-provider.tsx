@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 
 type ThemeMode = "light" | "dark" | "system";
-type Accent = "gold" | "rose" | "blue" | "emerald" | "violet" | "coral";
+type Accent = "gold" | "rose" | "blue" | "emerald" | "violet" | "coral" | "tangerine" | "teal" | "indigo" | "magenta" | "sky" | "cobalt" | "yellow" | "orange" | "lime" | "forest";
 type ThemeContextValue = { mode: ThemeMode; accent: Accent; setMode: (value: ThemeMode) => void; setAccent: (value: Accent) => void };
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
@@ -23,7 +23,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       const savedMode = localStorage.getItem("fic-reader-theme") as ThemeMode | null;
       const savedAccent = localStorage.getItem("fic-reader-accent") as Accent | null;
       if (savedMode === "light" || savedMode === "dark" || savedMode === "system") setMode(savedMode);
-      if (savedAccent && ["gold", "rose", "blue", "emerald", "violet", "coral"].includes(savedAccent)) setAccent(savedAccent);
+      if (savedAccent && ["gold", "rose", "blue", "emerald", "violet", "coral", "tangerine", "teal", "indigo", "magenta", "sky", "cobalt", "yellow", "orange", "lime", "forest"].includes(savedAccent)) setAccent(savedAccent);
     } catch { /* Use defaults when browser storage is unavailable. */ }
     setReady(true);
   }, []);
