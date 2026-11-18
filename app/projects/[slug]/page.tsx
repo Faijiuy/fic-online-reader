@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 export const dynamic = "force-dynamic";
 type Chapter = { slug: string; title: string; wordCount?: number; published?: boolean };
 type Volume = { slug: string; title: string; description?: string; chapters: Chapter[] };
-type Project = { slug: string; title: string; description: string; universe?: string[]; status?: string; volumes: Volume[] };
+type Project = { slug: string; title: string; description: string; universe?: string[]; status?: string; originalWorkAuthor?: string; volumes: Volume[] };
 
 export default async function ProjectPage({ params }: { params: { slug: string } }) {
   const slug = params.slug.replace(/[^a-z0-9-]/gi, "");
@@ -32,6 +32,7 @@ export default async function ProjectPage({ params }: { params: { slug: string }
         <h1>{project.title}</h1>
         <div className="detail-tags">{project.universe?.map(value => <Badge key={value} variant="secondary">{value}</Badge>)}<Badge variant="outline">{project.status || "In collection"}</Badge></div>
         <p className="detail-synopsis">{project.description}</p>
+        {project.originalWorkAuthor && <p className="mt-3 text-xs text-[var(--app-muted)]">Original work by {project.originalWorkAuthor}</p>}
         <div className="detail-stats"><span><strong>{project.volumes.length}</strong> volumes</span><span><strong>{published}</strong> chapters</span>{words > 0 && <span><strong>{words.toLocaleString()}</strong> words</span>}</div>
         <div className="detail-actions">
           {firstVolume && firstChapter && <Button asChild size="lg"><Link href={`/read/${slug}/${firstVolume.slug}/${firstChapter.slug}`}><BookOpen size={16}/> Start reading</Link></Button>}

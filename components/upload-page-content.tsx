@@ -11,7 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 type Mode = "project" | "volume" | "chapter" | "settings" | "delete" | "order";
 type Chapter = { slug: string; title: string; sortOrder?: number };
 type Volume = { slug: string; title: string; description?: string; chapters?: Chapter[] };
-type Project = { slug: string; title: string; description?: string; universe?: string[]; status?: string; volumes: Volume[] };
+type Project = { slug: string; title: string; description?: string; universe?: string[]; status?: string; originalWorkAuthor?: string; volumes: Volume[] };
 type DocxFile = { name: string; size: number; base64: string };
 const MAX_DOCX_SIZE = 2_000_000;
 const MAX_DOCX_FILES = 5;
@@ -38,7 +38,7 @@ function detectChapterTitle(content: string, fileName: string): string {
     const match = text.match(/^chapter\s+\d+\s*(?:[—–-]\s*)?(.*)$/i);
     if (match) return text;
   }
-  const fallback = fileName.replace(/\.(md|txt)$/i, "").replace(/[_-]+/g, " ").trim();
+  const fallback = fileName.replace(/\.(md|txt|html?)$/i, "").replace(/[_-]+/g, " ").trim();
   return fallback;
 }
 
@@ -76,6 +76,8 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
   const [volumeSlug, setVolumeSlug] = useState("");
   const [chapterSlug, setChapterSlug] = useState("");
   const [chapterTitle, setChapterTitle] = useState("");
+  const [creditOriginalWork, setCreditOriginalWork] = useState(false);
+  const [originalWorkAuthor, setOriginalWorkAuthor] = useState("");
   const [editTitle, setEditTitle] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [editUniverse, setEditUniverse] = useState("");
@@ -276,8 +278,8 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
   async function loadFiles(fileList?: FileList | null) {
     if(!fileList?.length)return;
     const incoming=Array.from(fileList);
-    const invalid=incoming.find(file=>![".docx",".md",".txt"].some(ext=>file.name.toLowerCase().endsWith(ext)));
-    if(invalid){setError(`Unsupported file: ${invalid.name}. Choose .docx, .md, or .txt.`);return;}
+    const invalid=incoming.find(file=>![".docx",".md",".txt",".html",".htm"].some(ext=>file.name.toLowerCase().endsWith(ext)));
+    if(invalid){setError(`Unsupported file: ${invalid.name}. Choose .docx, .md, .txt, or .html.`);return;}
     const docx=incoming.filter(file=>file.name.toLowerCase().endsWith(".docx"));
     if(docx.length){
       if(incoming.length!==docx.length){setError("Select DOCX files together, or one Markdown/text file.");return;}
@@ -288,9 +290,10 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
       for(const file of docx){const bytes=new Uint8Array(await file.arrayBuffer());let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));encoded.push({name:file.name,size:file.size,base64:btoa(binary)});}
       setDocxFiles(current=>[...current,...encoded]);setFileName("");setMarkdown("");
     }else{
-      if(incoming.length!==1){setError("Choose one Markdown or text file at a time.");return;}
-      if(incoming[0].size>1_000_000){setError("Markdown/text files must be smaller than 1 MB.");return;}
-      const text = await incoming[0].text();
+      if(incoming.length!==1){setError("Choose one Markdown, text, or HTML file at a time.");return;}
+      if(incoming[0].size>1_000_000){setError("Markdown, text, and HTML files must be smaller than 1 MB.");return;}
+      const source = await incoming[0].text();
+      const text = /\.html?$/i.test(incoming[0].name) ? htmlFileToMarkdown(source) : source;
       setMarkdown(text);setDocxFiles([]);setFileName(incoming[0].name);
       const detectedTitle = detectChapterTitle(text, incoming[0].name);
       setChapterTitle(detectedTitle);
@@ -298,6 +301,20 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
       setChapterSlug(detectedSlug);setChapterSlugEdited(false);
     }
     setError("");
+  }
+
+  function htmlFileToMarkdown(source: string) {
+    const doc = new DOMParser().parseFromString(source, "text/html");
+    const blocks = [...doc.body.querySelectorAll("h1,h2,h3,h4,p,blockquote,li,pre")];
+    return blocks.map(node => {
+      if (node.parentElement?.closest("li,blockquote,pre")) return "";
+      const text = (node.textContent ?? "").replace(/\u00a0/g, " ").trim();
+      if (!text) return "";
+      if (/^h[1-6]$/i.test(node.tagName)) return `${"#".repeat(Number(node.tagName[1]))} ${text}`;
+      if (node.tagName.toLowerCase() === "li") return `- ${text}`;
+      if (node.tagName.toLowerCase() === "blockquote") return `> ${text}`;
+      return text;
+    }).filter(Boolean).join("\n\n") || (doc.body.textContent ?? "").trim();
   }
 
   const field = "mt-2 min-h-11 w-full border border-[var(--app-border)] bg-[var(--app-bg)] px-3 py-2.5 text-sm text-[var(--app-fg)] outline-none placeholder:text-[var(--app-muted)] focus:border-[var(--app-accent)]";
@@ -328,6 +345,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
         <div><label className={label}>Project slug</label><Input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={projectSlug} onChange={e=>{setProjectSlug(e.target.value);setProjectSlugEdited(true);}} className={field} placeholder="auto-generated-from-title"/><p className="mt-1 text-xs text-zinc-500">Lowercase letters, numbers, and hyphens only.</p></div>
         <div><label className={label}>Description</label><Textarea name="description" required maxLength={2000} rows={3} className={field} placeholder="A short description of this project."/></div>
         <div><label className={label}>Universe / fandoms (optional)</label><Input name="universe" className={field} placeholder="Resident Evil, Avengers"/></div>
+        <div className="space-y-3 rounded-lg border border-[var(--app-border)] p-4"><label className="flex items-start gap-3 text-sm text-[var(--app-fg)]"><Checkbox checked={creditOriginalWork} onChange={e=>{setCreditOriginalWork(e.target.checked);if(!e.target.checked)setOriginalWorkAuthor("");}}/><span>Credit the original work’s author</span></label>{creditOriginalWork&&<div><label className={label}>Original author name</label><Input name="originalWorkAuthor" required maxLength={180} value={originalWorkAuthor} onChange={e=>setOriginalWorkAuthor(e.target.value)} className={field} placeholder="Enter the original author’s name"/></div>}<p className="text-xs text-[var(--app-muted)]">This credit will appear on the project page.</p></div>
       </>}
       {mode === "volume" && <>
         <div><label className={label}>Project</label><Select name="projectSlug" required className={field} value={selectedProjectSlug} onChange={e=>{setSelectedProjectSlug(e.target.value);setSelectedVolumeSlug("");}}><option value="">Choose a project</option>{projects.map(p=><option key={p.slug} value={p.slug}>{p.title}</option>)}</Select><p className="mt-1 text-xs text-zinc-500">Project list refreshes automatically after creation.</p></div>
@@ -412,13 +430,13 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
         <div><label className={label}>Volume</label><Select name="volumeSlug" className={field} value={selectedVolumeSlug} onChange={e=>setSelectedVolumeSlug(e.target.value)} disabled={!selectedProjectSlug}><option value="">Choose a fallback volume (optional if detected)</option>{volumes.map(v=><option key={v.slug} value={v.slug}>{v.title}</option>)}</Select><p className="mt-1 text-xs text-zinc-500">Optional when the DOCX filename or VOLUME heading identifies an existing volume. Otherwise, chapters use this fallback.</p>{selectedProjectSlug && volumes.length===0 && <p className="mt-1 text-xs text-zinc-500">This project has no volumes yet. Add a volume first, or upload a DOCX with a detected volume and allow missing-volume creation.</p>}</div>
         <div><label className={label}>Chapter title</label><Input name="title" maxLength={240} value={chapterTitle} className={field} placeholder="Chapter 1 — A New Beginning" onChange={e=>{setChapterTitle(e.target.value);if(!chapterSlugEdited)setChapterSlug(generateNumberedSlug(e.target.value, "chapter") || generateSlug(e.target.value));}}/><p className="mt-1 text-xs text-zinc-500">Detected from the uploaded Markdown/text heading or filename. You can edit it.</p></div>
         <div><label className={label}>Chapter slug</label><Input name="slug" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={chapterSlug} onChange={e=>{setChapterSlug(e.target.value);setChapterSlugEdited(true);}} className={field} placeholder="auto-generated-from-title"/><p className="mt-1 text-xs text-zinc-500">Generated from the detected chapter number/title. You can type a custom slug.</p></div>
-        <div><label className={label}>Chapter file (.docx, .md, or .txt)</label><div className="mt-2">
-          <Input id="chapter-files" type="file" accept=".docx,.md,.txt,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/markdown,text/plain" multiple onChange={e=>loadFiles(e.target.files)} className="peer sr-only"/>
+        <div><label className={label}>Chapter file (.docx, .md, .txt, or .html)</label><div className="mt-2">
+          <Input id="chapter-files" type="file" accept=".docx,.md,.txt,.html,.htm,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/markdown,text/plain,text/html" multiple onChange={e=>loadFiles(e.target.files)} className="peer sr-only"/>
           <label htmlFor="chapter-files" className="flex min-h-14 w-full cursor-pointer items-center gap-3 border border-[var(--app-border)] bg-[var(--app-bg)] px-4 py-3 text-sm text-[var(--app-fg)] transition-colors hover:border-[var(--app-accent)] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-[var(--app-accent)]">
             <span className="flex h-10 shrink-0 items-center gap-2 bg-[var(--app-accent)] px-4 text-xs font-semibold text-white"><FileUp size={16}/> Choose files</span>
-            <span className="min-w-0 truncate text-[var(--app-muted)]">{docxFiles.length ? `${docxFiles.length} DOCX ${docxFiles.length===1?"file":"files"} selected` : fileName || "DOCX, Markdown, or text files"}</span>
+            <span className="min-w-0 truncate text-[var(--app-muted)]">{docxFiles.length ? `${docxFiles.length} DOCX ${docxFiles.length===1?"file":"files"} selected` : fileName || "DOCX, Markdown, text, or HTML files"}</span>
           </label>
-          <p className="mt-1 text-xs text-[var(--app-muted)]">Select up to 5 DOCX files (2 MB each), or one Markdown/text file.</p>
+          <p className="mt-1 text-xs text-[var(--app-muted)]">Select up to 5 DOCX files (2 MB each), or one Markdown, text, or HTML file.</p>
         </div>{fileName&&<p className="mt-2 text-xs text-accent">Loaded: {fileName} · chapter title and slug detected below</p>}{docxFiles.length>0&&<div className="mt-3 space-y-2 rounded-xl border border-white/10 p-3"><div className="flex justify-between gap-2 text-xs text-zinc-300"><span>DOCX upload queue</span><span>{docxFiles.length}/{MAX_DOCX_FILES} files · {(docxFiles.reduce((sum,file)=>sum+file.size,0)/1_000_000).toFixed(2)} MB total</span></div>{docxFiles.map((file,index)=><div key={file.name+index} className="flex items-center justify-between gap-3 text-xs"><span className="min-w-0 truncate text-zinc-300">{file.name} <span className="text-zinc-500">({(file.size/1_000_000).toFixed(2)} MB)</span></span><Button type="button" variant="ghost" size="sm" disabled={busy} onClick={()=>setDocxFiles(current=>current.filter((_,i)=>i!==index))} className="h-8 shrink-0 px-2 text-xs text-zinc-500 hover:text-red-300">Remove</Button></div>)}<label className="flex items-start gap-2 text-xs text-zinc-300"><Checkbox checked={createMissingVolumes} onChange={e=>setCreateMissingVolumes(e.target.checked)} className="mt-0.5"/> Create a volume only if the detected volume does not already exist.</label><p className="text-xs text-zinc-500">Smart upload automatically reuses an existing volume when its number matches the DOCX filename or VOLUME heading (including Roman numerals). A detected volume takes priority over the selected fallback. A new volume is created only when no match exists and this option is enabled. Files without a detected volume use the selected volume. Files upload sequentially; failed files stay queued for retry.</p></div>}{uploadProgress&&<p role="status" className="mt-2 text-xs text-accent">{uploadProgress}</p>}</div>
         <div><label className={label}>Or paste chapter Markdown</label><Textarea value={markdown} onChange={e=>{setMarkdown(e.target.value);setDocxFiles([]);}} rows={12} className={field+" font-mono text-sm leading-6"} placeholder="# Chapter title&#10;&#10;Your chapter text..."/><p className="mt-1 text-xs text-zinc-500">{markdown.trim()?markdown.trim().split(/\s+/).filter(Boolean).length.toLocaleString()+" words": "Markdown is saved as a published chapter."}</p></div>
       </>}

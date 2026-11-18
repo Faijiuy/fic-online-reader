@@ -21,6 +21,25 @@ function requiredText(value: unknown, label: string, max = 3000): string {
 function wordCount(value: string) {
   return value.trim().split(/\s+/).filter(Boolean).length;
 }
+function chapterNumber(chapter: { chapterSlug?: string; title?: string }): number | null {
+  const match = (chapter.chapterSlug ?? "").match(/^chapter-(\d+)$/i)
+    ?? (chapter.title ?? "").match(/^chapter\s+(\d+)\b/i);
+  return match ? Number(match[1]) : null;
+}
+async function sortVolumeChapters(chapters: any, volumeId: unknown) {
+  const ordered = await chapters.find({ volumeId }).sort({ sortOrder: 1, _id: 1 }).toArray();
+  ordered.sort((a: any, b: any) => {
+    const aNumber = chapterNumber(a);
+    const bNumber = chapterNumber(b);
+    if (aNumber !== null && bNumber !== null && aNumber !== bNumber) return aNumber - bNumber;
+    if (aNumber !== null && bNumber === null) return -1;
+    if (aNumber === null && bNumber !== null) return 1;
+    return (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || String(a._id).localeCompare(String(b._id));
+  });
+  if (ordered.length) await chapters.bulkWrite(ordered.map((chapter: any, index: number) => ({
+    updateOne: { filter: { _id: chapter._id }, update: { $set: { sortOrder: index + 1, updatedAt: new Date() } } }
+  })));
+}
 function decodeXml(value: string): string {
   return value.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'").replace(/&amp;/g, "&");
@@ -198,8 +217,9 @@ export async function POST(request: NextRequest) {
       const title = requiredText(body.title, "project title", 180);
       const description = requiredText(body.description, "project description", 2000);
       const universe = typeof body.universe === "string" && body.universe.trim() ? body.universe.split(",").map((part: string) => part.trim()).filter(Boolean).slice(0, 10) : [];
+      const originalWorkAuthor = typeof body.originalWorkAuthor === "string" ? body.originalWorkAuthor.trim().slice(0, 180) : "";
       if (await projects.findOne({ slug })) return NextResponse.json({ error: "A project with this slug already exists." }, { status: 409 });
-      await projects.insertOne({ slug, title, description, universe, status: "In progress", createdAt: new Date(), updatedAt: new Date() });
+      await projects.insertOne({ slug, title, description, universe, status: "In progress", ...(originalWorkAuthor ? { originalWorkAuthor } : {}), volumes: [], createdAt: new Date(), updatedAt: new Date() });
       return NextResponse.json({ message: "Project “" + title + "” created." });
     }
 
@@ -256,6 +276,7 @@ export async function POST(request: NextRequest) {
       const count = wordCount(markdown);
       const sortOrder = await chapters.countDocuments({ volumeId: volume._id }) + 1;
       await chapters.insertOne({ volumeId: volume._id, chapterSlug: slug, title, markdown, wordCount: count, sortOrder, published: true, tags: [], authorNotes: "", createdAt: new Date(), updatedAt: new Date() });
+      await sortVolumeChapters(chapters, volume._id);
       return NextResponse.json({ message: "Chapter “" + title + "” uploaded and published.", wordCount: count });
     }
 
@@ -301,6 +322,7 @@ export async function POST(request: NextRequest) {
 
       try { await chapters.insertMany(docs, { ordered: true }); }
       catch (error) { await chapters.deleteMany({ batchId }); throw error; }
+      await sortVolumeChapters(chapters, volume._id);
 
       return NextResponse.json({
         message: "Published " + docs.length + " chapter(s) to MongoDB.",
@@ -378,7 +400,13 @@ export async function POST(request: NextRequest) {
           docs.push({ volumeId: plan.volume._id, chapterSlug: slug, title, markdown: chapter.markdown, wordCount: wordCount(chapter.markdown), sortOrder, published: true, tags: [], authorNotes: "", createdAt: new Date(), updatedAt: new Date() });
         }
       }
-      if (docs.length) await chapters.insertMany(docs);
+      if (docs.length) {
+        await chapters.insertMany(docs);
+        for (const volumeId of new Set(docs.map(doc => String(doc.volumeId)))) {
+          const document = docs.find(doc => String(doc.volumeId) === volumeId);
+          if (document) await sortVolumeChapters(chapters, document.volumeId);
+        }
+      }
       return NextResponse.json({
         message: "Uploaded and published " + docs.length + " chapters to MongoDB.",
         chapters: docs.map(doc => ({ title: doc.title, slug: doc.chapterSlug })),
