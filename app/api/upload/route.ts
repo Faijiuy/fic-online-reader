@@ -242,9 +242,23 @@ export async function POST(request: NextRequest) {
         await volumes.updateOne({ _id: volume._id }, { $set: { title: volumeTitle, description: volumeDescription, updatedAt: new Date() } });
         volumeMessage = " Volume “" + volume.title + "” updated.";
       }
+      let chapterMessage = "";
+      if (typeof body.chapterSlug === "string" && body.chapterSlug.trim()) {
+        const chapterVolumeSlug = slugOrThrow(body.chapterVolumeSlug, "Chapter volume slug");
+        const chapterSlug = slugOrThrow(body.chapterSlug, "Chapter slug");
+        const chapterTitle = requiredText(body.chapterTitle, "chapter title", 240);
+        const chapterVolume = await getVolume(db, project._id, chapterVolumeSlug);
+        if (!chapterVolume) throw new Error("Selected chapter volume was not found.");
+        const result = await chapters.updateOne(
+          { volumeId: chapterVolume._id, chapterSlug },
+          { $set: { title: chapterTitle, updatedAt: new Date() } }
+        );
+        if (!result.matchedCount) return NextResponse.json({ error: "Selected chapter was not found." }, { status: 404 });
+        chapterMessage = " Chapter title updated.";
+      }
       project.updatedAt = new Date();
       await projects.replaceOne({ slug: projectSlug }, project);
-      return NextResponse.json({ message: "Project settings saved." + volumeMessage });
+      return NextResponse.json({ message: "Project settings saved." + volumeMessage + chapterMessage });
     }
 
     if (action === "add-volume") {

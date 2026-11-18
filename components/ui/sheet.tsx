@@ -9,8 +9,8 @@ const SheetClose = DialogPrimitive.Close;
 const SheetPortal = DialogPrimitive.Portal;
 const SheetOverlay = React.forwardRef<React.ElementRef<typeof DialogPrimitive.Overlay>, React.ComponentPropsWithoutRef<typeof DialogPrimitive.Overlay>>(({ className, ...props }, ref) => <DialogPrimitive.Overlay ref={ref} className={cn("fixed inset-0 z-50 bg-black/35", className)} {...props}/>);
 SheetOverlay.displayName = DialogPrimitive.Overlay.displayName;
-const SheetContent = React.forwardRef<React.ElementRef<typeof DialogPrimitive.Content>, React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { side?: "top" | "right" | "bottom" | "left" }>(({ side = "right", className, children, ...props }, ref) => (
-  <SheetPortal><SheetOverlay/><DialogPrimitive.Content ref={ref} className={cn("fixed z-50 gap-4 border border-border bg-background p-6 text-foreground outline-none", side === "left" && "inset-y-0 left-0 h-full w-[min(390px,88vw)] border-r", side === "right" && "inset-y-0 right-0 h-full w-[min(390px,88vw)] border-l", side === "top" && "inset-x-0 top-0 border-b", side === "bottom" && "inset-x-0 bottom-0 border-t", className)} {...props}>
+const SheetContent = React.forwardRef<React.ElementRef<typeof DialogPrimitive.Content>, React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { side?: "top" | "right" | "bottom" | "left"; overlayClassName?: string }>(({ side = "right", className, overlayClassName, children, ...props }, ref) => (
+  <SheetPortal><SheetOverlay className={overlayClassName}/><DialogPrimitive.Content ref={ref} className={cn("fixed z-50 gap-4 border border-border bg-background p-6 text-foreground outline-none", side === "left" && "inset-y-0 left-0 h-full w-[min(390px,88vw)] border-r", side === "right" && "inset-y-0 right-0 h-full w-[min(390px,88vw)] border-l", side === "top" && "inset-x-0 top-0 border-b", side === "bottom" && "inset-x-0 bottom-0 border-t", className)} {...props}>
     {children}<SheetClose className="absolute right-4 top-4 p-1 text-muted-foreground hover:text-foreground" aria-label="Close"><X size={16}/></SheetClose>
   </DialogPrimitive.Content></SheetPortal>
 ));

@@ -1,11 +1,11 @@
-import { readGitHubTextFile } from "@/lib/github-content";
+import { readContentResource } from "@/lib/content-reader";
 import { ProjectLibrary } from "@/components/project-library";
 
 type Project = { slug: string; title: string; description?: string; status?: string; universe?: string[] };
 export const dynamic = "force-dynamic";
 
 export default async function SearchPage() {
-  const raw = await readGitHubTextFile("content/projects.json");
+  const raw = await readContentResource("content/projects.json");
   const data = raw ? JSON.parse(raw) as { projects: Project[] } : { projects: [] };
   return <main className="collection-page search-page">
     <div className="page-heading"><div><p className="section-eyebrow">DISCOVER</p><h1>Find your next story</h1><p>Search titles, descriptions and story universes across your collection.</p></div></div>

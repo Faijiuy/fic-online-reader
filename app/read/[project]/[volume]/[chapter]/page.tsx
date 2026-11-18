@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, BookOpen } from "lucide-react";
 import ReaderView from "@/components/reader-view";
-import { readGitHubTextFile } from "@/lib/github-content";
+import { readContentResource } from "@/lib/content-reader";
 
 export const dynamic = "force-dynamic";
 type Chapter = { slug: string; title: string; wordCount?: number; published?: boolean; authorNotes?: string; tags?: string[] };
@@ -15,8 +15,8 @@ export default async function Reader({ params }: { params: { project: string; vo
   const volumeSlug = clean(params.volume);
   const chapterSlug = clean(params.chapter);
   const [meta, markdown] = await Promise.all([
-    readGitHubTextFile("content/projects/" + projectSlug + "/project.json"),
-    readGitHubTextFile("content/projects/" + projectSlug + "/volumes/" + volumeSlug + "/chapters/" + chapterSlug + ".md")
+    readContentResource("content/projects/" + projectSlug + "/project.json"),
+    readContentResource("content/projects/" + projectSlug + "/volumes/" + volumeSlug + "/chapters/" + chapterSlug + ".md")
   ]);
   if (!meta || !markdown) notFound();
   const project = JSON.parse(meta) as Project;

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowUpRight, BookOpen, Settings2 } from "lucide-react";
-import { readGitHubTextFile } from "@/lib/github-content";
+import { readContentResource } from "@/lib/content-reader";
 import { ReadingProgress } from "@/components/reading-progress";
 import { StoryCover } from "@/components/story-cover";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,7 @@ type Project = { slug: string; title: string; description: string; universe?: st
 
 export default async function ProjectPage({ params }: { params: { slug: string } }) {
   const slug = params.slug.replace(/[^a-z0-9-]/gi, "");
-  const raw = await readGitHubTextFile(`content/projects/${slug}/project.json`);
+  const raw = await readContentResource(`content/projects/${slug}/project.json`);
   if (!raw) notFound();
   const project = JSON.parse(raw) as Project;
   const published = project.volumes.reduce((total, volume) => total + volume.chapters.filter(chapter => chapter.published).length, 0);
