@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
-import { Prompt } from "next/font/google";
+import { Kanit, Prompt } from "next/font/google";
 import { ThemeProvider } from "@/components/theme-provider";
 import { SiteHeader } from "@/components/site-header";
 import "./globals.css";
 
 const prompt = Prompt({ subsets: ["latin", "thai"], weight: ["300", "400", "500", "600", "700"], variable: "--font-prompt", display: "swap" });
+const kanit = Kanit({ subsets: ["latin", "thai"], weight: ["300", "400", "500", "600", "700"], variable: "--font-kanit", display: "swap" });
 
 export const metadata: Metadata = {
   title: { default: "Fiction Library", template: "%s · Fiction Library" },
@@ -15,7 +16,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return <html lang="en" suppressHydrationWarning>
-    <body className={prompt.variable}>
+    <body className={`${prompt.variable} ${kanit.variable}`}>
       <ThemeProvider>
         <SiteHeader/>
         {children}

@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 
-type Project = { slug: string; title: string; description?: string; status?: string; universe?: string[] };
+type Project = { slug: string; title: string; description?: string; status?: string; originalWorkAuthor?: string; originalWorkLink?: string; universe?: string[] };
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
