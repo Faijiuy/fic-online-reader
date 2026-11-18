@@ -710,8 +710,10 @@ body:has(.fic-reader) { padding-top: 0; }
   .page-heading h1, .detail-intro h1 { font-size: 40px; }
   .page-heading > div > p:last-child { margin-top: 10px; font-size: 13px; }
   .collection-count { margin-top: 5px; white-space: nowrap; font-size: 10px; }
-  .project-library-filters { grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px; }
+  .project-library-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 10px; }
+  .project-library-filters > * { min-width: 0; }
   .project-library-filters > :first-child { grid-column: 1 / -1; }
+  .page-heading > div { min-width: 0; }
   .detail-back { margin-bottom: 16px; }
   .detail-hero { grid-template-columns: 1fr; gap: 24px; padding: 20px; border-radius: 20px; }
   .detail-cover-wrap { width: min(62%, 220px); }
@@ -778,3 +780,14 @@ body { accent-color: var(--app-accent); }
 .pill-status-on-hiatus { --pill: #d68a14; }
 .pill-status-completed { --pill: #2f9d68; }
 .pill-status-disabled { --pill: #c4524b; }
+
+/* Custom dropdown chevron: the native arrow sits flush against the edge. */
+.select-field, main:not(.reader-page) select.select-field {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238a8578' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 16px;
+  padding-right: 38px;
+}
