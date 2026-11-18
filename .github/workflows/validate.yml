@@ -1,4 +1,4 @@
-name: Validate Fiction Library
+name: Build Fiction Library
 
 on:
   pull_request:
@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 jobs:
-  validate:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,7 +22,5 @@ jobs:
         run: corepack enable
       - name: Install dependencies
         run: yarn install --non-interactive
-      - name: Validate fiction metadata
-        run: yarn validate
       - name: Build application
         run: yarn build

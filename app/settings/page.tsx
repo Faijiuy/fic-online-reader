@@ -15,7 +15,8 @@ const accents = [
   { id: "rose", label: "Rose", color: "#c77f98" },
   { id: "blue", label: "Ocean blue", color: "#7c9ec5" },
   { id: "emerald", label: "Emerald", color: "#6eaa91" },
-  { id: "violet", label: "Violet", color: "#9b86df" }
+  { id: "violet", label: "Violet", color: "#9b86df" },
+  { id: "coral", label: "Vibrant coral", color: "#f05a46" }
 ] as const;
 export default function SettingsPage() {
   const { mode, accent, setMode, setAccent } = useAppearance();

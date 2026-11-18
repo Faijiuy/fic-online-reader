@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, BookOpen, Search, Sparkles } from "lucide-react";
-import { readGitHubTextFile } from "@/lib/github-content";
+import { readContentResource } from "@/lib/content-reader";
 import { ProjectCard } from "@/components/project-card";
 import { StoryCover } from "@/components/story-cover";
 import { Badge } from "@/components/ui/badge";
@@ -11,7 +11,7 @@ type Project = { slug: string; title: string; description?: string; status?: str
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const raw = await readGitHubTextFile("content/projects.json");
+  const raw = await readContentResource("content/projects.json");
   const data = raw ? JSON.parse(raw) as { projects: Project[] } : { projects: [] };
   const projects = data.projects ?? [];
   const featured = projects[0];

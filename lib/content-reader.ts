@@ -3,9 +3,9 @@ import { getProjectWithVolumes, getProjectsWithVolumes, getVolume } from "@/lib/
 
 /**
  * Compatibility adapter for the existing page loaders.
- * Content is now read from MongoDB; GitHub is used only by the one-time migration.
+ * Public library pages read their content from MongoDB through these virtual resource paths.
  */
-export async function readGitHubTextFile(filePath: string): Promise<string | null> {
+export async function readContentResource(filePath: string): Promise<string | null> {
   const db = await getDatabase();
 
   if (filePath === "content/projects.json") {

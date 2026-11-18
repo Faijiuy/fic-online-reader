@@ -1,3 +1,0 @@
-# Fiction content structure
-
-Each project lives in `content/projects/<project-slug>/project.json`. Chapter Markdown files belong at `volumes/<volume-slug>/chapters/<chapter-slug>.md`. Only approved chapters marked `published: true` appear in reader routes. Keep canon notes and drafts out of published content. A private source repository does not automatically make a deployed website private; deployment access control must be enabled separately.

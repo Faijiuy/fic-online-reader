@@ -1,4 +1,4 @@
-import { readGitHubTextFile } from "@/lib/github-content";
+import { readContentResource } from "@/lib/content-reader";
 import { ProjectLibrary } from "@/components/project-library";
 import { Badge } from "@/components/ui/badge";
 
@@ -6,7 +6,7 @@ type Project = { slug: string; title: string; description?: string; status?: str
 export const dynamic = "force-dynamic";
 
 export default async function ProjectsPage() {
-  const raw = await readGitHubTextFile("content/projects.json");
+  const raw = await readContentResource("content/projects.json");
   const data = raw ? JSON.parse(raw) as { projects: Project[] } : { projects: [] };
   const projects = data.projects ?? [];
   return <main className="collection-page">
