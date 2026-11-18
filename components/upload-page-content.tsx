@@ -10,7 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { PROJECT_STATUSES } from "@/lib/project-status";
 
 type Mode = "project" | "volume" | "chapter" | "settings" | "delete" | "order" | "visibility";
-type Chapter = { slug: string; title: string; sortOrder?: number };
+type Chapter = { slug: string; title: string; sortOrder?: number; disabled?: boolean };
 type Volume = { slug: string; title: string; description?: string; disabled?: boolean; chapters?: Chapter[] };
 type Project = { slug: string; title: string; description?: string; universe?: string[]; status?: string; disabled?: boolean; originalWorkAuthor?: string; volumes: Volume[] };
 type DocxFile = { name: string; size: number; base64: string };
