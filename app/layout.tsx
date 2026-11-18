@@ -1,8 +1,9 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { BookOpen, Github, Search, Settings, Settings2, Upload } from "lucide-react";
 import { Kanit } from "next/font/google";
 import { ThemeProvider } from "@/components/theme-provider";
+import { PWARegister } from "@/components/pwa-register";
 import { Button } from "@/components/ui/button";
 import "./globals.css";
 
@@ -12,13 +13,34 @@ export const metadata: Metadata = {
   title: { default: "Fiction Library", template: "%s · Fiction Library" },
   description: "A personal library for long-form fiction.",
   authors: [{ name: "reizner" }],
-  creator: "reizner"
+  creator: "reizner",
+  applicationName: "Fiction Library",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    title: "Fiction Library",
+    statusBarStyle: "black-translucent"
+  },
+  formatDetection: { telephone: false }
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#0b0b0a"
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return <html lang="en" suppressHydrationWarning>
+    <head>
+      <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+      <link rel="apple-touch-icon" href="/icon.svg" />
+      <meta name="mobile-web-app-capable" content="yes" />
+    </head>
     <body className={kanit.variable}>
       <ThemeProvider>
+        <PWARegister />
         <header className="site-header">
           <div className="site-header-inner">
             <Link href="/" className="brand" aria-label="Fiction Library home">
