@@ -34,6 +34,16 @@ html[data-accent="emerald"] { --app-accent: #719b83; }
 html[data-accent="violet"] { --app-accent: #9b8bb7; }
 html[data-accent="gold"] { --app-accent: #98794d; }
 html[data-accent="coral"] { --app-accent: #f05a46; }
+html[data-accent="tangerine"] { --app-accent: #e56b12; }
+html[data-accent="teal"] { --app-accent: #00796b; }
+html[data-accent="indigo"] { --app-accent: #4f46e5; }
+html[data-accent="magenta"] { --app-accent: #c02675; }
+html[data-accent="sky"] { --app-accent: #087ead; }
+html[data-accent="cobalt"] { --app-accent: #2459d6; }
+html[data-accent="yellow"] { --app-accent: #a87600; }
+html[data-accent="orange"] { --app-accent: #c4520a; }
+html[data-accent="lime"] { --app-accent: #4d7c0f; }
+html[data-accent="forest"] { --app-accent: #16804a; }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 body { margin: 0; min-width: 320px; background: var(--app-bg); color: var(--app-fg); font-family: var(--font-prompt), Arial, Helvetica, sans-serif; transition: background-color .2s ease, color .2s ease; }
@@ -391,8 +401,28 @@ html[data-accent="emerald"] { --primary: 148 18% 55%; --ring: 148 18% 55%; }
 html[data-accent="violet"] { --primary: 260 23% 63%; --ring: 260 23% 63%; }
 html[data-accent="gold"] { --primary: 32 32% 43%; --ring: 32 32% 43%; }
 html[data-accent="coral"] { --primary: 8 84% 57%; --ring: 8 84% 57%; }
+html[data-accent="tangerine"] { --primary: 24 87% 48%; --ring: 24 87% 48%; }
+html[data-accent="teal"] { --primary: 174 100% 24%; --ring: 174 100% 24%; }
+html[data-accent="indigo"] { --primary: 244 75% 59%; --ring: 244 75% 59%; }
+html[data-accent="magenta"] { --primary: 330 68% 45%; --ring: 330 68% 45%; }
+html[data-accent="sky"] { --primary: 198 90% 36%; --ring: 198 90% 36%; }
+html[data-accent="cobalt"] { --primary: 222 72% 49%; --ring: 222 72% 49%; }
+html[data-accent="yellow"] { --primary: 45 100% 33%; --ring: 45 100% 33%; }
+html[data-accent="orange"] { --primary: 24 89% 42%; --ring: 24 89% 42%; }
+html[data-accent="lime"] { --primary: 84 81% 27%; --ring: 84 81% 27%; }
+html[data-accent="forest"] { --primary: 148 72% 30%; --ring: 148 72% 30%; }
 html[data-theme="dark"][data-accent="gold"] { --primary: 37 38% 68%; --ring: 37 38% 68%; }
 html[data-theme="dark"][data-accent="coral"] { --primary: 7 92% 68%; --ring: 7 92% 68%; }
+html[data-theme="dark"][data-accent="tangerine"] { --primary: 23 95% 67%; --ring: 23 95% 67%; }
+html[data-theme="dark"][data-accent="teal"] { --primary: 171 58% 52%; --ring: 171 58% 52%; }
+html[data-theme="dark"][data-accent="indigo"] { --primary: 240 100% 78%; --ring: 240 100% 78%; }
+html[data-theme="dark"][data-accent="magenta"] { --primary: 330 100% 72%; --ring: 330 100% 72%; }
+html[data-theme="dark"][data-accent="sky"] { --primary: 198 96% 66%; --ring: 198 96% 66%; }
+html[data-theme="dark"][data-accent="cobalt"] { --primary: 217 100% 72%; --ring: 217 100% 72%; }
+html[data-theme="dark"][data-accent="yellow"] { --primary: 47 100% 61%; --ring: 47 100% 61%; }
+html[data-theme="dark"][data-accent="orange"] { --primary: 23 100% 66%; --ring: 23 100% 66%; }
+html[data-theme="dark"][data-accent="lime"] { --primary: 83 78% 60%; --ring: 83 78% 60%; }
+html[data-theme="dark"][data-accent="forest"] { --primary: 145 65% 58%; --ring: 145 65% 58%; }
 
 body { background: var(--app-bg); color: var(--app-fg); }
 ::selection { background: color-mix(in srgb, var(--app-accent) 35%, transparent); color: var(--app-fg); }
@@ -460,12 +490,32 @@ html[data-accent="emerald"] { --app-accent: #6eaa91; }
 html[data-accent="violet"] { --app-accent: #9b86df; }
 html[data-accent="gold"] { --app-accent: #b28a52; }
 html[data-accent="coral"] { --app-accent: #f05a46; }
+html[data-accent="tangerine"] { --app-accent: #e56b12; }
+html[data-accent="teal"] { --app-accent: #00796b; }
+html[data-accent="indigo"] { --app-accent: #4f46e5; }
+html[data-accent="magenta"] { --app-accent: #c02675; }
+html[data-accent="sky"] { --app-accent: #087ead; }
+html[data-accent="cobalt"] { --app-accent: #2459d6; }
+html[data-accent="yellow"] { --app-accent: #a87600; }
+html[data-accent="orange"] { --app-accent: #c4520a; }
+html[data-accent="lime"] { --app-accent: #4d7c0f; }
+html[data-accent="forest"] { --app-accent: #16804a; }
 html[data-theme="dark"][data-accent="rose"] { --app-accent: #dd9bb0; }
 html[data-theme="dark"][data-accent="blue"] { --app-accent: #94b7df; }
 html[data-theme="dark"][data-accent="emerald"] { --app-accent: #87c1a6; }
 html[data-theme="dark"][data-accent="violet"] { --app-accent: #b09bec; }
 html[data-theme="dark"][data-accent="gold"] { --app-accent: #d0b486; }
 html[data-theme="dark"][data-accent="coral"] { --app-accent: #ff7968; }
+html[data-theme="dark"][data-accent="tangerine"] { --app-accent: #ff9b5e; }
+html[data-theme="dark"][data-accent="teal"] { --app-accent: #43cbb0; }
+html[data-theme="dark"][data-accent="indigo"] { --app-accent: #a5a3ff; }
+html[data-theme="dark"][data-accent="magenta"] { --app-accent: #ff6fb1; }
+html[data-theme="dark"][data-accent="sky"] { --app-accent: #65d1ff; }
+html[data-theme="dark"][data-accent="cobalt"] { --app-accent: #79aaff; }
+html[data-theme="dark"][data-accent="yellow"] { --app-accent: #ffd84d; }
+html[data-theme="dark"][data-accent="orange"] { --app-accent: #ff9a59; }
+html[data-theme="dark"][data-accent="lime"] { --app-accent: #a3e635; }
+html[data-theme="dark"][data-accent="forest"] { --app-accent: #5bd18a; }
 body { padding-top: 76px; background: var(--app-bg); color: var(--app-fg); font-family: var(--font-prompt), Arial, Helvetica, sans-serif; }
 body:has(.fic-reader) { padding-top: 0; }
 
@@ -683,3 +733,17 @@ body:has(.fic-reader) { padding-top: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Carry the selected accent through the library without tinting reading surfaces. */
+.collection-count { border-color: color-mix(in srgb, var(--app-accent) 38%, var(--app-border)); background: color-mix(in srgb, var(--app-accent) 10%, var(--app-panel)); color: var(--app-accent); }
+.project-card, .volume-card, .settings-page .settings-card, .upload-page .upload-panel { border-top: 2px solid color-mix(in srgb, var(--app-accent) 56%, var(--app-border)); }
+.volume-card { border-inline-start: 3px solid color-mix(in srgb, var(--app-accent) 48%, var(--app-border)); }
+.detail-hero { border-color: color-mix(in srgb, var(--app-accent) 32%, var(--app-border)); }
+.detail-stats strong, .chapter-number { color: var(--app-accent); }
+.project-card-footer { border-color: color-mix(in srgb, var(--app-accent) 24%, var(--app-border)); }
+.detail-tags .bg-secondary { background: color-mix(in srgb, var(--app-accent) 12%, var(--app-panel)); color: var(--app-accent); }
+.chapter-row:hover { background: color-mix(in srgb, var(--app-accent) 9%, var(--app-panel)); }
+.chapter-row:hover .chapter-title { color: var(--app-accent); }
+.project-library-filters:focus-within { border-color: color-mix(in srgb, var(--app-accent) 65%, var(--app-border)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--app-accent) 14%, transparent); }
+.upload-page .upload-tabs [aria-selected="true"] { color: var(--app-accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--app-accent) 34%, transparent); }
+body { accent-color: var(--app-accent); }
