@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "Fiction Library",
+  "short_name": "Fiction",
+  "description": "A personal library for long-form fiction.",
+  "start_url": "/projects",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b0b0a",
+  "theme_color": "#0b0b0a",
+  "categories": ["books", "education"],
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
