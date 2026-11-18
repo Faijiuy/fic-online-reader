@@ -9,7 +9,7 @@ export async function readContentResource(filePath: string): Promise<string | nu
   const db = await getDatabase();
 
   if (filePath === "content/projects.json") {
-    const projects = await db.collection("projects").find({}, { projection: { slug: 1, title: 1, _id: 0 } }).sort({ _id: 1 }).toArray();
+    const projects = await db.collection("projects").find({ disabled: { $ne: true } }, { projection: { slug: 1, title: 1, description: 1, universe: 1, status: 1, createdAt: 1, _id: 0 } }).sort({ _id: 1 }).toArray();
     return JSON.stringify({ projects });
   }
 
@@ -23,9 +23,10 @@ export async function readContentResource(filePath: string): Promise<string | nu
   if (chapterMatch) {
     const project = await db.collection("projects").findOne({ slug: chapterMatch[1] });
     if (!project) return null;
-    const volume = await getVolume(db, project._id, chapterMatch[2]);
+    if (project.disabled) return null;
+    const volume = await db.collection<any>("volumes").findOne({ projectId: project._id, slug: chapterMatch[2], disabled: { $ne: true } });
     if (!volume) return null;
-    const chapter = await db.collection<{ markdown: string }>("chapters").findOne({ volumeId: volume._id, chapterSlug: chapterMatch[3] }, { projection: { markdown: 1, _id: 0 } });
+    const chapter = await db.collection<{ markdown: string }>("chapters").findOne({ volumeId: volume._id, chapterSlug: chapterMatch[3], disabled: { $ne: true } }, { projection: { markdown: 1, _id: 0 } });
     return chapter?.markdown ?? null;
   }
 

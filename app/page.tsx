@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, BookOpen, Search, Sparkles } from "lucide-react";
+import { ArrowRight, BookOpen, Sparkles } from "lucide-react";
 import { readContentResource } from "@/lib/content-reader";
 import { ProjectCard } from "@/components/project-card";
 import { StoryCover } from "@/components/story-cover";
@@ -24,7 +24,6 @@ export default async function HomePage() {
         <p>A thoughtful home for the stories you love, the chapters you return to, and the next place your imagination takes you.</p>
         <div className="home-hero-actions">
           <Button asChild size="lg"><Link href="/projects">Explore the library <ArrowRight size={16}/></Link></Button>
-          <Button asChild variant="outline" size="lg"><Link href="/search"><Search size={16}/> Find a story</Link></Button>
         </div>
         <div className="home-hero-meta"><span><strong>{String(projects.length).padStart(2, "0")}</strong> stories</span><span className="home-meta-dot"/><span>Made for long reads</span></div>
       </div>

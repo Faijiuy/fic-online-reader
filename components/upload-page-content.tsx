@@ -7,11 +7,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { PROJECT_STATUSES } from "@/lib/project-status";
 
-type Mode = "project" | "volume" | "chapter" | "settings" | "delete" | "order";
+type Mode = "project" | "volume" | "chapter" | "settings" | "delete" | "order" | "visibility";
 type Chapter = { slug: string; title: string; sortOrder?: number };
-type Volume = { slug: string; title: string; description?: string; chapters?: Chapter[] };
-type Project = { slug: string; title: string; description?: string; universe?: string[]; status?: string; originalWorkAuthor?: string; volumes: Volume[] };
+type Volume = { slug: string; title: string; description?: string; disabled?: boolean; chapters?: Chapter[] };
+type Project = { slug: string; title: string; description?: string; universe?: string[]; status?: string; disabled?: boolean; originalWorkAuthor?: string; volumes: Volume[] };
 type DocxFile = { name: string; size: number; base64: string };
 const MAX_DOCX_SIZE = 2_000_000;
 const MAX_DOCX_FILES = 5;
@@ -81,7 +82,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
   const [editTitle, setEditTitle] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [editUniverse, setEditUniverse] = useState("");
-  const [editStatus, setEditStatus] = useState("In progress");
+  const [editStatus, setEditStatus] = useState("To read");
   const [editVolumeTitle, setEditVolumeTitle] = useState("");
   const [editVolumeDescription, setEditVolumeDescription] = useState("");
   const [editChapterVolumeSlug, setEditChapterVolumeSlug] = useState("");
@@ -95,6 +96,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
   const [deleteChapterSlug, setDeleteChapterSlug] = useState("");
   const [deleteConfirmation, setDeleteConfirmation] = useState("");
   const [deleteSelections, setDeleteSelections] = useState<string[]>([]);
+  const [visibilitySelections, setVisibilitySelections] = useState<string[]>([]);
   const selectedProject = projects.find(project => project.slug === selectedProjectSlug);
   const volumes = selectedProject?.volumes ?? [];
 
@@ -125,7 +127,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
     const params = new URLSearchParams(window.location.search);
     const requestedMode = params.get("mode");
     const requestedProject = params.get("project");
-    if (requestedMode === "settings" || requestedMode === "delete") setMode(requestedMode);
+    if (requestedMode === "settings" || requestedMode === "delete" || requestedMode === "visibility" || requestedMode === "order") setMode(requestedMode);
     if (!requestedProject) return;
     const project = projects.find(item => item.slug === requestedProject);
     if (!project) return;
@@ -133,7 +135,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
     setEditTitle(project.title ?? "");
     setEditDescription(project.description ?? "");
     setEditUniverse(project.universe?.join(", ") ?? "");
-    setEditStatus(project.status ?? "In progress");
+    setEditStatus(project.disabled ? "Disabled" : project.status ?? "To read");
     setSelectedVolumeSlug("");
     setEditVolumeTitle("");
     setEditVolumeDescription("");
@@ -198,8 +200,9 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
     if (mode === "order") return;
     const formElement = event.currentTarget;
     setBusy(true); setMessage(""); setError("");
-    const form = new FormData(formElement);
-    const actionByMode: Record<Mode, string> = { project: "create-project", volume: "add-volume", chapter: "upload-chapter", settings: "update-project-settings", delete: "delete-content", order: "move-chapter" };
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    const form = submitter ? new FormData(formElement, submitter) : new FormData(formElement);
+    const actionByMode: Record<Mode, string> = { project: "create-project", volume: "add-volume", chapter: "upload-chapter", settings: "update-project-settings", delete: "delete-content", order: "move-chapter", visibility: "set-content-visibility" };
     const payload: Record<string, string> = { action: actionByMode[mode] };
     for (const [key, value] of form.entries()) {
       if (typeof value === "string") payload[key] = value;
@@ -210,6 +213,14 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
       payload.volumeSlug = deleteVolumeSlug;
       payload.chapterSlug = deleteChapterSlug;
       payload.confirmTitle = deleteConfirmation;
+    }
+    if (mode === "visibility") {
+      payload.action = "set-content-visibility";
+      payload.targets = JSON.stringify(visibilitySelections.map(key => {
+        const [kind, projectSlug, volumeSlug, chapterSlug] = key.split("|");
+        return { kind, projectSlug, volumeSlug, chapterSlug };
+      }));
+      payload.disabled = form.get("visibilityAction") === "hide" ? "true" : "false";
     }
     if (mode === "chapter" && !docxFiles.length) {
       const fallbackTitle = chapterTitle.trim() || detectChapterTitle(markdown, fileName) || "Untitled Chapter";
@@ -249,6 +260,13 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
         setMessage(result.message || `Successfully deleted ${result.deletedCount ?? selectedTargets.length} item(s) from MongoDB.`);
         setDeleteSelections([]);
         setDeleteConfirmation("");
+        await refreshProjects();
+      } else if (mode === "visibility") {
+        const response = await fetch("/api/upload", { method: "POST", headers: { "Content-Type": "application/json", "x-upload-secret": secret }, body: JSON.stringify(payload) });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Could not update visibility.");
+        setMessage(result.message || "Visibility updated.");
+        setVisibilitySelections([]);
         await refreshProjects();
       } else {
         if(mode==="chapter")payload.markdown=markdown;
@@ -320,7 +338,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
     </section>
 
     <div className="upload-tabs mt-8 inline-flex w-full flex-wrap gap-1 rounded-lg border bg-muted/50 p-1 sm:w-auto" role="tablist" aria-label={managementOnly ? "Management tools" : "Upload type"}>
-      {(managementOnly ? [{id:"settings" as const,title:"Edit settings"},{id:"order" as const,title:"Reorder chapters"},{id:"delete" as const,title:"Delete"}] : [{id:"project" as const,title:"Project"},{id:"volume" as const,title:"Volume"},{id:"chapter" as const,title:"Chapter"}]).map(item=><Button key={item.id} type="button" variant="outline" role="tab" aria-selected={mode===item.id} onClick={()=>{setMode(item.id);setMessage("");setError("");}} className={`h-10 min-w-32 justify-center border-0 px-4 text-sm ${mode===item.id?"bg-background text-foreground shadow-sm":"bg-transparent text-muted-foreground hover:bg-background/70 hover:text-foreground"}`}>{item.title}</Button>)}
+      {(managementOnly ? [{id:"settings" as const,title:"Edit story"},{id:"visibility" as const,title:"Hide / show"},{id:"order" as const,title:"Reorder"},{id:"delete" as const,title:"Delete"}] : [{id:"project" as const,title:"Project"},{id:"volume" as const,title:"Volume"},{id:"chapter" as const,title:"Chapter"}]).map(item=><Button key={item.id} type="button" variant="outline" role="tab" aria-selected={mode===item.id} onClick={()=>{setMode(item.id);setMessage("");setError("");}} className={`h-10 min-w-32 justify-center border-0 px-4 text-sm ${mode===item.id?"bg-background text-foreground shadow-sm":"bg-transparent text-muted-foreground hover:bg-background/70 hover:text-foreground"}`}>{item.title}</Button>)}
     </div>
 
     <form key={mode} onSubmit={submit} className="upload-form mt-4 space-y-6 rounded-xl border bg-card p-5 shadow-sm sm:p-7">
@@ -329,6 +347,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
         <div><label className={label}>Project slug</label><Input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={projectSlug} onChange={e=>{setProjectSlug(e.target.value);setProjectSlugEdited(true);}} className={field} placeholder="auto-generated-from-title"/><p className="mt-1 text-xs text-zinc-500">Lowercase letters, numbers, and hyphens only.</p></div>
         <div><label className={label}>Description</label><Textarea name="description" required maxLength={2000} rows={3} className={field} placeholder="A short description of this project."/></div>
         <div><label className={label}>Universe / fandoms (optional)</label><Input name="universe" className={field} placeholder="Resident Evil, Avengers"/></div>
+        <div><label className={label}>Project status</label><Select name="status" defaultValue="To read" className={field}>{PROJECT_STATUSES.map(status=><option key={status} value={status}>{status}</option>)}</Select><p className="mt-1 text-xs text-[var(--app-muted)]">Choose the story’s current progress. You can change it later in Edit story.</p></div>
         <div className="space-y-3 rounded-lg border border-[var(--app-border)] p-4"><label className="flex items-start gap-3 text-sm text-[var(--app-fg)]"><Checkbox checked={creditOriginalWork} onChange={e=>{setCreditOriginalWork(e.target.checked);if(!e.target.checked)setOriginalWorkAuthor("");}}/><span>Credit the original work’s author</span></label>{creditOriginalWork&&<div><label className={label}>Original author name</label><Input name="originalWorkAuthor" required maxLength={180} value={originalWorkAuthor} onChange={e=>setOriginalWorkAuthor(e.target.value)} className={field} placeholder="Enter the original author’s name"/></div>}<p className="text-xs text-[var(--app-muted)]">This credit will appear on the project page.</p></div>
       </>}
       {mode === "volume" && <>
@@ -338,16 +357,16 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
       </>}
 
       {mode === "settings" && <>
-        <div><label className={label}>Project to edit</label><Select name="projectSlug" required className={field} value={selectedProjectSlug} onChange={e=>{const slug=e.target.value;const project=projects.find(item=>item.slug===slug);setSelectedProjectSlug(slug);setSelectedVolumeSlug("");setEditTitle(project?.title??"");setEditDescription(project?.description??"");setEditUniverse(project?.universe?.join(", ")??"");setEditStatus(project?.status??"In progress");setEditVolumeTitle("");setEditVolumeDescription("");setEditChapterVolumeSlug("");setEditChapterSlug("");setEditChapterTitle("");}}><option value="">Choose a project</option>{projects.map(item=><option key={item.slug} value={item.slug}>{item.title}</option>)}</Select></div>
-        <div className="border border-[var(--app-border)] p-4 space-y-4">
-          <p className="text-sm font-semibold text-white">Project details</p>
+        <div><label className={label}>Project to edit</label><Select name="projectSlug" required className={field} value={selectedProjectSlug} onChange={e=>{const slug=e.target.value;const project=projects.find(item=>item.slug===slug);setSelectedProjectSlug(slug);setSelectedVolumeSlug("");setEditTitle(project?.title??"");setEditDescription(project?.description??"");setEditUniverse(project?.universe?.join(", ")??"");setEditStatus(project?.disabled?"Disabled":project?.status??"To read");setEditVolumeTitle("");setEditVolumeDescription("");setEditChapterVolumeSlug("");setEditChapterSlug("");setEditChapterTitle("");}}><option value="">Choose a project</option>{projects.map(item=><option key={item.slug} value={item.slug}>{item.title}{item.disabled?" (Disabled)":""}</option>)}</Select></div>
+        <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4 space-y-4 sm:p-5">
+          <div><p className="text-base font-semibold text-[var(--app-fg)]">Project details</p><p className="mt-1 text-xs text-[var(--app-muted)]">Title, description, fandoms and progress status.</p></div>
           <div><label className={label}>Project title</label><Input name="title" required maxLength={180} value={editTitle} onChange={e=>setEditTitle(e.target.value)} className={field} disabled={!selectedProjectSlug}/></div>
           <div><label className={label}>Description</label><Textarea name="description" required maxLength={2000} rows={5} value={editDescription} onChange={e=>setEditDescription(e.target.value)} className={field} disabled={!selectedProjectSlug}/></div>
           <div><label className={label}>Universe / fandoms</label><Input name="universe" value={editUniverse} onChange={e=>setEditUniverse(e.target.value)} className={field} placeholder="Comma-separated fandoms" disabled={!selectedProjectSlug}/></div>
-          <div><label className={label}>Status</label><Input name="status" maxLength={80} value={editStatus} onChange={e=>setEditStatus(e.target.value)} className={field} disabled={!selectedProjectSlug}/></div>
+          <div><label className={label}>Status</label><Select name="status" value={editStatus} onChange={e=>setEditStatus(e.target.value)} className={field} disabled={!selectedProjectSlug}>{Array.from(new Set([...PROJECT_STATUSES, ...(editStatus && !PROJECT_STATUSES.includes(editStatus as typeof PROJECT_STATUSES[number]) ? [editStatus] : [])])).map(status=><option key={status} value={status}>{status}</option>)}</Select><p className="mt-1 text-xs text-[var(--app-muted)]">Existing custom status values remain available.</p></div>
         </div>
-        <div className="rounded-xl border border-white/10 p-4 space-y-4">
-          <p className="text-sm font-semibold text-white">Volume details <span className="font-normal text-zinc-500">(optional)</span></p>
+        <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4 space-y-4 sm:p-5">
+          <div><p className="text-base font-semibold text-[var(--app-fg)]">Volume details <span className="font-normal text-[var(--app-muted)]">(optional)</span></p><p className="mt-1 text-xs text-[var(--app-muted)]">Rename a volume or update its description.</p></div>
           <div><label className={label}>Volume to edit</label><Select name="volumeSlug" className={field} value={selectedVolumeSlug} onChange={e=>{const slug=e.target.value;const volume=volumes.find(item=>item.slug===slug);setSelectedVolumeSlug(slug);setEditVolumeTitle(volume?.title??"");setEditVolumeDescription(volume?.description??"");}} disabled={!selectedProjectSlug}><option value="">Do not edit a volume</option>{volumes.map(volume=><option key={volume.slug} value={volume.slug}>{volume.title}</option>)}</Select></div>
           {selectedVolumeSlug && <>
             <div><label className={label}>Volume name / title</label><Input name="volumeTitle" required maxLength={180} value={editVolumeTitle} onChange={e=>setEditVolumeTitle(e.target.value)} className={field}/></div>
@@ -355,14 +374,38 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
             <p className="text-xs text-zinc-500">The volume slug is kept unchanged so existing chapter links continue working.</p>
           </>}
         </div>
-        <div className="rounded-xl border border-white/10 p-4 space-y-4">
-          <p className="text-sm font-semibold text-white">Chapter title <span className="font-normal text-zinc-500">(optional)</span></p>
+        <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4 space-y-4 sm:p-5">
+          <div><p className="text-base font-semibold text-[var(--app-fg)]">Chapter title <span className="font-normal text-[var(--app-muted)]">(optional)</span></p><p className="mt-1 text-xs text-[var(--app-muted)]">Rename one chapter without changing its URL.</p></div>
           <div><label className={label}>Volume</label><Select name="chapterVolumeSlug" className={field} value={editChapterVolumeSlug} onChange={e=>{setEditChapterVolumeSlug(e.target.value);setEditChapterSlug("");setEditChapterTitle("");}} disabled={!selectedProjectSlug}><option value="">Choose a volume</option>{volumes.map(volume=><option key={volume.slug} value={volume.slug}>{volume.title}</option>)}</Select></div>
           {editChapterVolumeSlug && <>
             <div><label className={label}>Chapter to rename</label><Select name="chapterSlug" required className={field} value={editChapterSlug} onChange={e=>{const slug=e.target.value;const chapter=volumes.find(volume=>volume.slug===editChapterVolumeSlug)?.chapters?.find(item=>item.slug===slug);setEditChapterSlug(slug);setEditChapterTitle(chapter?.title??"");}}><option value="">Choose a chapter</option>{(volumes.find(volume=>volume.slug===editChapterVolumeSlug)?.chapters??[]).map(chapter=><option key={chapter.slug} value={chapter.slug}>{chapter.title}</option>)}</Select></div>
             <div><label className={label}>Chapter title</label><Input name="chapterTitle" required maxLength={240} value={editChapterTitle} onChange={e=>setEditChapterTitle(e.target.value)} className={field} disabled={!editChapterSlug}/><p className="mt-1 text-xs text-zinc-500">The chapter URL stays the same when you rename it.</p></div>
           </>}
         </div>
+      </>}
+      {mode === "visibility" && <>
+        <div className="flex items-start gap-3 rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4"><div className="rounded-md bg-primary/10 p-2 text-primary"><Eye size={17}/></div><div><p className="text-sm font-semibold text-[var(--app-fg)]">Hide or show content</p><p className="mt-1 text-xs leading-5 text-[var(--app-muted)]">Hidden projects, volumes and chapters disappear from the public library and reading pages. They remain in MongoDB and can be shown again here.</p></div></div>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/30 p-4"><p className="text-sm font-medium">{visibilitySelections.length} selected</p><Button type="button" variant="outline" size="sm" onClick={()=>setVisibilitySelections([])} disabled={!visibilitySelections.length}>Clear selection</Button></div>
+        <div className="max-h-[38rem] space-y-3 overflow-y-auto rounded-xl border bg-background p-3 sm:p-4">
+          {projects.map(project=>{
+            const projectKey=`project|${project.slug}`;
+            return <div key={project.slug} className="rounded-lg border p-3">
+              <label className="flex cursor-pointer items-center gap-3"><Checkbox checked={visibilitySelections.includes(projectKey)} onChange={e=>setVisibilitySelections(current=>e.target.checked?[...new Set([...current,projectKey])]:current.filter(key=>key!==projectKey))}/><span className="min-w-0 flex-1 truncate text-sm font-medium">{project.title}</span><span className={`rounded-full px-2 py-0.5 text-[10px] ${project.disabled?"bg-amber-500/15 text-amber-700":"bg-emerald-500/10 text-emerald-700"}`}>{project.disabled?"Disabled":"Visible"}</span></label>
+              <div className="mt-3 space-y-2 border-l pl-4">{project.volumes.map(volume=>{
+                const volumeKey=`volume|${project.slug}|${volume.slug}`;
+                return <div key={volume.slug}>
+                  <label className="flex cursor-pointer items-center gap-3"><Checkbox checked={visibilitySelections.includes(volumeKey)} onChange={e=>setVisibilitySelections(current=>e.target.checked?[...new Set([...current,volumeKey])]:current.filter(key=>key!==volumeKey))}/><span className="min-w-0 flex-1 truncate text-sm">{volume.title}</span><span className="text-[10px] text-[var(--app-muted)]">{volume.disabled?"Disabled":"Visible"}</span></label>
+                  <div className="ml-4 mt-1 space-y-1 border-l pl-4">{(volume.chapters??[]).map(chapter=>{
+                    const chapterKey=`chapter|${project.slug}|${volume.slug}|${chapter.slug}`;
+                    return <label key={chapter.slug} className="flex cursor-pointer items-center gap-3 py-1"><Checkbox checked={visibilitySelections.includes(chapterKey)} onChange={e=>setVisibilitySelections(current=>e.target.checked?[...new Set([...current,chapterKey])]:current.filter(key=>key!==chapterKey))}/><span className="min-w-0 flex-1 truncate text-xs">{chapter.title}</span><span className="text-[10px] text-[var(--app-muted)]">{chapter.disabled?"Disabled":"Visible"}</span></label>;
+                  })}</div>
+                </div>;
+              })}</div>
+            </div>;
+          })}
+          {!projects.length&&<p className="text-sm text-[var(--app-muted)]">No projects found.</p>}
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2"><Button type="submit" name="visibilityAction" value="hide" disabled={busy||!secret||!visibilitySelections.length} variant="outline" className="h-11">Hide selected</Button><Button type="submit" name="visibilityAction" value="show" disabled={busy||!secret||!visibilitySelections.length} className="h-11">Show selected</Button></div>
       </>}
       {mode === "delete" && <>
         <div className="flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4"><div className="mt-0.5 rounded-md bg-destructive/10 p-2 text-destructive"><AlertTriangle className="h-4 w-4"/></div><div className="space-y-1"><p className="text-sm font-semibold text-destructive">Permanent deletion</p><p className="text-sm leading-5 text-muted-foreground">Choose projects, volumes, or individual chapters. Selecting a parent automatically excludes its children. Deleted content is permanently removed from MongoDB.</p></div></div>
@@ -439,7 +482,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
       </>}
       {error&&<p role="alert" className="border border-red-500/30 bg-red-500/5 p-3 text-sm text-red-500">{error}</p>}
       {message&&<p role="status" className="whitespace-pre-line border border-emerald-500/30 bg-emerald-500/5 p-3 text-sm text-emerald-600">{message}</p>}
-      {mode !== "order" && <Button type="submit" disabled={busy||!secret||(mode==="chapter"&&!markdown.trim()&&!docxFiles.length)||(mode==="settings"&&!selectedProjectSlug)||(mode==="delete"&&(!deleteSelections.length||deleteConfirmation!=="DELETE"))} variant={mode==="delete"?"destructive":"default"} className="h-11 w-full text-sm font-semibold">{busy?"Saving to MongoDB…":mode==="project"?"Create project":mode==="volume"?"Add volume":mode==="settings"?"Save settings":mode==="delete"?"Delete selected permanently":docxFiles.length?"Upload and split "+docxFiles.length+" DOCX files":"Upload and publish chapter"}</Button>}
+      {mode !== "order" && mode !== "visibility" && <Button type="submit" disabled={busy||!secret||(mode==="chapter"&&!markdown.trim()&&!docxFiles.length)||(mode==="settings"&&!selectedProjectSlug)||(mode==="delete"&&(!deleteSelections.length||deleteConfirmation!=="DELETE"))} variant={mode==="delete"?"destructive":"default"} className="h-11 w-full text-sm font-semibold">{busy?"Saving to MongoDB…":mode==="project"?"Create project":mode==="volume"?"Add volume":mode==="settings"?"Save settings":mode==="delete"?"Delete selected permanently":docxFiles.length?"Upload and split "+docxFiles.length+" DOCX files":"Upload and publish chapter"}</Button>}
     </form>
     <p className="mt-5 text-xs leading-5 text-zinc-500">DOCX uploads allow up to 5 files per session, 2 MB each (10 MB total); each file is sent separately. Project and chapter changes are saved in MongoDB and appear in the library immediately.</p>
   </main>;

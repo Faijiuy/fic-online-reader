@@ -29,7 +29,7 @@ export function ProjectCard({ slug, title, description, status, universe = [] }:
         {description!.length > 180 && <Button type="button" variant="link" size="sm" onClick={() => setExpanded(value => !value)} aria-expanded={expanded} className="mt-2 h-auto w-fit justify-start p-0 text-xs">{expanded ? "Show less" : "Read synopsis"}{expanded ? <ChevronUp size={13}/> : <ChevronDown size={13}/>}</Button>}
       </> : <p className="mt-3 text-sm text-muted-foreground">A new story waiting to be explored.</p>}
       <CardFooter className="project-card-footer mt-auto flex items-center justify-between gap-3 border-t p-0 pt-4 mt-5">
-        <Badge variant="outline">{status || "In collection"}</Badge>
+        <Badge variant="outline">{status || "To read"}</Badge>
         <Button asChild variant="ghost" size="sm"><Link href={`/projects/${slug}`}>Story details <ArrowUpRight size={14}/></Link></Button>
       </CardFooter>
     </CardContent>

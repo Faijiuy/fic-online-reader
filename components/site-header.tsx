@@ -2,14 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, Compass, Library, Moon, Settings2, Sun, Upload } from "lucide-react";
+import { BookOpen, Library, Moon, Settings2, Sun, Upload } from "lucide-react";
 import { useAppearance } from "@/components/theme-provider";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 const links = [
   { href: "/projects", label: "Library", icon: Library },
-  { href: "/search", label: "Discover", icon: Compass },
   { href: "/upload", label: "Publish", icon: Upload },
   { href: "/manage", label: "Manage", icon: Settings2 }
 ];
