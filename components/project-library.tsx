@@ -65,6 +65,6 @@ export function ProjectLibrary({ projects }: { projects: Project[] }) {
       </label>
     </Card>
     <div className="mt-5 flex items-center justify-between text-xs text-muted-foreground"><span>{filtered.length} {filtered.length === 1 ? "project" : "projects"}</span>{(query || status !== "all" || universe !== "all" || sort !== "date" || sortDirection !== "desc") && <Button type="button" variant="ghost" size="sm" onClick={() => { setQuery(""); setStatus("all"); setUniverse("all"); setSort("date"); setSortDirection("desc"); }} className="h-auto px-2 text-accent">Clear filters</Button>}</div>
-    {filtered.length ? <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{filtered.map(project => <ProjectCard key={project.slug} {...project} status={project.disabled ? "Disabled" : project.status}/>)}</div> : <Card className="mt-5 border-dashed"><div className="px-5 py-14 text-center"><p className="font-editorial text-xl">No stories found</p><p className="mt-2 text-sm text-muted-foreground">Try another search or clear your filters.</p></div></Card>}
+    {filtered.length ? <div className="project-grid mt-5">{filtered.map(project => <ProjectCard key={project.slug} {...project} status={project.disabled ? "Disabled" : project.status}/>)}</div> : <Card className="mt-5 border-dashed"><div className="px-5 py-14 text-center"><p className="font-editorial text-xl">No stories found</p><p className="mt-2 text-sm text-muted-foreground">Try another search or clear your filters.</p></div></Card>}
   </>;
 }
