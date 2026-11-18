@@ -28,10 +28,10 @@ export function MarkProjectCompleteButton({ slug, initialStatus }: { slug: strin
 
     setBusy(true);
     try {
-      const response = await fetch("/api/upload", {
-        method: "POST",
+      const response = await fetch(`/api/projects/${encodeURIComponent(slug)}/status`, {
+        method: "PATCH",
         headers: { "Content-Type": "application/json", "x-upload-secret": key },
-        body: JSON.stringify({ action: "mark-project-complete", projectSlug: slug })
+        body: JSON.stringify({ status: "Completed" })
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Could not update project status.");
