@@ -7,6 +7,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Components } from "react-markdown";
 import { useReaderSettings, type ReaderTheme, type ReaderFont, type ReaderWidth } from "@/hooks/use-reader-settings";
+import { chapterProgressOf, saveChapterProgress, setChapterBookmark, useReaderState } from "@/lib/reader-state-store";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -31,40 +32,40 @@ export default function ReaderView(props: Props) {
   const { settings, update } = useReaderSettings();
   const [tocOpen, setTocOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [bookmark, setBookmark] = useState(false);
   const [progress, setProgress] = useState(0);
   const chapterKey = projectSlug + ":" + volumeSlug + ":" + chapterSlug;
-  const bookmarkKey = "fic-reading-bookmark:" + chapterKey;
-  const positionKey = "fic-reading-position:" + chapterKey;
+  const { progress: savedProgress } = useReaderState();
+  const saved = chapterProgressOf(savedProgress, chapterKey);
+  const bookmark = saved.bookmark;
   const wordCount = useMemo(() => markdown.replace(/[#>*_~\[\]()!|-]/g, " ").trim().split(/\s+/).filter(Boolean).length, [markdown]);
 
   useEffect(() => {
-    try { setBookmark(localStorage.getItem(bookmarkKey) !== null); } catch {}
     let timeout = 0;
-    const onScroll = () => {
-      const y = window.scrollY;
+    let dirty = false;
+    const flush = () => {
+      if (!dirty) return;
+      dirty = false;
       const max = document.documentElement.scrollHeight - window.innerHeight;
-      setProgress(max > 0 ? Math.min(100, Math.max(0, y / max * 100)) : 0);
+      saveChapterProgress(chapterKey, Math.round(window.scrollY), Math.round(max > 0 ? Math.min(100, window.scrollY / max * 100) : 0));
+    };
+    const update = () => {
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      setProgress(max > 0 ? Math.min(100, Math.max(0, window.scrollY / max * 100)) : 0);
+    };
+    const onScroll = () => {
+      update();
+      // Only persist real scrolling, so opening a chapter never overwrites the saved position with 0.
+      dirty = true;
       window.clearTimeout(timeout);
-      timeout = window.setTimeout(() => {
-        try {
-          localStorage.setItem(positionKey, String(Math.round(window.scrollY)));
-          localStorage.setItem("fic-reading-progress:" + chapterKey, String(Math.round(max > 0 ? window.scrollY / max * 100 : 0)));
-        } catch {}
-      }, 250);
+      timeout = window.setTimeout(flush, 1000);
     };
     window.addEventListener("scroll", onScroll, { passive: true });
-    onScroll();
-    return () => { window.clearTimeout(timeout); window.removeEventListener("scroll", onScroll); };
-  }, [bookmarkKey, chapterKey, positionKey]);
+    update();
+    return () => { window.clearTimeout(timeout); flush(); window.removeEventListener("scroll", onScroll); };
+  }, [chapterKey]);
 
-  function toggleBookmark() {
-    try { if (bookmark) localStorage.removeItem(bookmarkKey); else localStorage.setItem(bookmarkKey, String(Math.round(window.scrollY))); } catch {}
-    setBookmark(value => !value);
-  }
-  function resume() {
-    try { window.scrollTo({ top: Number(localStorage.getItem(positionKey) || 0), behavior: "smooth" }); } catch {}
-  }
+  function toggleBookmark() { setChapterBookmark(chapterKey, !bookmark); }
+  function resume() { window.scrollTo({ top: saved.position, behavior: "smooth" }); }
   const canvasStyle = {
     maxWidth: settings.width === "narrow" ? "58ch" : settings.width === "wide" ? "75ch" : "65ch",
     fontSize: settings.fontSize,
