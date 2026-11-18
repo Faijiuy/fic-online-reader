@@ -7,27 +7,43 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { PROJECT_STATUSES, normalizeProjectStatus } from "@/lib/project-status";
 
-type Project = { slug: string; title: string; description?: string; status?: string; universe?: string[] };
+type Project = { slug: string; title: string; description?: string; status?: string; disabled?: boolean; universe?: string[]; createdAt?: string | Date };
 export function ProjectLibrary({ projects }: { projects: Project[] }) {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
-  const [sort, setSort] = useState("recent");
+  const [sort, setSort] = useState("date");
+  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
   const [universe, setUniverse] = useState("all");
   const universes = useMemo(() => Array.from(new Set(projects.flatMap(project => project.universe ?? []))).sort(), [projects]);
-  const statuses = useMemo(() => Array.from(new Set(projects.map(project => project.status || "In collection"))).sort(), [projects]);
+  const statuses = useMemo(() => Array.from(new Set([...PROJECT_STATUSES, ...projects.map(project => normalizeProjectStatus(project.status)), ...(projects.some(project => project.disabled) ? ["Disabled"] : [])])).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" })), [projects]);
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
     return projects.filter(project => {
       const matchesQuery = !term || [project.title, project.description, ...(project.universe ?? [])].join(" ").toLowerCase().includes(term);
-      const matchesStatus = status === "all" || (project.status || "In collection") === status;
+      const projectStatus = project.disabled ? "Disabled" : normalizeProjectStatus(project.status);
+      const matchesStatus = status === "all" || projectStatus === status;
       const matchesUniverse = universe === "all" || (project.universe ?? []).includes(universe);
       return matchesQuery && matchesStatus && matchesUniverse;
-    }).sort((a, b) => sort === "title" ? a.title.localeCompare(b.title) : sort === "status" ? (a.status || "").localeCompare(b.status || "") : 0);
-  }, [projects, query, status, sort, universe]);
+    }).sort((a, b) => {
+      let comparison = 0;
+      if (sort === "title") comparison = a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
+      else if (sort === "status") comparison = (a.disabled ? "Disabled" : normalizeProjectStatus(a.status)).localeCompare(b.disabled ? "Disabled" : normalizeProjectStatus(b.status), undefined, { sensitivity: "base" });
+      else {
+        const aTime = a.createdAt ? new Date(a.createdAt).getTime() : null;
+        const bTime = b.createdAt ? new Date(b.createdAt).getTime() : null;
+        if (aTime === null && bTime !== null) return 1;
+        if (aTime !== null && bTime === null) return -1;
+        comparison = (aTime ?? 0) - (bTime ?? 0);
+      }
+      if (comparison === 0) comparison = a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
+      return sortDirection === "asc" ? comparison : -comparison;
+    });
+  }, [projects, query, status, sort, sortDirection, universe]);
 
   return <>
-    <Card className="project-library-filters mt-7 grid gap-3 p-4 sm:grid-cols-[minmax(220px,1fr)_repeat(3,minmax(130px,170px))]">
+    <Card className="project-library-filters mt-7 grid gap-3 p-4 sm:grid-cols-[minmax(220px,1fr)_repeat(4,minmax(120px,1fr))]">
       <label className="relative block">
         <span className="sr-only">Search projects</span>
         <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--app-muted)]"/>
@@ -42,10 +58,13 @@ export function ProjectLibrary({ projects }: { projects: Project[] }) {
         <Select value={universe} onChange={event => setUniverse(event.target.value)} className="h-9 border-0 bg-transparent px-1 shadow-none"><option value="all">All universes</option>{universes.map(value => <option key={value} value={value}>{value}</option>)}</Select>
       </label>
       <label className="flex min-h-11 items-center border border-[var(--app-border)] bg-panel px-3 text-xs text-[var(--app-muted)]">
-        <span className="mr-2 shrink-0">Sort</span><Select value={sort} onChange={event => setSort(event.target.value)} className="h-9 border-0 bg-transparent px-1 shadow-none"><option value="recent">Collection order</option><option value="title">Title A–Z</option><option value="status">Status</option></Select>
+        <span className="mr-2 shrink-0">Sort</span><Select value={sort} onChange={event => setSort(event.target.value)} className="h-9 border-0 bg-transparent px-1 shadow-none"><option value="date">Date added</option><option value="title">Title</option><option value="status">Status</option></Select>
+      </label>
+      <label className="flex min-h-11 items-center border border-[var(--app-border)] bg-panel px-3 text-xs text-[var(--app-muted)]">
+        <span className="mr-2 shrink-0">Order</span><Select aria-label="Sort direction" value={sortDirection} onChange={event => setSortDirection(event.target.value as "asc" | "desc")} className="h-9 border-0 bg-transparent px-1 shadow-none"><option value="asc">Ascending (A–Z / oldest)</option><option value="desc">Descending (Z–A / newest)</option></Select>
       </label>
     </Card>
-    <div className="mt-5 flex items-center justify-between text-xs text-muted-foreground"><span>{filtered.length} {filtered.length === 1 ? "project" : "projects"}</span>{(query || status !== "all" || universe !== "all" || sort !== "recent") && <Button type="button" variant="ghost" size="sm" onClick={() => { setQuery(""); setStatus("all"); setUniverse("all"); setSort("recent"); }} className="h-auto px-2 text-accent">Clear filters</Button>}</div>
+    <div className="mt-5 flex items-center justify-between text-xs text-muted-foreground"><span>{filtered.length} {filtered.length === 1 ? "project" : "projects"}</span>{(query || status !== "all" || universe !== "all" || sort !== "date" || sortDirection !== "desc") && <Button type="button" variant="ghost" size="sm" onClick={() => { setQuery(""); setStatus("all"); setUniverse("all"); setSort("date"); setSortDirection("desc"); }} className="h-auto px-2 text-accent">Clear filters</Button>}</div>
     {filtered.length ? <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{filtered.map(project => <ProjectCard key={project.slug} {...project}/>)}</div> : <Card className="mt-5 border-dashed"><div className="px-5 py-14 text-center"><p className="font-editorial text-xl">No stories found</p><p className="mt-2 text-sm text-muted-foreground">Try another search or clear your filters.</p></div></Card>}
   </>;
 }

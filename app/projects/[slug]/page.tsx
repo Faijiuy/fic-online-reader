@@ -30,7 +30,7 @@ export default async function ProjectPage({ params }: { params: { slug: string }
       <div className="detail-intro">
         <p className="section-eyebrow">STORY DETAILS</p>
         <h1>{project.title}</h1>
-        <div className="detail-tags">{project.universe?.map(value => <Badge key={value} variant="secondary">{value}</Badge>)}<Badge variant="outline">{project.status || "In collection"}</Badge></div>
+        <div className="detail-tags">{project.universe?.map(value => <Badge key={value} variant="secondary">{value}</Badge>)}<Badge variant="outline">{project.status || "To read"}</Badge></div>
         <p className="detail-synopsis">{project.description}</p>
         {project.originalWorkAuthor && <p className="mt-3 text-xs text-[var(--app-muted)]">Original work by {project.originalWorkAuthor}</p>}
         <div className="detail-stats"><span><strong>{project.volumes.length}</strong> volumes</span><span><strong>{published}</strong> chapters</span>{words > 0 && <span><strong>{words.toLocaleString()}</strong> words</span>}</div>

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
 import { getProjectWithVolumes, getProjectsWithVolumes, getVolume } from "@/lib/content-store";
+import { normalizeProjectStatus } from "@/lib/project-status";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -164,7 +165,7 @@ function splitDocxIntoVolumeGroups(paragraphs: string[], fallbackVolumeSlug: str
 export async function GET() {
   try {
     const db = await getDatabase();
-    const projects = await getProjectsWithVolumes(db);
+    const projects = await getProjectsWithVolumes(db, true);
     return NextResponse.json({ projects }, { headers: { "Cache-Control": "no-store, max-age=0" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not load projects.";
@@ -219,7 +220,10 @@ export async function POST(request: NextRequest) {
       const universe = typeof body.universe === "string" && body.universe.trim() ? body.universe.split(",").map((part: string) => part.trim()).filter(Boolean).slice(0, 10) : [];
       const originalWorkAuthor = typeof body.originalWorkAuthor === "string" ? body.originalWorkAuthor.trim().slice(0, 180) : "";
       if (await projects.findOne({ slug })) return NextResponse.json({ error: "A project with this slug already exists." }, { status: 409 });
-      await projects.insertOne({ slug, title, description, universe, status: "In progress", ...(originalWorkAuthor ? { originalWorkAuthor } : {}), volumes: [], createdAt: new Date(), updatedAt: new Date() });
+      const requestedStatus = normalizeProjectStatus(body.status);
+      const disabled = requestedStatus === "Disabled";
+      const status = disabled ? "To read" : requestedStatus;
+      await projects.insertOne({ slug, title, description, universe, status, disabled, ...(originalWorkAuthor ? { originalWorkAuthor } : {}), volumes: [], createdAt: new Date(), updatedAt: new Date() });
       return NextResponse.json({ message: "Project “" + title + "” created." });
     }
 
@@ -230,8 +234,10 @@ export async function POST(request: NextRequest) {
       const title = requiredText(body.title, "project title", 180);
       const description = requiredText(body.description, "project description", 2000);
       const universe = typeof body.universe === "string" && body.universe.trim() ? body.universe.split(",").map((part: string) => part.trim()).filter(Boolean).slice(0, 10) : [];
-      const status = typeof body.status === "string" && body.status.trim() ? body.status.trim().slice(0, 80) : "In progress";
-      project.title = title; project.description = description; project.universe = universe; project.status = status;
+      const status = normalizeProjectStatus(body.status);
+      project.title = title; project.description = description; project.universe = universe;
+      if (status === "Disabled") project.disabled = true;
+      else { project.status = status; project.disabled = false; }
       let volumeMessage = "";
       if (typeof body.volumeSlug === "string" && body.volumeSlug.trim()) {
         const volumeSlug = slugOrThrow(body.volumeSlug, "Volume slug");
@@ -479,6 +485,41 @@ export async function POST(request: NextRequest) {
         }
       }
       return NextResponse.json({ message: "Successfully deleted " + selected.length + " selected item(s) from MongoDB.", deletedCount: selected.length });
+    }
+
+    if (action === "set-content-visibility") {
+      let targets = body.targets;
+      if (typeof targets === "string") {
+        try { targets = JSON.parse(targets); } catch { throw new Error("Invalid visibility selection."); }
+      }
+      if (!Array.isArray(targets) || targets.length < 1 || targets.length > 100) return NextResponse.json({ error: "Select between 1 and 100 items." }, { status: 400 });
+      if (typeof body.disabled !== "boolean" && body.disabled !== "true" && body.disabled !== "false") throw new Error("Choose whether to hide or show the selected content.");
+      const disabled = body.disabled === true || body.disabled === "true";
+      const selected: any[] = [];
+      for (const raw of targets) {
+        if (!raw || typeof raw !== "object") throw new Error("Invalid visibility target.");
+        const kind = requiredText(raw.kind, "visibility target", 20);
+        if (!["project", "volume", "chapter"].includes(kind)) throw new Error("Choose a valid visibility target.");
+        const projectSlug = slugOrThrow(raw.projectSlug, "Project slug");
+        const project = await projects.findOne({ slug: projectSlug });
+        if (!project) throw new Error("Project not found.");
+        if (kind === "project") { selected.push({ kind, project }); continue; }
+        const volumeSlug = slugOrThrow(raw.volumeSlug, "Volume slug");
+        const volume = await getVolume(db, project._id, volumeSlug);
+        if (!volume) throw new Error("Volume not found.");
+        if (kind === "volume") { selected.push({ kind, volume }); continue; }
+        const chapterSlug = slugOrThrow(raw.chapterSlug, "Chapter slug");
+        const chapter = await chapters.findOne({ volumeId: volume._id, chapterSlug });
+        if (!chapter) throw new Error("Chapter not found.");
+        selected.push({ kind, chapter });
+      }
+      const now = new Date();
+      for (const target of selected) {
+        if (target.kind === "project") await projects.updateOne({ _id: target.project._id }, { $set: { disabled, updatedAt: now } });
+        else if (target.kind === "volume") await volumes.updateOne({ _id: target.volume._id }, { $set: { disabled, updatedAt: now } });
+        else await chapters.updateOne({ _id: target.chapter._id }, { $set: { disabled, updatedAt: now } });
+      }
+      return NextResponse.json({ message: `${disabled ? "Disabled" : "Enabled"} ${selected.length} selected item(s).`, updatedCount: selected.length });
     }
 
     return NextResponse.json({ error: "Unknown upload action." }, { status: 400 });
