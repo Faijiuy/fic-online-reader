@@ -2,16 +2,16 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowUpRight, BookOpen, ChevronDown, ChevronUp } from "lucide-react";
+import { ArrowUpRight, BookOpen, ChevronDown, ChevronUp, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { StoryCover } from "@/components/story-cover";
 import { FavoriteButton } from "@/components/favorite-button";
 
-type Props = { slug: string; title: string; description?: string; status?: string; disabled?: boolean; originalWorkAuthor?: string; originalWorkLink?: string; originalWorkThroughChapter?: string; universe?: string[] };
+type Props = { slug: string; title: string; description?: string; status?: string; disabled?: boolean; aiGenerated?: boolean; originalWorkAuthor?: string; originalWorkLink?: string; originalWorkThroughChapter?: string; universe?: string[] };
 
-export function ProjectCard({ slug, title, description, status, disabled = false, originalWorkAuthor, universe = [] }: Props) {
+export function ProjectCard({ slug, title, description, status, disabled = false, aiGenerated = false, originalWorkAuthor, universe = [] }: Props) {
   const [expanded, setExpanded] = useState(false);
   const hasDescription = Boolean(description?.trim());
 
@@ -29,7 +29,7 @@ export function ProjectCard({ slug, title, description, status, disabled = false
         {description!.length > 180 && <Button type="button" variant="link" size="sm" onClick={() => setExpanded(value => !value)} aria-expanded={expanded} className="mt-2 h-auto w-fit justify-start p-0 text-xs">{expanded ? "Show less" : "Read synopsis"}{expanded ? <ChevronUp size={13}/> : <ChevronDown size={13}/>}</Button>}
       </> : <p className="mt-3 text-sm text-muted-foreground">A new story waiting to be explored.</p>}
       <CardFooter className="project-card-footer mt-auto flex items-center justify-between gap-3 border-t p-0 pt-4 mt-5">
-        <Badge variant="outline">{status || "To read"}</Badge>
+        <div className="flex flex-wrap items-center gap-1.5"><Badge variant="outline">{status || "To read"}</Badge>{aiGenerated && <Badge variant="secondary" title="This work uses AI-generated content" className="gap-1 font-normal"><Sparkles size={11} aria-hidden="true"/>AI-generated</Badge>}</div>
         {disabled ? <span className="text-xs text-muted-foreground">Hidden from reading</span> : <Button asChild variant="ghost" size="sm"><Link href={`/projects/${slug}`}>Story details <ArrowUpRight size={14}/></Link></Button>}
       </CardFooter>
     </CardContent>

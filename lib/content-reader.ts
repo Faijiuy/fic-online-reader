@@ -10,7 +10,7 @@ export async function readContentResource(filePath: string): Promise<string | nu
 
   if (filePath === "content/projects.json" || filePath === "content/library-projects.json") {
     const includeDisabled = filePath === "content/library-projects.json";
-    const projects = await db.collection("projects").find(includeDisabled ? {} : { disabled: { $ne: true } }, { projection: { slug: 1, title: 1, description: 1, universe: 1, status: 1, originalWorkAuthor: 1, originalWorkLink: 1, originalWorkThroughChapter: 1, createdAt: 1, disabled: 1, _id: 0 } }).sort({ _id: 1 }).toArray();
+    const projects = await db.collection("projects").find(includeDisabled ? {} : { disabled: { $ne: true } }, { projection: { slug: 1, title: 1, description: 1, universe: 1, status: 1, aiGenerated: 1, originalWorkAuthor: 1, originalWorkLink: 1, originalWorkThroughChapter: 1, createdAt: 1, disabled: 1, _id: 0 } }).sort({ _id: 1 }).toArray();
     return JSON.stringify({ projects });
   }
 

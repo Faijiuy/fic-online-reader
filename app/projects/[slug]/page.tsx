@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ArrowUpRight, BookOpen, ChevronDown, ExternalLink, Settings2 } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, BookOpen, ChevronDown, ExternalLink, Settings2, Sparkles } from "lucide-react";
 import { readContentResource } from "@/lib/content-reader";
 import { ReadingProgress } from "@/components/reading-progress";
 import { StoryCover } from "@/components/story-cover";
@@ -14,7 +14,7 @@ import { MarkProjectCompleteButton } from "@/components/mark-project-complete-bu
 export const dynamic = "force-dynamic";
 type Chapter = { slug: string; title: string; wordCount?: number; published?: boolean; disabled?: boolean };
 type Volume = { slug: string; title: string; description?: string; disabled?: boolean; chapters: Chapter[] };
-type Project = { slug: string; title: string; description: string; universe?: string[]; status?: string; originalWorkAuthor?: string; originalWorkLink?: string; originalWorkThroughChapter?: string; volumes: Volume[] };
+type Project = { slug: string; title: string; description: string; universe?: string[]; status?: string; aiGenerated?: boolean; originalWorkAuthor?: string; originalWorkLink?: string; originalWorkThroughChapter?: string; volumes: Volume[] };
 
 export default async function ProjectPage({ params }: { params: { slug: string } }) {
   const slug = params.slug.replace(/[^a-z0-9-]/gi, "");
@@ -33,8 +33,9 @@ export default async function ProjectPage({ params }: { params: { slug: string }
       <div className="detail-intro">
         <p className="section-eyebrow">STORY DETAILS</p>
         <h1>{project.title}</h1>
-        <div className="detail-tags">{project.universe?.map(value => <Badge key={value} variant="secondary">{value}</Badge>)}<Badge variant="outline">{project.status || "To read"}</Badge></div>
+        <div className="detail-tags">{project.universe?.map(value => <Badge key={value} variant="secondary">{value}</Badge>)}<Badge variant="outline">{project.status || "To read"}</Badge>{project.aiGenerated && <Badge variant="secondary" className="gap-1"><Sparkles size={12} aria-hidden="true"/>AI-generated</Badge>}</div>
         <p className="detail-synopsis">{project.description}</p>
+        {project.aiGenerated && <p role="note" className="mt-4 flex items-start gap-2 rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4 text-sm text-[var(--app-muted)]"><Sparkles size={16} className="mt-0.5 shrink-0 text-primary" aria-hidden="true"/><span><strong className="font-semibold text-[var(--app-fg)]">Note:</strong> This work uses AI-generated content.</span></p>}
         {project.originalWorkAuthor && <details className="delete-tree-group mt-4 rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] text-sm text-[var(--app-muted)]">
           <summary className="flex cursor-pointer items-center gap-2 p-4 font-medium text-[var(--app-fg)]"><BookOpen size={16} className="shrink-0 text-primary"/><span className="min-w-0 flex-1"><span className="block">Fan-work attribution</span><span className="mt-0.5 block truncate text-xs font-normal text-[var(--app-muted)]">Original work by {project.originalWorkAuthor}</span></span><ChevronDown className="delete-tree-chevron h-4 w-4 shrink-0 text-[var(--app-muted)]"/></summary>
           <div className="border-t border-[var(--app-border)] px-4 pb-4 pt-3">
