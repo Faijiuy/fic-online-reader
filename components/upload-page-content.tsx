@@ -37,8 +37,9 @@ function detectChapterTitle(content: string, fileName: string): string {
   const lines = content.replace(/^\uFEFF/, "").split(/\r?\n/);
   for (const line of lines) {
     const text = line.trim().replace(/^#+\s*/, "").replace(/^\*{1,2}|\*{1,2}$/g, "").trim();
-    const match = text.match(/^chapter\s+\d+\s*(?:[—–-]\s*)?(.*)$/i);
-    if (match) return text;
+    // Chapter / Ch / CH / c followed by a number, with or without a space, "-", "_" or ".".
+    const match = text.match(/^(?:chapter|ch|c)\.?[\s_-]*(\d+)\s*(?:[—–:._-]\s*(.*))?$/i);
+    if (match) return "Chapter " + Number(match[1]) + (match[2]?.trim() ? " — " + match[2].trim() : "");
   }
   const fallback = fileName.replace(/\.(md|txt|html?)$/i, "").replace(/[_-]+/g, " ").trim();
   return fallback;

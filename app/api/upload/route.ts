@@ -21,9 +21,19 @@ function requiredText(value: unknown, label: string, max = 3000): string {
 function wordCount(value: string) {
   return value.trim().split(/\s+/).filter(Boolean).length;
 }
+// Chapter / Ch / CH / ch / C / c, then the number, with or without a space, "-", "_" or "." in between
+// (Chapter 5, Ch5, ch-5, C_5, c. 5), optionally followed by a title after a dash, colon, period or underscore.
+const CHAPTER_HEADING = /^\s*(?:CHAPTER|CH|C)\.?[\s_-]*(\d+)\s*(?:[—–:._-]\s*(.*))?\s*$/i;
+const VOLUME_HEADING = /^\s*(?:VOLUME|VOL|V(?=[\s._\d-]))\.?[\s_-]*([0-9]+|[IVXLCDM]+)\s*(?:[—–:._-]\s*(.*))?\s*$/i;
+function volumeHeadingOf(paragraph: string): { number: number; label: string; title: string } | null {
+  const match = paragraph.match(VOLUME_HEADING);
+  const number = match ? parseVolumeToken(match[1]) : null;
+  if (!match || number === null) return null;
+  return { number, label: /^\d+$/.test(match[1]) ? String(number) : match[1].toUpperCase(), title: (match[2] ?? "").replace(/^[\s—–:._-]+/, "").trim() };
+}
 function chapterNumber(chapter: { chapterSlug?: string; title?: string }): number | null {
   const match = (chapter.chapterSlug ?? "").match(/^chapter-(\d+)$/i)
-    ?? (chapter.title ?? "").match(/^chapter\s+(\d+)\b/i);
+    ?? (chapter.title ?? "").match(/^(?:chapter|ch|c)\.?[\s_-]*(\d+)\b/i);
   return match ? Number(match[1]) : null;
 }
 async function sortVolumeChapters(chapters: any, volumeId: unknown) {
@@ -84,79 +94,99 @@ function extractDocxParagraphs(base64: string): string[] {
 }
 function standaloneTitle(value: string) {
   const text = value.trim();
-  if (!text || text.length > 180 || /[.!?]$/.test(text) || /^(?:CHAPTER|VOLUME)\s+\d+/i.test(text)) return false;
+  if (!text || text.length > 180 || /[.!?]$/.test(text) || /^(?:CHAPTER|CH|C|VOLUME|VOL|V)\.?[\s_-]*\d+/i.test(text) || volumeHeadingOf(text) !== null) return false;
   const letters = text.match(/[\p{L}]/gu) ?? [];
   return letters.length > 0 && letters.filter(letter => letter === letter.toLocaleUpperCase()).length / letters.length >= 0.85;
 }
-function splitDocxIntoChapters(paragraphs: string[]) {
-  const chapters: { number: number; title: string; markdown: string }[] = [];
-  let current: { number: number; title: string; paragraphs: string[] } | null = null;
-  const finish = () => {
-    if (!current) return;
-    chapters.push({ number: current.number, title: current.title, markdown: "# Chapter " + current.number + (current.title ? " — " + current.title : "") + "\n\n" + current.paragraphs.join("\n\n") + "\n" });
-    current = null;
-  };
-  for (let i = 0; i < paragraphs.length; i++) {
-    const match = paragraphs[i].match(/^\s*CHAPTER\s+(\d+)\s*(?:[—–-]\s*(.*))?\s*$/i);
-    if (match) {
-      finish();
-      let title = (match[2] || "").trim();
-      if (!title && paragraphs[i + 1] && standaloneTitle(paragraphs[i + 1])) title = paragraphs[++i].trim();
-      current = { number: Number(match[1]), title, paragraphs: [] };
-    } else if (current && paragraphs[i]) current.paragraphs.push(paragraphs[i]);
-  }
-  finish();
-  if (!chapters.length) throw new Error("No chapter headings were detected. Expected CHAPTER 1 — TITLE headings.");
-  if (new Set(chapters.map(chapter => chapter.number)).size !== chapters.length) throw new Error("Duplicate chapter numbers were detected.");
-  return chapters;
+const SPECIAL_WORDS = ["prologue", "epilogue", "interlude", "intermission", "afterword", "preface", "foreword"];
+const SPECIAL_HEADING = new RegExp("^\\s*(" + SPECIAL_WORDS.join("|") + ")\\s*(?:[—–:-]\\s*(.*))?\\s*$", "i");
+type ParsedChapter = { number: number | null; slug: string; title: string; displayTitle: string; markdown: string };
+type OpenChapter = { number: number | null; word?: string; title: string; paragraphs: string[] };
+// "COTN_Epilogue.docx" -> "epilogue"; used when a file or volume is named after a special section instead of "Volume N".
+function specialWord(value: string): string | null {
+  const match = value.toLowerCase().match(new RegExp("(?:^|[^a-z0-9])(" + SPECIAL_WORDS.join("|") + ")(?=$|[^a-z0-9])"));
+  return match ? match[1] : null;
 }
-function volumeNumber(value: string): number | null {
-  const match = value.match(/(?:^|[^a-z0-9])volume[\s._-]*([0-9]+|[ivxlcdm]+)(?=$|[^a-z0-9])/i)
-    || value.match(/(?:^|[^a-z0-9])v[\s._-]*([0-9]+|[ivxlcdm]+)(?=$|[^a-z0-9])/i);
-  if (!match) return null;
-  const token = match[1].toUpperCase();
-  if (/^\d+$/.test(token)) return Number(token);
-  const values: Record<string, number> = { I:1,V:5,X:10,L:50,C:100,D:500,M:1000 };
-  let total = 0;
-  for (let i = 0; i < token.length; i++) total += (values[token[i+1]] ?? 0) > values[token[i]] ? -values[token[i]] : values[token[i]];
-  return total || null;
+function capitalize(value: string) { return value.charAt(0).toUpperCase() + value.slice(1); }
+function makeChapter(open: OpenChapter): ParsedChapter {
+  const base = open.number !== null ? "Chapter " + open.number : capitalize(open.word ?? "chapter");
+  const displayTitle = base + (open.title ? " — " + open.title : "");
+  return { number: open.number, slug: open.number !== null ? "chapter-" + open.number : open.word ?? "chapter", title: open.title, displayTitle, markdown: "# " + displayTitle + "\n\n" + open.paragraphs.join("\n\n") + "\n" };
 }
-function splitDocxIntoVolumeGroups(paragraphs: string[], fallbackVolumeSlug: string) {
-  type Chapter = { number: number; title: string; markdown: string };
-  type Group = { volumeTitle: string; volumeNumber: number | null; chapters: Chapter[] };
-  const groups: Group[] = [];
-  let active: Group = { volumeTitle: "", volumeNumber: null, chapters: [] };
-  let current: { number: number; title: string; paragraphs: string[] } | null = null;
-  const hasVolumeHeading = paragraphs.some(paragraph => /^\s*VOLUME\s+([0-9]+|[IVXLCDM]+)\s*(?:[—–:-]\s*(.*))?\s*$/i.test(paragraph));
-  const finishChapter = () => {
-    if (!current) return;
-    // Bodyless "CHAPTER n" lines above the first VOLUME heading are a table of contents, not chapters.
-    const tableOfContentsEntry = hasVolumeHeading && !active.volumeTitle && current.paragraphs.length === 0;
-    if (!tableOfContentsEntry) active.chapters.push({ number: current.number, title: current.title, markdown: "# Chapter " + current.number + (current.title ? " — " + current.title : "") + "\n\n" + current.paragraphs.join("\n\n") + "\n" });
-    current = null;
-  };
-  const finishGroup = () => { finishChapter(); if (active.chapters.length) groups.push(active); };
+// A file with no headings at all, named after a special section (e.g. COTN_Epilogue.docx), is one chapter.
+function wholeFileChapter(paragraphs: string[], fileName: string): ParsedChapter | null {
+  const word = specialWord(fileName);
+  const body = paragraphs.filter(Boolean);
+  return word && body.length ? makeChapter({ number: null, word, title: "", paragraphs: body }) : null;
+}
+function parseChapterParagraphs(paragraphs: string[], onChapter: (chapter: ParsedChapter) => void, onVolumeHeading?: (heading: { number: number; label: string; title: string }) => void) {
+  let current: OpenChapter | null = null;
+  const finish = () => { if (current) onChapter(makeChapter(current)); current = null; };
   for (let i = 0; i < paragraphs.length; i++) {
     const paragraph = paragraphs[i];
-    const vh = paragraph.match(/^\s*VOLUME\s+([0-9]+|[IVXLCDM]+)\s*(?:[—–:-]\s*(.*))?\s*$/i);
-    if (vh) {
-      finishGroup();
-      const token = vh[1].toUpperCase();
-      const number = volumeNumber("Volume " + token);
-      active = { volumeTitle: "Volume " + token + (vh[2] ? " — " + vh[2].trim() : ""), volumeNumber: number, chapters: [] };
-      continue;
-    }
-    const h = paragraph.match(/^\s*CHAPTER\s+(\d+)\s*(?:[—–-]\s*(.*))?\s*$/i);
-    if (h) {
-      finishChapter();
-      let title = (h[2] || "").trim();
-      if (!title && paragraphs[i + 1] && standaloneTitle(paragraphs[i + 1])) title = paragraphs[++i].trim();
-      current = { number: Number(h[1]), title, paragraphs: [] };
+    const volumeHeading = onVolumeHeading ? volumeHeadingOf(paragraph) : null;
+    if (volumeHeading) { finish(); onVolumeHeading!(volumeHeading); continue; }
+    const numbered = paragraph.match(CHAPTER_HEADING);
+    const special = numbered ? null : paragraph.match(SPECIAL_HEADING);
+    if (numbered || special) {
+      finish();
+      let title = ((numbered ? numbered[2] : special![2]) || "").replace(/^[\s—–:._-]+/, "").trim();
+      if (!title && paragraphs[i + 1] && standaloneTitle(paragraphs[i + 1]) && !SPECIAL_HEADING.test(paragraphs[i + 1])) title = paragraphs[++i].trim();
+      current = numbered ? { number: Number(numbered[1]), title, paragraphs: [] } : { number: null, word: special![1].toLowerCase(), title, paragraphs: [] };
     } else if (current && paragraph) current.paragraphs.push(paragraph);
   }
+  finish();
+}
+function splitDocxIntoChapters(paragraphs: string[], fileName = "") {
+  const chapters: ParsedChapter[] = [];
+  parseChapterParagraphs(paragraphs, chapter => chapters.push(chapter));
+  if (!chapters.length) {
+    const whole = wholeFileChapter(paragraphs, fileName);
+    if (whole) return [whole];
+    throw new Error("No chapter headings were detected. Expected CHAPTER 1 — TITLE headings, or a heading such as EPILOGUE.");
+  }
+  if (new Set(chapters.map(chapter => chapter.slug)).size !== chapters.length) throw new Error("Duplicate chapter numbers were detected.");
+  return chapters;
+}
+// Volume numbers are digits or a *valid* Roman numeral ("IV" yes, "MIX" in "Volume Mix" or "CIVIL" no).
+function parseVolumeToken(token: string): number | null {
+  if (/^\d+$/.test(token)) return Number(token) || null;
+  const upper = token.toUpperCase();
+  if (!/^M{0,3}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$/.test(upper)) return null;
+  const values: Record<string, number> = { I:1,V:5,X:10,L:50,C:100,D:500,M:1000 };
+  let total = 0;
+  for (let i = 0; i < upper.length; i++) total += (values[upper[i+1]] ?? 0) > values[upper[i]] ? -values[upper[i]] : values[upper[i]];
+  return total || null;
+}
+// Volume / Vol / V / v, then the number, with or without a space, "-", "_" or "." in between
+// (Volume 2, Vol.2, V2, v-II, volume_IV). A bare "V" needs a separator or digit so "VI" stays the numeral 6.
+function volumeNumber(value: string): number | null {
+  const named = value.match(/(?:^|[^a-z0-9])(?:volume|vol)\.?[\s_-]*([0-9]+|[ivxlcdm]+)(?=$|[^a-z0-9])/i);
+  const short = value.match(/(?:^|[^a-z0-9])v(?:\.|[\s_-]+|(?=\d))[\s_-]*([0-9]+|[ivxlcdm]+)(?=$|[^a-z0-9])/i);
+  const match = named ?? short;
+  return match ? parseVolumeToken(match[1]) : null;
+}
+function splitDocxIntoVolumeGroups(paragraphs: string[], fallbackVolumeSlug: string, fileName = "") {
+  type Group = { volumeTitle: string; volumeNumber: number | null; chapters: ParsedChapter[] };
+  const groups: Group[] = [];
+  let active: Group = { volumeTitle: "", volumeNumber: null, chapters: [] };
+  const hasVolumeHeading = paragraphs.some(paragraph => volumeHeadingOf(paragraph) !== null);
+  const finishGroup = () => { if (active.chapters.length) groups.push(active); };
+  parseChapterParagraphs(paragraphs, chapter => {
+    // Bodyless chapter lines above the first VOLUME heading are a table of contents, not chapters.
+    const tableOfContentsEntry = hasVolumeHeading && !active.volumeTitle && chapter.markdown.trim() === "# " + chapter.displayTitle;
+    if (!tableOfContentsEntry) active.chapters.push(chapter);
+  }, vh => {
+    finishGroup();
+    active = { volumeTitle: "Volume " + vh.label + (vh.title ? " — " + vh.title : ""), volumeNumber: vh.number, chapters: [] };
+  });
   finishGroup();
-  if (!groups.length) throw new Error("No chapter headings were detected.");
-  if (groups.some(group => new Set(group.chapters.map(chapter => chapter.number)).size !== group.chapters.length)) throw new Error("Duplicate chapter numbers were detected within a volume.");
+  if (!groups.length) {
+    const whole = wholeFileChapter(paragraphs, fileName);
+    if (!whole) throw new Error("No chapter headings were detected. Expected CHAPTER 1 — TITLE headings, or a heading such as EPILOGUE.");
+    groups.push({ volumeTitle: "", volumeNumber: null, chapters: [whole] });
+  }
+  if (groups.some(group => new Set(group.chapters.map(chapter => chapter.slug)).size !== group.chapters.length)) throw new Error("Duplicate chapter numbers were detected within a volume.");
   if (groups.some(group => !group.volumeTitle)) {
     // Chapters before the first VOLUME heading go to the fallback volume (selected, or detected from the filename).
     if (groups.length > 1 && !fallbackVolumeSlug) throw new Error("Some chapters appear before the first VOLUME heading. Select a fallback volume, or add a VOLUME heading above them.");
@@ -274,23 +304,30 @@ export async function POST(request: NextRequest) {
       })));
       const docxBase64 = requiredText(body.docxBase64, "Word document", 2_800_000);
       const paragraphs = extractDocxParagraphs(docxBase64);
-      const plans: Array<{ volume: any; create: boolean; chapters: Array<{ number: number; title: string; markdown: string }> }> = [];
+      const plans: Array<{ volume: any; create: boolean; chapters: ParsedChapter[] }> = [];
+      const fileName = typeof body.docxFileName === "string" ? body.docxFileName.slice(0, 240) : "";
 
       if (action === "upload-docx-batch") {
         const volumeSlug = slugOrThrow(body.volumeSlug, "Volume slug");
         const volume = project.volumes.find((item: any) => item.slug === volumeSlug);
         if (!volume) return NextResponse.json({ error: "Volume not found. Create the volume first." }, { status: 404 });
-        plans.push({ volume, create: false, chapters: splitDocxIntoChapters(paragraphs) });
+        plans.push({ volume, create: false, chapters: splitDocxIntoChapters(paragraphs, fileName) });
       } else {
         const selectedFallbackVolumeSlug = typeof body.volumeSlug === "string" && body.volumeSlug.trim() ? slugOrThrow(body.volumeSlug, "Fallback volume slug") : "";
-        const fileName = typeof body.docxFileName === "string" ? body.docxFileName.slice(0, 240) : "";
         const filenameNumber = volumeNumber(fileName);
         let fallback = selectedFallbackVolumeSlug;
         if (filenameNumber !== null) {
           const existing = project.volumes.find((v: any) => volumeNumber(v.slug) === filenameNumber || volumeNumber(v.title) === filenameNumber);
           fallback = existing?.slug ?? "volume-" + filenameNumber;
         }
-        const groups = splitDocxIntoVolumeGroups(paragraphs, fallback);
+        // No "Volume N" in the filename, but it names a special section (COTN_Epilogue.docx):
+        // reuse an existing volume whose slug or title starts with or contains that word.
+        const filenameWord = filenameNumber === null ? specialWord(fileName) : null;
+        if (filenameWord && !selectedFallbackVolumeSlug) {
+          const matches = project.volumes.filter((v: any) => String(v.slug).toLowerCase().includes(filenameWord) || String(v.title).toLowerCase().includes(filenameWord));
+          fallback = matches.length === 1 ? matches[0].slug : filenameWord;
+        }
+        const groups = splitDocxIntoVolumeGroups(paragraphs, fallback, fileName);
         const createMissing = body.createMissingVolumes === true;
         for (const group of groups) {
           let volume = group.volumeNumber === null
@@ -300,10 +337,10 @@ export async function POST(request: NextRequest) {
           if (!volume) {
             if (!createMissing) throw new Error("A detected volume does not exist. Enable creation of missing volumes or add it manually.");
             const number = group.volumeNumber ?? filenameNumber;
-            if (number === null) throw new Error("Select a fallback volume for chapters without a VOLUME heading.");
-            const slug = "volume-" + number;
+            if (number === null && !filenameWord) throw new Error("Select a fallback volume for chapters without a VOLUME heading.");
+            const slug = number !== null ? "volume-" + number : filenameWord!;
             if (project.volumes.some((v: any) => v.slug === slug)) throw new Error("Volume slug conflict. No chapters were uploaded.");
-            volume = { slug, title: group.volumeTitle || "Volume " + number, description: "", chapters: [] };
+            volume = { slug, title: number !== null ? group.volumeTitle || "Volume " + number : capitalize(filenameWord!), description: "", chapters: [] };
             create = true;
           }
           plans.push({ volume, create, chapters: group.chapters });
@@ -324,11 +361,11 @@ export async function POST(request: NextRequest) {
         destinations.add(plan.volume.slug);
         const known = new Set((plan.volume.chapters ?? []).map((chapter: any) => chapter.chapterSlug));
         for (const chapter of plan.chapters) {
-          const slug = "chapter-" + chapter.number;
+          const slug = chapter.slug;
           if (known.has(slug) || await chapters.findOne({ volumeId: plan.volume._id, chapterSlug: slug })) {
-            throw new Error("Chapter " + chapter.number + " already exists in " + plan.volume.title + ". No chapters were uploaded.");
+            throw new Error(chapter.displayTitle + " already exists in " + plan.volume.title + ". No chapters were uploaded.");
           }
-          const title = "Chapter " + chapter.number + (chapter.title ? " — " + chapter.title : "");
+          const title = chapter.displayTitle;
           const sortOrder = await chapters.countDocuments({ volumeId: plan.volume._id }) + plan.chapters.indexOf(chapter) + 1;
           docs.push({ volumeId: plan.volume._id, chapterSlug: slug, title, markdown: chapter.markdown, wordCount: wordCount(chapter.markdown), sortOrder, published: true, tags: [], authorNotes: "", createdAt: new Date(), updatedAt: new Date() });
         }
@@ -343,7 +380,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({
         message: "Uploaded and published " + docs.length + " chapters to MongoDB.",
         chapters: docs.map(doc => ({ title: doc.title, slug: doc.chapterSlug })),
-        groups: plans.map(plan => ({ volume: plan.volume.title, chapters: plan.chapters.map(chapter => chapter.number), created: plan.create }))
+        groups: plans.map(plan => ({ volume: plan.volume.title, chapters: plan.chapters.map(chapter => chapter.number ?? chapter.slug), created: plan.create }))
       });
     }
 
