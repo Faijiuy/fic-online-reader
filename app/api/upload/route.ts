@@ -3,7 +3,6 @@ import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
 import { getProjectWithVolumes, getProjectsWithVolumes, getVolume } from "@/lib/content-store";
-import { normalizeProjectStatus } from "@/lib/project-status";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,15 +17,6 @@ function slugOrThrow(value: unknown, label: string) {
 function requiredText(value: unknown, label: string, max = 3000): string {
   if (typeof value !== "string" || !value.trim() || value.length > max) throw new Error("Please provide a valid " + label + ".");
   return value.trim();
-}
-function optionalHttpUrl(value: unknown): string {
-  if (typeof value !== "string" || !value.trim()) return "";
-  const input = value.trim();
-  if (input.length > 2048) throw new Error("The original work link is too long.");
-  let url: URL;
-  try { url = new URL(input); } catch { throw new Error("Enter a valid link to the original work."); }
-  if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("The original work link must start with http:// or https://.");
-  return url.toString();
 }
 function wordCount(value: string) {
   return value.trim().split(/\s+/).filter(Boolean).length;
@@ -198,115 +188,6 @@ export async function POST(request: NextRequest) {
     const volumes = db.collection<any>("volumes");
     const chapters = db.collection<any>("chapters");
 
-    if (action === "mark-project-complete") {
-      const projectSlug = slugOrThrow(body.projectSlug, "Project slug");
-      const result = await projects.updateOne({ slug: projectSlug, disabled: { $ne: true } }, { $set: { status: "Completed", updatedAt: new Date() } });
-      if (!result.matchedCount) return NextResponse.json({ error: "Project not found or is disabled." }, { status: 404 });
-      return NextResponse.json({ message: "Project marked as completed." });
-    }
-
-    if (action === "move-chapter") {
-      const projectSlug = slugOrThrow(body.projectSlug, "Project slug");
-      const volumeSlug = slugOrThrow(body.volumeSlug, "Volume slug");
-      const chapterSlug = slugOrThrow(body.chapterSlug, "Chapter slug");
-      if (body.direction !== -1 && body.direction !== 1) throw new Error("Invalid chapter move direction.");
-      const project = await projects.findOne({ slug: projectSlug });
-      if (!project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
-      const volume = await getVolume(db, project._id, volumeSlug);
-      if (!volume) return NextResponse.json({ error: "Volume not found." }, { status: 404 });
-      const ordered = await chapters.find({ volumeId: volume._id }).sort({ sortOrder: 1, _id: 1 }).toArray();
-      const index = ordered.findIndex((item: any) => item.chapterSlug === chapterSlug);
-      const targetIndex = index + body.direction;
-      if (index < 0) return NextResponse.json({ error: "Chapter not found." }, { status: 404 });
-      if (targetIndex < 0 || targetIndex >= ordered.length) return NextResponse.json({ error: "Chapter is already at that end of the list." }, { status: 400 });
-      [ordered[index], ordered[targetIndex]] = [ordered[targetIndex], ordered[index]];
-      if (ordered.length) await chapters.bulkWrite(ordered.map((item: any, order: number) => ({
-        updateOne: {
-          filter: { _id: item._id },
-          update: { $set: { sortOrder: order + 1, updatedAt: new Date() } }
-        }
-      })));
-      return NextResponse.json({ message: "Chapter order saved." });
-    }
-
-    if (action === "create-project") {
-      const slug = slugOrThrow(body.slug, "Project slug");
-      const title = requiredText(body.title, "project title", 180);
-      const description = requiredText(body.description, "project description", 2000);
-      const universe = typeof body.universe === "string" && body.universe.trim() ? body.universe.split(",").map((part: string) => part.trim()).filter(Boolean).slice(0, 10) : [];
-      const originalWorkAuthor = typeof body.originalWorkAuthor === "string" ? body.originalWorkAuthor.trim().slice(0, 180) : "";
-      const originalWorkLink = originalWorkAuthor ? optionalHttpUrl(body.originalWorkLink) : "";
-      const originalWorkThroughChapter = originalWorkAuthor && typeof body.originalWorkThroughChapter === "string" ? body.originalWorkThroughChapter.trim().slice(0, 180) : "";
-      if (await projects.findOne({ slug })) return NextResponse.json({ error: "A project with this slug already exists." }, { status: 409 });
-      const requestedStatus = normalizeProjectStatus(body.status);
-      const disabled = requestedStatus === "Disabled";
-      const status = disabled ? "To read" : requestedStatus;
-      await projects.insertOne({ slug, title, description, universe, status, disabled, ...(originalWorkAuthor ? { originalWorkAuthor } : {}), ...(originalWorkLink ? { originalWorkLink } : {}), ...(originalWorkThroughChapter ? { originalWorkThroughChapter } : {}), volumes: [], createdAt: new Date(), updatedAt: new Date() });
-      return NextResponse.json({ message: "Project “" + title + "” created." });
-    }
-
-    if (action === "update-project-settings") {
-      const projectSlug = slugOrThrow(body.projectSlug, "Project slug");
-      const project = await projects.findOne({ slug: projectSlug });
-      if (!project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
-      const title = requiredText(body.title, "project title", 180);
-      const description = requiredText(body.description, "project description", 2000);
-      const universe = typeof body.universe === "string" && body.universe.trim() ? body.universe.split(",").map((part: string) => part.trim()).filter(Boolean).slice(0, 10) : [];
-      const status = normalizeProjectStatus(body.status);
-      const creditOriginalWork = body.creditOriginalWork === "on" || body.creditOriginalWork === "true";
-      const originalWorkAuthor = creditOriginalWork ? requiredText(body.originalWorkAuthor, "original work author", 180) : "";
-      const originalWorkLink = originalWorkAuthor ? optionalHttpUrl(body.originalWorkLink) : "";
-      const originalWorkThroughChapter = originalWorkAuthor && typeof body.originalWorkThroughChapter === "string" ? body.originalWorkThroughChapter.trim().slice(0, 180) : "";
-      project.title = title; project.description = description; project.universe = universe;
-      if (status === "Disabled") project.disabled = true;
-      else { project.status = status; project.disabled = false; }
-      if (originalWorkAuthor) project.originalWorkAuthor = originalWorkAuthor;
-      else delete project.originalWorkAuthor;
-      if (originalWorkLink) project.originalWorkLink = originalWorkLink;
-      else delete project.originalWorkLink;
-      if (originalWorkThroughChapter) project.originalWorkThroughChapter = originalWorkThroughChapter;
-      else delete project.originalWorkThroughChapter;
-      let volumeMessage = "";
-      if (typeof body.volumeSlug === "string" && body.volumeSlug.trim()) {
-        const volumeSlug = slugOrThrow(body.volumeSlug, "Volume slug");
-        const volume = await getVolume(db, project._id, volumeSlug);
-        if (!volume) throw new Error("Selected volume was not found.");
-        const volumeTitle = requiredText(body.volumeTitle, "volume title", 180);
-        const volumeDescription = typeof body.volumeDescription === "string" ? body.volumeDescription.trim().slice(0, 2000) : "";
-        await volumes.updateOne({ _id: volume._id }, { $set: { title: volumeTitle, description: volumeDescription, updatedAt: new Date() } });
-        volumeMessage = " Volume “" + volume.title + "” updated.";
-      }
-      let chapterMessage = "";
-      if (typeof body.chapterSlug === "string" && body.chapterSlug.trim()) {
-        const chapterVolumeSlug = slugOrThrow(body.chapterVolumeSlug, "Chapter volume slug");
-        const chapterSlug = slugOrThrow(body.chapterSlug, "Chapter slug");
-        const chapterTitle = requiredText(body.chapterTitle, "chapter title", 240);
-        const chapterVolume = await getVolume(db, project._id, chapterVolumeSlug);
-        if (!chapterVolume) throw new Error("Selected chapter volume was not found.");
-        const result = await chapters.updateOne(
-          { volumeId: chapterVolume._id, chapterSlug },
-          { $set: { title: chapterTitle, updatedAt: new Date() } }
-        );
-        if (!result.matchedCount) return NextResponse.json({ error: "Selected chapter was not found." }, { status: 404 });
-        chapterMessage = " Chapter title updated.";
-      }
-      project.updatedAt = new Date();
-      await projects.replaceOne({ slug: projectSlug }, project);
-      return NextResponse.json({ message: "Project settings saved." + volumeMessage + chapterMessage });
-    }
-
-    if (action === "add-volume") {
-      const projectSlug = slugOrThrow(body.projectSlug, "Project slug");
-      const slug = slugOrThrow(body.slug, "Volume slug");
-      const title = requiredText(body.title, "volume title", 180);
-      const project = await projects.findOne({ slug: projectSlug });
-      if (!project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
-      if (await volumes.findOne({ projectId: project._id, slug })) return NextResponse.json({ error: "This volume already exists in the project." }, { status: 409 });
-      const sortOrder = await volumes.countDocuments({ projectId: project._id }) + 1;
-      await volumes.insertOne({ projectId: project._id, slug, title, description: "", sortOrder, createdAt: new Date(), updatedAt: new Date() });
-      return NextResponse.json({ message: "Volume “" + title + "” added to " + project.title + "." });
-    }
-
     if (action === "upload-chapter") {
       const projectSlug = slugOrThrow(body.projectSlug, "Project slug");
       const volumeSlug = slugOrThrow(body.volumeSlug, "Volume slug");
@@ -460,94 +341,6 @@ export async function POST(request: NextRequest) {
         chapters: docs.map(doc => ({ title: doc.title, slug: doc.chapterSlug })),
         groups: plans.map(plan => ({ volume: plan.volume.title, chapters: plan.chapters.map(chapter => chapter.number), created: plan.create }))
       });
-    }
-
-    if (action === "delete-content" || action === "delete-content-batch") {
-      const targets = action === "delete-content-batch" ? body.targets : [{
-        kind: body.kind, projectSlug: body.projectSlug, volumeSlug: body.volumeSlug,
-        chapterSlug: body.chapterSlug, confirmTitle: body.confirmTitle
-      }];
-      if (!Array.isArray(targets) || targets.length < 1 || targets.length > 100) return NextResponse.json({ error: "Select between 1 and 100 items to delete." }, { status: 400 });
-      const selected: any[] = [];
-      for (const raw of targets) {
-        if (!raw || typeof raw !== "object") throw new Error("Invalid deletion target.");
-        const kind = requiredText(raw.kind, "delete target", 20);
-        if (!["project", "volume", "chapter"].includes(kind)) throw new Error("Choose a valid delete target.");
-        const projectSlug = slugOrThrow(raw.projectSlug, "Project slug");
-        const project = await projects.findOne({ slug: projectSlug });
-        if (!project) throw new Error("Project not found.");
-        const confirmTitle = requiredText(raw.confirmTitle, "confirmation title", kind === "chapter" ? 240 : 180);
-        if (kind === "project") {
-          if (confirmTitle !== project.title) throw new Error("Confirmation text does not match the project title.");
-          selected.push({ kind, projectSlug, confirmTitle });
-          continue;
-        }
-        const volumeSlug = slugOrThrow(raw.volumeSlug, "Volume slug");
-        const volume = await getVolume(db, project._id, volumeSlug);
-        if (!volume) throw new Error("Volume not found.");
-        if (kind === "volume") {
-          if (confirmTitle !== volume.title) throw new Error("Confirmation text does not match the volume title.");
-          selected.push({ kind, projectSlug, volumeSlug, confirmTitle });
-          continue;
-        }
-        const chapterSlug = slugOrThrow(raw.chapterSlug, "Chapter slug");
-        const chapter = await chapters.findOne({ volumeId: volume._id, chapterSlug });
-        if (!chapter || confirmTitle !== chapter.title) throw new Error("Chapter not found or confirmation text does not match.");
-        selected.push({ kind, projectSlug, volumeSlug, volumeId: volume._id, chapterId: chapter._id, confirmTitle });
-      }
-      for (const target of selected) {
-        if (target.kind === "project") {
-          const project = await projects.findOne({ slug: target.projectSlug });
-          const projectVolumes = await volumes.find({ projectId: project._id }, { projection: { _id: 1 } }).toArray();
-          await chapters.deleteMany({ volumeId: { $in: projectVolumes.map((volume: any) => volume._id) } });
-          await volumes.deleteMany({ projectId: project._id });
-          await projects.deleteOne({ slug: target.projectSlug });
-        } else if (target.kind === "volume") {
-          const project = await projects.findOne({ slug: target.projectSlug });
-          const volume = await getVolume(db, project._id, target.volumeSlug);
-          if (volume) { await chapters.deleteMany({ volumeId: volume._id }); await volumes.deleteOne({ _id: volume._id }); }
-        } else {
-          const project = await projects.findOne({ slug: target.projectSlug });
-          const volume = await getVolume(db, project._id, target.volumeSlug);
-          if (volume) await chapters.deleteOne({ _id: target.chapterId, volumeId: volume._id });
-        }
-      }
-      return NextResponse.json({ message: "Successfully deleted " + selected.length + " selected item(s) from MongoDB.", deletedCount: selected.length });
-    }
-
-    if (action === "set-content-visibility") {
-      let targets = body.targets;
-      if (typeof targets === "string") {
-        try { targets = JSON.parse(targets); } catch { throw new Error("Invalid visibility selection."); }
-      }
-      if (!Array.isArray(targets) || targets.length < 1 || targets.length > 100) return NextResponse.json({ error: "Select between 1 and 100 items." }, { status: 400 });
-      if (typeof body.disabled !== "boolean" && body.disabled !== "true" && body.disabled !== "false") throw new Error("Choose whether to hide or show the selected content.");
-      const disabled = body.disabled === true || body.disabled === "true";
-      const selected: any[] = [];
-      for (const raw of targets) {
-        if (!raw || typeof raw !== "object") throw new Error("Invalid visibility target.");
-        const kind = requiredText(raw.kind, "visibility target", 20);
-        if (!["project", "volume", "chapter"].includes(kind)) throw new Error("Choose a valid visibility target.");
-        const projectSlug = slugOrThrow(raw.projectSlug, "Project slug");
-        const project = await projects.findOne({ slug: projectSlug });
-        if (!project) throw new Error("Project not found.");
-        if (kind === "project") { selected.push({ kind, project }); continue; }
-        const volumeSlug = slugOrThrow(raw.volumeSlug, "Volume slug");
-        const volume = await getVolume(db, project._id, volumeSlug);
-        if (!volume) throw new Error("Volume not found.");
-        if (kind === "volume") { selected.push({ kind, volume }); continue; }
-        const chapterSlug = slugOrThrow(raw.chapterSlug, "Chapter slug");
-        const chapter = await chapters.findOne({ volumeId: volume._id, chapterSlug });
-        if (!chapter) throw new Error("Chapter not found.");
-        selected.push({ kind, chapter });
-      }
-      const now = new Date();
-      for (const target of selected) {
-        if (target.kind === "project") await projects.updateOne({ _id: target.project._id }, { $set: { disabled, updatedAt: now } });
-        else if (target.kind === "volume") await volumes.updateOne({ _id: target.volume._id }, { $set: { disabled, updatedAt: now } });
-        else await chapters.updateOne({ _id: target.chapter._id }, { $set: { disabled, updatedAt: now } });
-      }
-      return NextResponse.json({ message: `${disabled ? "Disabled" : "Enabled"} ${selected.length} selected item(s).`, updatedCount: selected.length });
     }
 
     return NextResponse.json({ error: "Unknown upload action." }, { status: 400 });

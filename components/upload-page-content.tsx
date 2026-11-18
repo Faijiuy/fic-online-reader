@@ -193,10 +193,10 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
     if (!secret || !selectedProjectSlug) return;
     setBusy(true); setMessage(""); setError(""); setUploadResult(null);
     try {
-      const response = await fetch("/api/upload", {
-        method: "POST",
+      const response = await fetch(`/api/projects/${encodeURIComponent(selectedProjectSlug)}/chapters/order`, {
+        method: "PATCH",
         headers: { "Content-Type": "application/json", "x-upload-secret": secret },
-        body: JSON.stringify({ action: "move-chapter", projectSlug: selectedProjectSlug, volumeSlug, chapterSlug, direction })
+        body: JSON.stringify({ volumeSlug, chapterSlug, direction })
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Could not change chapter order.");
@@ -214,8 +214,8 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
     setBusy(true); setMessage(""); setError("");
     const submitter = (event.nativeEvent as SubmitEvent).submitter;
     const form = submitter ? new FormData(formElement, submitter) : new FormData(formElement);
-    const actionByMode: Record<Mode, string> = { project: "create-project", volume: "add-volume", chapter: "upload-chapter", settings: "update-project-settings", delete: "delete-content", order: "move-chapter", visibility: "set-content-visibility" };
-    const payload: Record<string, string> = { action: actionByMode[mode] };
+    const actionByMode: Partial<Record<Mode, string>> = { chapter: "upload-chapter" };
+    const payload: Record<string, string> = actionByMode[mode] ? { action: actionByMode[mode]! } : {};
     for (const [key, value] of form.entries()) {
       if (typeof value === "string") payload[key] = value;
     }
@@ -262,10 +262,10 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
           if (!title) throw new Error("A selected item is no longer available. Refresh the page and try again.");
           return { kind, projectSlug, volumeSlug, chapterSlug, confirmTitle: title };
         });
-        const response = await fetch("/api/upload", {
-          method: "POST",
+        const response = await fetch("/api/content", {
+          method: "DELETE",
           headers: { "Content-Type": "application/json", "x-upload-secret": secret },
-          body: JSON.stringify({ action: "delete-content-batch", targets: selectedTargets })
+          body: JSON.stringify({ targets: selectedTargets })
         });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || "Bulk deletion failed.");
@@ -274,7 +274,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
         setDeleteConfirmation("");
         await refreshProjects();
       } else if (mode === "visibility") {
-        const response = await fetch("/api/upload", { method: "POST", headers: { "Content-Type": "application/json", "x-upload-secret": secret }, body: JSON.stringify(payload) });
+        const response = await fetch("/api/content/visibility", { method: "PATCH", headers: { "Content-Type": "application/json", "x-upload-secret": secret }, body: JSON.stringify(payload) });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || "Could not update visibility.");
         setMessage(result.message || "Visibility updated.");
@@ -282,7 +282,9 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
         await refreshProjects();
       } else {
         if(mode==="chapter")payload.markdown=markdown;
-        const response=await fetch("/api/upload",{method:"POST",headers:{"Content-Type":"application/json","x-upload-secret":secret},body:JSON.stringify(payload)});
+        const projectPath = `/api/projects/${encodeURIComponent(selectedProjectSlug)}`;
+        const endpoint = mode === "settings" ? `${projectPath}/settings` : mode === "volume" ? `${projectPath}/volumes` : mode === "project" ? "/api/projects" : "/api/upload";
+        const response=await fetch(endpoint,{method:mode==="settings"?"PATCH":"POST",headers:{"Content-Type":"application/json","x-upload-secret":secret},body:JSON.stringify(payload)});
         const result=await response.json();if(!response.ok)throw new Error(result.error||"Upload failed.");
         setMessage(result.message||"Saved to MongoDB.");
         if(mode==="project"){setProjectSlug("");setProjectSlugEdited(false);await refreshProjects();}

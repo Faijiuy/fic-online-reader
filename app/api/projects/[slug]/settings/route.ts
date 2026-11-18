@@ -1,0 +1,98 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getDatabase } from "@/lib/mongodb";
+import { getVolume } from "@/lib/content-store";
+import { normalizeProjectStatus } from "@/lib/project-status";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+function slugIsValid(value: string) {
+  return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) && value.length <= 70;
+}
+
+function requiredText(value: unknown, label: string, max: number) {
+  if (typeof value !== "string" || !value.trim() || value.length > max) throw new Error(`Please provide a valid ${label}.`);
+  return value.trim();
+}
+
+function optionalHttpUrl(value: unknown) {
+  if (typeof value !== "string" || !value.trim()) return "";
+  if (value.trim().length > 2048) throw new Error("The original work link is too long.");
+  let url: URL;
+  try { url = new URL(value.trim()); } catch { throw new Error("Enter a valid link to the original work."); }
+  if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("The original work link must start with http:// or https://.");
+  return url.toString();
+}
+
+export async function PATCH(request: NextRequest, { params }: { params: { slug: string } }) {
+  const secret = process.env.UPLOAD_SECRET;
+  const supplied = request.headers.get("x-upload-secret");
+  if (!secret || !supplied || supplied.length !== secret.length || !Buffer.from(supplied).equals(Buffer.from(secret))) {
+    return NextResponse.json({ error: "Upload access denied. Check the upload key configured for this site." }, { status: 401 });
+  }
+
+  try {
+    const projectSlug = params.slug;
+    if (!slugIsValid(projectSlug)) return NextResponse.json({ error: "Invalid project slug." }, { status: 400 });
+    const body = await request.json();
+    const db = await getDatabase();
+    const projects = db.collection<any>("projects");
+    const volumes = db.collection<any>("volumes");
+    const chapters = db.collection<any>("chapters");
+    const project = await projects.findOne({ slug: projectSlug });
+    if (!project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+
+    const title = requiredText(body.title, "project title", 180);
+    const description = requiredText(body.description, "project description", 2000);
+    const universe = typeof body.universe === "string" && body.universe.trim() ? body.universe.split(",").map((part: string) => part.trim()).filter(Boolean).slice(0, 10) : [];
+    const status = normalizeProjectStatus(body.status);
+    const creditOriginalWork = body.creditOriginalWork === "on" || body.creditOriginalWork === "true";
+    const originalWorkAuthor = creditOriginalWork ? requiredText(body.originalWorkAuthor, "original work author", 180) : "";
+    const originalWorkLink = originalWorkAuthor ? optionalHttpUrl(body.originalWorkLink) : "";
+    const originalWorkThroughChapter = originalWorkAuthor && typeof body.originalWorkThroughChapter === "string" ? body.originalWorkThroughChapter.trim().slice(0, 180) : "";
+
+    project.title = title;
+    project.description = description;
+    project.universe = universe;
+    if (status === "Disabled") project.disabled = true;
+    else { project.status = status; project.disabled = false; }
+    if (originalWorkAuthor) project.originalWorkAuthor = originalWorkAuthor;
+    else delete project.originalWorkAuthor;
+    if (originalWorkLink) project.originalWorkLink = originalWorkLink;
+    else delete project.originalWorkLink;
+    if (originalWorkThroughChapter) project.originalWorkThroughChapter = originalWorkThroughChapter;
+    else delete project.originalWorkThroughChapter;
+
+    let volumeMessage = "";
+    if (typeof body.volumeSlug === "string" && body.volumeSlug.trim()) {
+      const volumeSlug = body.volumeSlug.trim();
+      if (!slugIsValid(volumeSlug)) throw new Error("Volume slug must use lowercase letters, numbers, and hyphens only.");
+      const volume = await getVolume(db, project._id, volumeSlug);
+      if (!volume) throw new Error("Selected volume was not found.");
+      const volumeTitle = requiredText(body.volumeTitle, "volume title", 180);
+      const volumeDescription = typeof body.volumeDescription === "string" ? body.volumeDescription.trim().slice(0, 2000) : "";
+      await volumes.updateOne({ _id: volume._id }, { $set: { title: volumeTitle, description: volumeDescription, updatedAt: new Date() } });
+      volumeMessage = ` Volume “${volume.title}” updated.`;
+    }
+
+    let chapterMessage = "";
+    if (typeof body.chapterSlug === "string" && body.chapterSlug.trim()) {
+      const chapterVolumeSlug = typeof body.chapterVolumeSlug === "string" ? body.chapterVolumeSlug.trim() : "";
+      const chapterSlug = body.chapterSlug.trim();
+      if (!slugIsValid(chapterVolumeSlug)) throw new Error("Chapter volume slug must use lowercase letters, numbers, and hyphens only.");
+      if (!slugIsValid(chapterSlug)) throw new Error("Chapter slug must use lowercase letters, numbers, and hyphens only.");
+      const chapterTitle = requiredText(body.chapterTitle, "chapter title", 240);
+      const chapterVolume = await getVolume(db, project._id, chapterVolumeSlug);
+      if (!chapterVolume) return NextResponse.json({ error: "Selected chapter volume was not found." }, { status: 404 });
+      const result = await chapters.updateOne({ volumeId: chapterVolume._id, chapterSlug }, { $set: { title: chapterTitle, updatedAt: new Date() } });
+      if (!result.matchedCount) return NextResponse.json({ error: "Selected chapter was not found." }, { status: 404 });
+      chapterMessage = " Chapter title updated.";
+    }
+
+    project.updatedAt = new Date();
+    await projects.replaceOne({ slug: projectSlug }, project);
+    return NextResponse.json({ message: "Project settings saved." + volumeMessage + chapterMessage });
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Could not save project settings." }, { status: 400 });
+  }
+}
