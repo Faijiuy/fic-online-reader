@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, Library, Moon, Settings2, Star, Sun, Upload } from "lucide-react";
+import { BookOpen, Library, Moon, Palette, Settings2, Star, Sun, Upload } from "lucide-react";
 import { useAppearance } from "@/components/theme-provider";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -34,7 +34,7 @@ export function SiteHeader() {
           <Button type="button" variant="ghost" size="icon" className="nav-theme-toggle" aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"} title={isDark ? "Switch to light mode" : "Switch to dark mode"} onClick={() => setMode(isDark ? "light" : "dark")}>
             {isDark ? <Sun size={17}/> : <Moon size={17}/>}
           </Button>
-          <Button asChild variant="ghost" size="icon" className="nav-settings"><Link href="/settings" aria-label="Appearance settings" title="Appearance settings"><Settings2 size={17}/></Link></Button>
+          <Button asChild variant="ghost" size="icon" className="nav-settings"><Link href="/settings" aria-label="Appearance settings" title="Appearance settings"><Palette size={17}/></Link></Button>
         </nav>
       </div>
     </header>
