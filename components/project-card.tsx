@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { StoryCover } from "@/components/story-cover";
+import { statusPillClass } from "@/lib/project-status";
 import { FavoriteButton } from "@/components/favorite-button";
 
 type Props = { slug: string; title: string; description?: string; status?: string; disabled?: boolean; aiGenerated?: boolean; originalWorkAuthor?: string; originalWorkLink?: string; originalWorkThroughChapter?: string; universe?: string[] };
@@ -18,7 +19,7 @@ export function ProjectCard({ slug, title, description, status, disabled = false
   return <Card className="project-card group flex h-full flex-col overflow-hidden">
     {disabled ? <div className="project-card-cover"><StoryCover title={title} universe={universe} slug={slug}/></div> : <Link href={`/projects/${slug}`} aria-label={`Open ${title}`} className="project-card-cover"><StoryCover title={title} universe={universe} slug={slug}/></Link>}
     <CardContent className="project-card-content flex flex-1 flex-col p-5 sm:p-6">
-      {universe.length > 0 && <div className="mb-3 flex flex-wrap gap-1.5">{universe.map(value => <Badge key={value} variant="secondary" className="font-normal">{value}</Badge>)}</div>}
+      {universe.length > 0 && <div className="mb-3 flex flex-wrap gap-1.5">{universe.map(value => <Badge key={value} variant="outline" className="pill-accent font-normal">{value}</Badge>)}</div>}
       <div className="flex min-w-0 items-start gap-2">
         {disabled ? <h2 className="min-w-0 flex-1 font-editorial text-xl leading-tight sm:text-2xl">{title}</h2> : <Link href={`/projects/${slug}`} className="group/title flex min-w-0 flex-1 items-start justify-between gap-3"><h2 className="font-editorial text-xl leading-tight transition-colors group-hover/title:text-primary sm:text-2xl">{title}</h2><ArrowUpRight size={17} className="mt-1 shrink-0 text-muted-foreground transition-transform group-hover/title:-translate-y-0.5 group-hover/title:translate-x-0.5"/></Link>}
         <FavoriteButton slug={slug}/>
@@ -29,7 +30,7 @@ export function ProjectCard({ slug, title, description, status, disabled = false
         {description!.length > 180 && <Button type="button" variant="link" size="sm" onClick={() => setExpanded(value => !value)} aria-expanded={expanded} className="mt-2 h-auto w-fit justify-start p-0 text-xs">{expanded ? "Show less" : "Read synopsis"}{expanded ? <ChevronUp size={13}/> : <ChevronDown size={13}/>}</Button>}
       </> : <p className="mt-3 text-sm text-muted-foreground">A new story waiting to be explored.</p>}
       <CardFooter className="project-card-footer mt-auto flex items-center justify-between gap-3 border-t p-0 pt-4 mt-5">
-        <div className="flex flex-wrap items-center gap-1.5"><Badge variant="outline">{status || "To read"}</Badge>{aiGenerated && <Badge variant="secondary" title="This work uses AI-generated content" className="gap-1 font-normal"><Sparkles size={11} aria-hidden="true"/>AI-generated</Badge>}</div>
+        <div className="flex flex-wrap items-center gap-1.5"><Badge variant="outline" className={statusPillClass(status)}>{status || "To read"}</Badge>{aiGenerated && <Badge variant="secondary" title="This work uses AI-generated content" className="gap-1 font-normal"><Sparkles size={11} aria-hidden="true"/>AI-generated</Badge>}</div>
         {disabled ? <span className="text-xs text-muted-foreground">Hidden from reading</span> : <Button asChild variant="ghost" size="sm"><Link href={`/projects/${slug}`}>Story details <ArrowUpRight size={14}/></Link></Button>}
       </CardFooter>
     </CardContent>
