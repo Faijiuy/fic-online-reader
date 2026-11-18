@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
-import { AlertTriangle, ArrowDown, ArrowUp, ChevronDown, Eye, EyeOff, FileUp, FolderKanban, Layers3, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, ChevronDown, Eye, EyeOff, FileUp, FolderKanban, Layers3, Trash2, UploadCloud, XCircle } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select } from "@/components/ui/select";
@@ -12,8 +12,9 @@ import { PROJECT_STATUSES } from "@/lib/project-status";
 type Mode = "project" | "volume" | "chapter" | "settings" | "delete" | "order" | "visibility";
 type Chapter = { slug: string; title: string; sortOrder?: number; disabled?: boolean };
 type Volume = { slug: string; title: string; description?: string; disabled?: boolean; chapters?: Chapter[] };
-type Project = { slug: string; title: string; description?: string; universe?: string[]; status?: string; disabled?: boolean; originalWorkAuthor?: string; volumes: Volume[] };
+type Project = { slug: string; title: string; description?: string; universe?: string[]; status?: string; disabled?: boolean; originalWorkAuthor?: string; originalWorkLink?: string; originalWorkThroughChapter?: string; volumes: Volume[] };
 type DocxFile = { name: string; size: number; base64: string };
+type UploadOutcome = { fileName: string; success: boolean; detail: string };
 const MAX_DOCX_SIZE = 2_000_000;
 const MAX_DOCX_FILES = 5;
 const UPLOAD_KEY_SESSION = "fiction-reader-upload-key-session";
@@ -70,6 +71,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
   const [docxFiles, setDocxFiles] = useState<DocxFile[]>([]);
   const [createMissingVolumes, setCreateMissingVolumes] = useState(true);
   const [uploadProgress, setUploadProgress] = useState("");
+  const [uploadResult, setUploadResult] = useState<{ succeeded: number; total: number; outcomes: UploadOutcome[] } | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectSlug, setSelectedProjectSlug] = useState("");
   const [selectedVolumeSlug, setSelectedVolumeSlug] = useState("");
@@ -79,10 +81,16 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
   const [chapterTitle, setChapterTitle] = useState("");
   const [creditOriginalWork, setCreditOriginalWork] = useState(false);
   const [originalWorkAuthor, setOriginalWorkAuthor] = useState("");
+  const [originalWorkLink, setOriginalWorkLink] = useState("");
+  const [originalWorkThroughChapter, setOriginalWorkThroughChapter] = useState("");
   const [editTitle, setEditTitle] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [editUniverse, setEditUniverse] = useState("");
   const [editStatus, setEditStatus] = useState("To read");
+  const [editCreditOriginalWork, setEditCreditOriginalWork] = useState(false);
+  const [editOriginalWorkAuthor, setEditOriginalWorkAuthor] = useState("");
+  const [editOriginalWorkLink, setEditOriginalWorkLink] = useState("");
+  const [editOriginalWorkThroughChapter, setEditOriginalWorkThroughChapter] = useState("");
   const [editVolumeTitle, setEditVolumeTitle] = useState("");
   const [editVolumeDescription, setEditVolumeDescription] = useState("");
   const [editChapterVolumeSlug, setEditChapterVolumeSlug] = useState("");
@@ -136,6 +144,10 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
     setEditDescription(project.description ?? "");
     setEditUniverse(project.universe?.join(", ") ?? "");
     setEditStatus(project.disabled ? "Disabled" : project.status ?? "To read");
+    setEditCreditOriginalWork(Boolean(project.originalWorkAuthor));
+    setEditOriginalWorkAuthor(project.originalWorkAuthor ?? "");
+    setEditOriginalWorkLink(project.originalWorkLink ?? "");
+    setEditOriginalWorkThroughChapter(project.originalWorkThroughChapter ?? "");
     setSelectedVolumeSlug("");
     setEditVolumeTitle("");
     setEditVolumeDescription("");
@@ -179,7 +191,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
 
   async function moveChapter(volumeSlug: string, chapterSlug: string, direction: -1 | 1) {
     if (!secret || !selectedProjectSlug) return;
-    setBusy(true); setMessage(""); setError("");
+    setBusy(true); setMessage(""); setError(""); setUploadResult(null);
     try {
       const response = await fetch("/api/upload", {
         method: "POST",
@@ -230,15 +242,15 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
     }
     try {
       if (mode === "chapter" && docxFiles.length) {
-        const outcomes: string[] = []; const failedFiles: DocxFile[] = []; let succeeded = 0;
+        const outcomes: UploadOutcome[] = []; const failedFiles: DocxFile[] = []; let succeeded = 0;
         for (let index=0; index<docxFiles.length; index++) {
           const file=docxFiles[index]; setUploadProgress(`Uploading ${index+1}/${docxFiles.length}: ${file.name}`);
           const response=await fetch("/api/upload",{method:"POST",headers:{"Content-Type":"application/json","x-upload-secret":secret},body:JSON.stringify({...payload,action:"upload-docx-smart",docxBase64:file.base64,docxFileName:file.name,createMissingVolumes})});
           const result=await response.json();
-          if(response.ok){succeeded++;outcomes.push(`✓ ${file.name}: ${result.message||"Uploaded"}`);}
-          else { failedFiles.push(file); outcomes.push(`✕ ${file.name}: ${result.error||"Upload failed"}`); }
+          if(response.ok){succeeded++;outcomes.push({fileName:file.name,success:true,detail:result.message||"Uploaded and published."});}
+          else { failedFiles.push(file); outcomes.push({fileName:file.name,success:false,detail:result.error||"Upload failed."}); }
         }
-        setMessage(`Finished: ${succeeded} of ${docxFiles.length} files uploaded.\n${outcomes.join("\n")}`);
+        setUploadResult({succeeded,total:docxFiles.length,outcomes});
         setDocxFiles(failedFiles);setChapterSlug("");setChapterSlugEdited(false);formElement.reset();
       } else if (mode === "delete") {
         const selectedTargets = deleteSelections.map(key => {
@@ -338,7 +350,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
     </section>
 
     <div className="upload-tabs mt-8 inline-flex w-full flex-wrap gap-1 rounded-lg border bg-muted/50 p-1 sm:w-auto" role="tablist" aria-label={managementOnly ? "Management tools" : "Upload type"}>
-      {(managementOnly ? [{id:"settings" as const,title:"Edit story"},{id:"visibility" as const,title:"Hide / show"},{id:"order" as const,title:"Reorder"},{id:"delete" as const,title:"Delete"}] : [{id:"project" as const,title:"Project"},{id:"volume" as const,title:"Volume"},{id:"chapter" as const,title:"Chapter"}]).map(item=><Button key={item.id} type="button" variant="outline" role="tab" aria-selected={mode===item.id} onClick={()=>{setMode(item.id);setMessage("");setError("");}} className={`h-10 min-w-32 justify-center border-0 px-4 text-sm ${mode===item.id?"bg-background text-foreground shadow-sm":"bg-transparent text-muted-foreground hover:bg-background/70 hover:text-foreground"}`}>{item.title}</Button>)}
+      {(managementOnly ? [{id:"settings" as const,title:"Edit story"},{id:"visibility" as const,title:"Hide / show"},{id:"order" as const,title:"Reorder"},{id:"delete" as const,title:"Delete"}] : [{id:"project" as const,title:"Project"},{id:"volume" as const,title:"Volume"},{id:"chapter" as const,title:"Chapter"}]).map(item=><Button key={item.id} type="button" variant="outline" role="tab" aria-selected={mode===item.id} onClick={()=>{setMode(item.id);setMessage("");setError("");setUploadResult(null);}} className={`h-10 min-w-32 justify-center border-0 px-4 text-sm ${mode===item.id?"bg-background text-foreground shadow-sm":"bg-transparent text-muted-foreground hover:bg-background/70 hover:text-foreground"}`}>{item.title}</Button>)}
     </div>
 
     <form key={mode} onSubmit={submit} className="upload-form mt-4 space-y-6 rounded-xl border bg-card p-5 shadow-sm sm:p-7">
@@ -348,7 +360,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
         <div><label className={label}>Description</label><Textarea name="description" required maxLength={2000} rows={3} className={field} placeholder="A short description of this project."/></div>
         <div><label className={label}>Universe / fandoms (optional)</label><Input name="universe" className={field} placeholder="Resident Evil, Avengers"/></div>
         <div><label className={label}>Project status</label><Select name="status" defaultValue="To read" className={field}>{PROJECT_STATUSES.map(status=><option key={status} value={status}>{status}</option>)}</Select><p className="mt-1 text-xs text-[var(--app-muted)]">Choose the story’s current progress. You can change it later in Edit story.</p></div>
-        <div className="space-y-3 rounded-lg border border-[var(--app-border)] p-4"><label className="flex items-start gap-3 text-sm text-[var(--app-fg)]"><Checkbox checked={creditOriginalWork} onChange={e=>{setCreditOriginalWork(e.target.checked);if(!e.target.checked)setOriginalWorkAuthor("");}}/><span>Credit the original work’s author</span></label>{creditOriginalWork&&<div><label className={label}>Original author name</label><Input name="originalWorkAuthor" required maxLength={180} value={originalWorkAuthor} onChange={e=>setOriginalWorkAuthor(e.target.value)} className={field} placeholder="Enter the original author’s name"/></div>}<p className="text-xs text-[var(--app-muted)]">This credit will appear on the project page.</p></div>
+        <div className="space-y-3 rounded-lg border border-[var(--app-border)] p-4"><label className="flex items-start gap-3 text-sm text-[var(--app-fg)]"><Checkbox checked={creditOriginalWork} onChange={e=>{setCreditOriginalWork(e.target.checked);if(!e.target.checked){setOriginalWorkAuthor("");setOriginalWorkLink("");setOriginalWorkThroughChapter("");}}}/><span>Credit the original work’s author</span></label>{creditOriginalWork&&<><div><label className={label}>Original author name</label><Input name="originalWorkAuthor" required maxLength={180} value={originalWorkAuthor} onChange={e=>setOriginalWorkAuthor(e.target.value)} className={field} placeholder="Enter the original author’s name"/></div><div><label className={label}>Link to original work (optional)</label><Input name="originalWorkLink" type="url" maxLength={2048} value={originalWorkLink} onChange={e=>setOriginalWorkLink(e.target.value)} className={field} placeholder="https://…"/></div><div><label className={label}>Original work used through</label><Input name="originalWorkThroughChapter" maxLength={180} value={originalWorkThroughChapter} onChange={e=>setOriginalWorkThroughChapter(e.target.value)} className={field} placeholder="e.g. Chapter 12"/><p className="mt-1 text-xs text-[var(--app-muted)]">Optional. This appears with the attribution on the project page.</p></div></>}<p className="text-xs text-[var(--app-muted)]">This credit will appear on the project page.</p></div>
       </>}
       {mode === "volume" && <>
         <div><label className={label}>Project</label><Select name="projectSlug" required className={field} value={selectedProjectSlug} onChange={e=>{setSelectedProjectSlug(e.target.value);setSelectedVolumeSlug("");}}><option value="">Choose a project</option>{projects.map(p=><option key={p.slug} value={p.slug}>{p.title}</option>)}</Select><p className="mt-1 text-xs text-zinc-500">Project list refreshes automatically after creation.</p></div>
@@ -357,13 +369,14 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
       </>}
 
       {mode === "settings" && <>
-        <div><label className={label}>Project to edit</label><Select name="projectSlug" required className={field} value={selectedProjectSlug} onChange={e=>{const slug=e.target.value;const project=projects.find(item=>item.slug===slug);setSelectedProjectSlug(slug);setSelectedVolumeSlug("");setEditTitle(project?.title??"");setEditDescription(project?.description??"");setEditUniverse(project?.universe?.join(", ")??"");setEditStatus(project?.disabled?"Disabled":project?.status??"To read");setEditVolumeTitle("");setEditVolumeDescription("");setEditChapterVolumeSlug("");setEditChapterSlug("");setEditChapterTitle("");}}><option value="">Choose a project</option>{projects.map(item=><option key={item.slug} value={item.slug}>{item.title}{item.disabled?" (Disabled)":""}</option>)}</Select></div>
+        <div><label className={label}>Project to edit</label><Select name="projectSlug" required className={field} value={selectedProjectSlug} onChange={e=>{const slug=e.target.value;const project=projects.find(item=>item.slug===slug);setSelectedProjectSlug(slug);setSelectedVolumeSlug("");setEditTitle(project?.title??"");setEditDescription(project?.description??"");setEditUniverse(project?.universe?.join(", ")??"");setEditStatus(project?.disabled?"Disabled":project?.status??"To read");setEditCreditOriginalWork(Boolean(project?.originalWorkAuthor));setEditOriginalWorkAuthor(project?.originalWorkAuthor??"");setEditOriginalWorkLink(project?.originalWorkLink??"");setEditOriginalWorkThroughChapter(project?.originalWorkThroughChapter??"");setEditVolumeTitle("");setEditVolumeDescription("");setEditChapterVolumeSlug("");setEditChapterSlug("");setEditChapterTitle("");}}><option value="">Choose a project</option>{projects.map(item=><option key={item.slug} value={item.slug}>{item.title}{item.disabled?" (Disabled)":""}</option>)}</Select></div>
         <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4 space-y-4 sm:p-5">
           <div><p className="text-base font-semibold text-[var(--app-fg)]">Project details</p><p className="mt-1 text-xs text-[var(--app-muted)]">Title, description, fandoms and progress status.</p></div>
           <div><label className={label}>Project title</label><Input name="title" required maxLength={180} value={editTitle} onChange={e=>setEditTitle(e.target.value)} className={field} disabled={!selectedProjectSlug}/></div>
           <div><label className={label}>Description</label><Textarea name="description" required maxLength={2000} rows={5} value={editDescription} onChange={e=>setEditDescription(e.target.value)} className={field} disabled={!selectedProjectSlug}/></div>
           <div><label className={label}>Universe / fandoms</label><Input name="universe" value={editUniverse} onChange={e=>setEditUniverse(e.target.value)} className={field} placeholder="Comma-separated fandoms" disabled={!selectedProjectSlug}/></div>
           <div><label className={label}>Status</label><Select name="status" value={editStatus} onChange={e=>setEditStatus(e.target.value)} className={field} disabled={!selectedProjectSlug}>{Array.from(new Set([...PROJECT_STATUSES, ...(editStatus && !PROJECT_STATUSES.includes(editStatus as typeof PROJECT_STATUSES[number]) ? [editStatus] : [])])).map(status=><option key={status} value={status}>{status}</option>)}</Select><p className="mt-1 text-xs text-[var(--app-muted)]">Existing custom status values remain available.</p></div>
+          <div className="space-y-3 rounded-lg border border-[var(--app-border)] p-4"><label className="flex items-start gap-3 text-sm text-[var(--app-fg)]"><Checkbox name="creditOriginalWork" checked={editCreditOriginalWork} disabled={!selectedProjectSlug} onChange={e=>{setEditCreditOriginalWork(e.target.checked);if(!e.target.checked){setEditOriginalWorkAuthor("");setEditOriginalWorkLink("");setEditOriginalWorkThroughChapter("");}}}/><span>Credit the original work’s author</span></label>{editCreditOriginalWork&&<><div><label className={label}>Original author name</label><Input name="originalWorkAuthor" required maxLength={180} value={editOriginalWorkAuthor} onChange={e=>setEditOriginalWorkAuthor(e.target.value)} className={field} disabled={!selectedProjectSlug} placeholder="Enter the original author’s name"/></div><div><label className={label}>Link to original work (optional)</label><Input name="originalWorkLink" type="url" maxLength={2048} value={editOriginalWorkLink} onChange={e=>setEditOriginalWorkLink(e.target.value)} className={field} disabled={!selectedProjectSlug} placeholder="https://…"/></div><div><label className={label}>Original work used through</label><Input name="originalWorkThroughChapter" maxLength={180} value={editOriginalWorkThroughChapter} onChange={e=>setEditOriginalWorkThroughChapter(e.target.value)} className={field} disabled={!selectedProjectSlug} placeholder="e.g. Chapter 12"/></div></>}<p className="text-xs text-[var(--app-muted)]">This credit, link and source boundary appear on the project page.</p></div>
         </div>
         <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4 space-y-4 sm:p-5">
           <div><p className="text-base font-semibold text-[var(--app-fg)]">Volume details <span className="font-normal text-[var(--app-muted)]">(optional)</span></p><p className="mt-1 text-xs text-[var(--app-muted)]">Rename a volume or update its description.</p></div>
@@ -390,17 +403,25 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
           {projects.map(project=>{
             const projectKey=`project|${project.slug}`;
             return <div key={project.slug} className="rounded-lg border p-3">
-              <label className="flex cursor-pointer items-center gap-3"><Checkbox checked={visibilitySelections.includes(projectKey)} onChange={e=>setVisibilitySelections(current=>e.target.checked?[...new Set([...current,projectKey])]:current.filter(key=>key!==projectKey))}/><span className="min-w-0 flex-1 truncate text-sm font-medium">{project.title}</span><span className={`rounded-full px-2 py-0.5 text-[10px] ${project.disabled?"bg-amber-500/15 text-amber-700":"bg-emerald-500/10 text-emerald-700"}`}>{project.disabled?"Disabled":"Visible"}</span></label>
-              <div className="mt-3 space-y-2 border-l pl-4">{project.volumes.map(volume=>{
+              <div className="flex items-center gap-3">
+                <Checkbox checked={visibilitySelections.includes(projectKey)} aria-label={`Select project ${project.title}`} onChange={e=>setVisibilitySelections(current=>e.target.checked?[...new Set([...current,projectKey])]:current.filter(key=>key!==projectKey))}/>
+                <details className="delete-tree-group min-w-0 flex-1">
+                  <summary className="flex cursor-pointer items-center gap-2 text-sm font-medium text-[var(--app-fg)]"><span className="min-w-0 flex-1 truncate">{project.title}</span><span className={`rounded-full px-2 py-0.5 text-[10px] ${project.disabled?"bg-amber-500/15 text-amber-700":"bg-emerald-500/10 text-emerald-700"}`}>{project.disabled?"Disabled":"Visible"}</span><ChevronDown className="delete-tree-chevron h-4 w-4 shrink-0 text-muted-foreground"/></summary>
+                  <div className="mt-3 space-y-2 border-l pl-3">{project.volumes.map(volume=>{
                 const volumeKey=`volume|${project.slug}|${volume.slug}`;
-                return <div key={volume.slug}>
-                  <label className="flex cursor-pointer items-center gap-3"><Checkbox checked={visibilitySelections.includes(volumeKey)} onChange={e=>setVisibilitySelections(current=>e.target.checked?[...new Set([...current,volumeKey])]:current.filter(key=>key!==volumeKey))}/><span className="min-w-0 flex-1 truncate text-sm">{volume.title}</span><span className="text-[10px] text-[var(--app-muted)]">{volume.disabled?"Disabled":"Visible"}</span></label>
-                  <div className="ml-4 mt-1 space-y-1 border-l pl-4">{(volume.chapters??[]).map(chapter=>{
+                return <div key={volume.slug} className="flex items-start gap-3">
+                  <Checkbox checked={visibilitySelections.includes(volumeKey)} aria-label={`Select volume ${volume.title}`} onChange={e=>setVisibilitySelections(current=>e.target.checked?[...new Set([...current,volumeKey])]:current.filter(key=>key!==volumeKey))}/>
+                  <details className="delete-tree-group min-w-0 flex-1">
+                    <summary className="flex cursor-pointer items-center gap-2 py-0.5 text-sm text-[var(--app-fg)]"><span className="min-w-0 flex-1 truncate">{volume.title}</span><span className="text-[10px] text-[var(--app-muted)]">{volume.disabled?"Disabled":"Visible"}</span><ChevronDown className="delete-tree-chevron h-4 w-4 shrink-0 text-muted-foreground"/></summary>
+                    <div className="ml-2 mt-1 space-y-1 border-l pl-3">{(volume.chapters??[]).map(chapter=>{
                     const chapterKey=`chapter|${project.slug}|${volume.slug}|${chapter.slug}`;
-                    return <label key={chapter.slug} className="flex cursor-pointer items-center gap-3 py-1"><Checkbox checked={visibilitySelections.includes(chapterKey)} onChange={e=>setVisibilitySelections(current=>e.target.checked?[...new Set([...current,chapterKey])]:current.filter(key=>key!==chapterKey))}/><span className="min-w-0 flex-1 truncate text-xs">{chapter.title}</span><span className="text-[10px] text-[var(--app-muted)]">{chapter.disabled?"Disabled":"Visible"}</span></label>;
+                    return <label key={chapter.slug} className="flex cursor-pointer items-center gap-3 rounded py-1 text-xs text-[var(--app-muted)] hover:bg-muted/50"><Checkbox checked={visibilitySelections.includes(chapterKey)} onChange={e=>setVisibilitySelections(current=>e.target.checked?[...new Set([...current,chapterKey])]:current.filter(key=>key!==chapterKey))}/><span className="min-w-0 flex-1 truncate">{chapter.title}</span><span className="text-[10px]">{chapter.disabled?"Disabled":"Visible"}</span></label>;
                   })}</div>
+                  </details>
                 </div>;
               })}</div>
+                </details>
+              </div>
             </div>;
           })}
           {!projects.length&&<p className="text-sm text-[var(--app-muted)]">No projects found.</p>}
@@ -481,7 +502,17 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
         <div><label className={label}>Or paste chapter Markdown</label><Textarea value={markdown} onChange={e=>{setMarkdown(e.target.value);setDocxFiles([]);}} rows={12} className={field+" font-mono text-sm leading-6"} placeholder="# Chapter title&#10;&#10;Your chapter text..."/><p className="mt-1 text-xs text-zinc-500">{markdown.trim()?markdown.trim().split(/\s+/).filter(Boolean).length.toLocaleString()+" words": "Markdown is saved as a published chapter."}</p></div>
       </>}
       {error&&<p role="alert" className="border border-red-500/30 bg-red-500/5 p-3 text-sm text-red-500">{error}</p>}
-      {message&&<p role="status" className="whitespace-pre-line border border-emerald-500/30 bg-emerald-500/5 p-3 text-sm text-emerald-600">{message}</p>}
+      {uploadResult&&<section role="status" aria-live="polite" className="overflow-hidden rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] shadow-sm">
+        <div className="flex items-start gap-3 border-b border-[var(--app-border)] bg-[var(--app-soft)] px-4 py-4 sm:px-5">
+          <span className={`mt-0.5 rounded-full p-2 ${uploadResult.succeeded===uploadResult.total?"bg-emerald-500/10 text-[var(--app-accent)]":"bg-amber-500/10 text-amber-600"}`}>{uploadResult.succeeded===uploadResult.total?<CheckCircle2 size={20}/>:<UploadCloud size={20}/>}</span>
+          <div className="min-w-0"><h2 className="font-medium text-[var(--app-fg)]">{uploadResult.succeeded===uploadResult.total?"Upload complete":"Upload finished"}</h2><p className="mt-1 text-xs text-[var(--app-muted)]">{uploadResult.succeeded} of {uploadResult.total} {uploadResult.total===1?"file":"files"} uploaded successfully</p></div>
+        </div>
+        <ul className="space-y-2 p-3 sm:p-4">{uploadResult.outcomes.map((outcome,index)=><li key={`${outcome.fileName}-${index}`} className="flex min-w-0 items-start gap-3 rounded-lg border border-[var(--app-border)] bg-[var(--app-bg)] p-3">
+          {outcome.success?<CheckCircle2 size={17} className="mt-0.5 shrink-0 text-[var(--app-accent)]"/>:<XCircle size={17} className="mt-0.5 shrink-0 text-red-500"/>}
+          <div className="min-w-0 flex-1"><p className="break-words text-sm font-medium text-[var(--app-fg)]">{outcome.fileName}</p><p className={`mt-1 break-words text-xs leading-5 ${outcome.success?"text-[var(--app-muted)]":"text-red-500"}`}>{outcome.detail}</p></div>
+        </li>)}</ul>
+      </section>}
+      {message&&<div role="status" className="flex items-start gap-3 rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-4 text-sm text-[var(--app-accent)]"><CheckCircle2 size={18} className="mt-0.5 shrink-0"/><p>{message}</p></div>}
       {mode !== "order" && mode !== "visibility" && <Button type="submit" disabled={busy||!secret||(mode==="chapter"&&!markdown.trim()&&!docxFiles.length)||(mode==="settings"&&!selectedProjectSlug)||(mode==="delete"&&(!deleteSelections.length||deleteConfirmation!=="DELETE"))} variant={mode==="delete"?"destructive":"default"} className="h-11 w-full text-sm font-semibold">{busy?"Saving to MongoDB…":mode==="project"?"Create project":mode==="volume"?"Add volume":mode==="settings"?"Save settings":mode==="delete"?"Delete selected permanently":docxFiles.length?"Upload and split "+docxFiles.length+" DOCX files":"Upload and publish chapter"}</Button>}
     </form>
     <p className="mt-5 text-xs leading-5 text-zinc-500">DOCX uploads allow up to 5 files per session, 2 MB each (10 MB total); each file is sent separately. Project and chapter changes are saved in MongoDB and appear in the library immediately.</p>

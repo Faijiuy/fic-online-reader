@@ -8,14 +8,19 @@ import { getProjectWithVolumes, getProjectsWithVolumes, getVolume } from "@/lib/
 export async function readContentResource(filePath: string): Promise<string | null> {
   const db = await getDatabase();
 
-  if (filePath === "content/projects.json") {
-    const projects = await db.collection("projects").find({ disabled: { $ne: true } }, { projection: { slug: 1, title: 1, description: 1, universe: 1, status: 1, createdAt: 1, _id: 0 } }).sort({ _id: 1 }).toArray();
+  if (filePath === "content/projects.json" || filePath === "content/library-projects.json") {
+    const includeDisabled = filePath === "content/library-projects.json";
+    const projects = await db.collection("projects").find(includeDisabled ? {} : { disabled: { $ne: true } }, { projection: { slug: 1, title: 1, description: 1, universe: 1, status: 1, originalWorkAuthor: 1, originalWorkLink: 1, originalWorkThroughChapter: 1, createdAt: 1, disabled: 1, _id: 0 } }).sort({ _id: 1 }).toArray();
     return JSON.stringify({ projects });
   }
 
   const projectMatch = filePath.match(/^content\/projects\/([a-z0-9-]+)\/project\.json$/);
   if (projectMatch) {
-    const project = await getProjectWithVolumes(db, projectMatch[1]);
+    // Keep disabled volumes and chapters in the story outline so readers can
+    // see the full structure. A disabled project itself remains unavailable.
+    const projectRecord = await db.collection("projects").findOne({ slug: projectMatch[1], disabled: { $ne: true } }, { projection: { _id: 1 } });
+    if (!projectRecord) return null;
+    const project = await getProjectWithVolumes(db, projectMatch[1], true);
     return project ? JSON.stringify(project) : null;
   }
 

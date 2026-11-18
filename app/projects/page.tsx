@@ -2,11 +2,11 @@ import { readContentResource } from "@/lib/content-reader";
 import { ProjectLibrary } from "@/components/project-library";
 import { Badge } from "@/components/ui/badge";
 
-type Project = { slug: string; title: string; description?: string; status?: string; universe?: string[] };
+type Project = { slug: string; title: string; description?: string; status?: string; disabled?: boolean; originalWorkAuthor?: string; originalWorkLink?: string; universe?: string[] };
 export const dynamic = "force-dynamic";
 
 export default async function ProjectsPage() {
-  const raw = await readContentResource("content/projects.json");
+  const raw = await readContentResource("content/library-projects.json");
   const data = raw ? JSON.parse(raw) as { projects: Project[] } : { projects: [] };
   const projects = data.projects ?? [];
   return <main className="collection-page">

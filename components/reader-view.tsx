@@ -97,7 +97,7 @@ export default function ReaderView(props: Props) {
     </div>
 
     <Sheet open={tocOpen} onOpenChange={setTocOpen}>
-      <SheetContent side="left" className="reader-sheet" overlayClassName="reader-sheet-overlay" style={{ backgroundColor: settings.theme === "night" ? "#11110f" : settings.theme === "sepia" ? "#F2EBD9" : "#FAF8F5", color: settings.theme === "night" ? "#e5e1d8" : settings.theme === "sepia" ? "#2C241B" : "#1C1B18", borderColor: settings.theme === "night" ? "#25241f" : settings.theme === "sepia" ? "#DFD5BE" : "#E6E2D8" }}>
+      <SheetContent side="left" className={`reader-sheet reader-sheet-theme-${settings.theme}`} overlayClassName="reader-sheet-overlay">
         <SheetHeader className="reader-sheet-header"><div><span className="reader-eyebrow">STORY GUIDE</span><SheetTitle className="reader-sheet-title">{projectTitle}</SheetTitle></div></SheetHeader>
         <SheetDescription className="sr-only">Chapter list and story information for {projectTitle}.</SheetDescription>
         <div className="reader-sheet-info"><p>{volumeTitle}</p><span>{wordCount.toLocaleString()} words in this chapter</span>{tags.length > 0 && <div className="reader-tags">{tags.map(tag => <span key={tag}>{tag}</span>)}</div>}</div>

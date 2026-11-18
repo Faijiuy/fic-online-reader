@@ -19,6 +19,15 @@ function requiredText(value: unknown, label: string, max = 3000): string {
   if (typeof value !== "string" || !value.trim() || value.length > max) throw new Error("Please provide a valid " + label + ".");
   return value.trim();
 }
+function optionalHttpUrl(value: unknown): string {
+  if (typeof value !== "string" || !value.trim()) return "";
+  const input = value.trim();
+  if (input.length > 2048) throw new Error("The original work link is too long.");
+  let url: URL;
+  try { url = new URL(input); } catch { throw new Error("Enter a valid link to the original work."); }
+  if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("The original work link must start with http:// or https://.");
+  return url.toString();
+}
 function wordCount(value: string) {
   return value.trim().split(/\s+/).filter(Boolean).length;
 }
@@ -189,6 +198,13 @@ export async function POST(request: NextRequest) {
     const volumes = db.collection<any>("volumes");
     const chapters = db.collection<any>("chapters");
 
+    if (action === "mark-project-complete") {
+      const projectSlug = slugOrThrow(body.projectSlug, "Project slug");
+      const result = await projects.updateOne({ slug: projectSlug, disabled: { $ne: true } }, { $set: { status: "Completed", updatedAt: new Date() } });
+      if (!result.matchedCount) return NextResponse.json({ error: "Project not found or is disabled." }, { status: 404 });
+      return NextResponse.json({ message: "Project marked as completed." });
+    }
+
     if (action === "move-chapter") {
       const projectSlug = slugOrThrow(body.projectSlug, "Project slug");
       const volumeSlug = slugOrThrow(body.volumeSlug, "Volume slug");
@@ -219,11 +235,13 @@ export async function POST(request: NextRequest) {
       const description = requiredText(body.description, "project description", 2000);
       const universe = typeof body.universe === "string" && body.universe.trim() ? body.universe.split(",").map((part: string) => part.trim()).filter(Boolean).slice(0, 10) : [];
       const originalWorkAuthor = typeof body.originalWorkAuthor === "string" ? body.originalWorkAuthor.trim().slice(0, 180) : "";
+      const originalWorkLink = originalWorkAuthor ? optionalHttpUrl(body.originalWorkLink) : "";
+      const originalWorkThroughChapter = originalWorkAuthor && typeof body.originalWorkThroughChapter === "string" ? body.originalWorkThroughChapter.trim().slice(0, 180) : "";
       if (await projects.findOne({ slug })) return NextResponse.json({ error: "A project with this slug already exists." }, { status: 409 });
       const requestedStatus = normalizeProjectStatus(body.status);
       const disabled = requestedStatus === "Disabled";
       const status = disabled ? "To read" : requestedStatus;
-      await projects.insertOne({ slug, title, description, universe, status, disabled, ...(originalWorkAuthor ? { originalWorkAuthor } : {}), volumes: [], createdAt: new Date(), updatedAt: new Date() });
+      await projects.insertOne({ slug, title, description, universe, status, disabled, ...(originalWorkAuthor ? { originalWorkAuthor } : {}), ...(originalWorkLink ? { originalWorkLink } : {}), ...(originalWorkThroughChapter ? { originalWorkThroughChapter } : {}), volumes: [], createdAt: new Date(), updatedAt: new Date() });
       return NextResponse.json({ message: "Project “" + title + "” created." });
     }
 
@@ -235,9 +253,19 @@ export async function POST(request: NextRequest) {
       const description = requiredText(body.description, "project description", 2000);
       const universe = typeof body.universe === "string" && body.universe.trim() ? body.universe.split(",").map((part: string) => part.trim()).filter(Boolean).slice(0, 10) : [];
       const status = normalizeProjectStatus(body.status);
+      const creditOriginalWork = body.creditOriginalWork === "on" || body.creditOriginalWork === "true";
+      const originalWorkAuthor = creditOriginalWork ? requiredText(body.originalWorkAuthor, "original work author", 180) : "";
+      const originalWorkLink = originalWorkAuthor ? optionalHttpUrl(body.originalWorkLink) : "";
+      const originalWorkThroughChapter = originalWorkAuthor && typeof body.originalWorkThroughChapter === "string" ? body.originalWorkThroughChapter.trim().slice(0, 180) : "";
       project.title = title; project.description = description; project.universe = universe;
       if (status === "Disabled") project.disabled = true;
       else { project.status = status; project.disabled = false; }
+      if (originalWorkAuthor) project.originalWorkAuthor = originalWorkAuthor;
+      else delete project.originalWorkAuthor;
+      if (originalWorkLink) project.originalWorkLink = originalWorkLink;
+      else delete project.originalWorkLink;
+      if (originalWorkThroughChapter) project.originalWorkThroughChapter = originalWorkThroughChapter;
+      else delete project.originalWorkThroughChapter;
       let volumeMessage = "";
       if (typeof body.volumeSlug === "string" && body.volumeSlug.trim()) {
         const volumeSlug = slugOrThrow(body.volumeSlug, "Volume slug");
