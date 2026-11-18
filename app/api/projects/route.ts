@@ -29,11 +29,12 @@ export async function POST(request: NextRequest) {
     const originalWorkAuthor = typeof body.originalWorkAuthor === "string" ? body.originalWorkAuthor.trim().slice(0, 180) : "";
     const originalWorkLink = originalWorkAuthor ? optionalHttpUrl(body.originalWorkLink) : "";
     const originalWorkThroughChapter = originalWorkAuthor && typeof body.originalWorkThroughChapter === "string" ? body.originalWorkThroughChapter.trim().slice(0, 180) : "";
+    const aiGenerated = body.aiGenerated === "on" || body.aiGenerated === "true" || body.aiGenerated === true;
     if (await projects.findOne({ slug })) return NextResponse.json({ error: "A project with this slug already exists." }, { status: 409 });
     const requestedStatus = normalizeProjectStatus(body.status);
     const disabled = requestedStatus === "Disabled";
     const status = disabled ? "To read" : requestedStatus;
-    await projects.insertOne({ slug, title, description, universe, status, disabled, ...(originalWorkAuthor ? { originalWorkAuthor } : {}), ...(originalWorkLink ? { originalWorkLink } : {}), ...(originalWorkThroughChapter ? { originalWorkThroughChapter } : {}), volumes: [], createdAt: new Date(), updatedAt: new Date() });
+    await projects.insertOne({ slug, title, description, universe, status, disabled, ...(aiGenerated ? { aiGenerated: true } : {}), ...(originalWorkAuthor ? { originalWorkAuthor } : {}), ...(originalWorkLink ? { originalWorkLink } : {}), ...(originalWorkThroughChapter ? { originalWorkThroughChapter } : {}), volumes: [], createdAt: new Date(), updatedAt: new Date() });
     return NextResponse.json({ message: "Project “" + title + "” created." }, { status: 201 });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Could not create project." }, { status: 400 });

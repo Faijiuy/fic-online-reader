@@ -51,11 +51,15 @@ export async function PATCH(request: NextRequest, { params }: { params: { slug: 
     const originalWorkLink = originalWorkAuthor ? optionalHttpUrl(body.originalWorkLink) : "";
     const originalWorkThroughChapter = originalWorkAuthor && typeof body.originalWorkThroughChapter === "string" ? body.originalWorkThroughChapter.trim().slice(0, 180) : "";
 
+    const aiGenerated = body.aiGenerated === "on" || body.aiGenerated === "true" || body.aiGenerated === true;
+
     project.title = title;
     project.description = description;
     project.universe = universe;
     if (status === "Disabled") project.disabled = true;
     else { project.status = status; project.disabled = false; }
+    if (aiGenerated) project.aiGenerated = true;
+    else delete project.aiGenerated;
     if (originalWorkAuthor) project.originalWorkAuthor = originalWorkAuthor;
     else delete project.originalWorkAuthor;
     if (originalWorkLink) project.originalWorkLink = originalWorkLink;

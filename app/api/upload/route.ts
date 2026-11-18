@@ -127,9 +127,12 @@ function splitDocxIntoVolumeGroups(paragraphs: string[], fallbackVolumeSlug: str
   const groups: Group[] = [];
   let active: Group = { volumeTitle: "", volumeNumber: null, chapters: [] };
   let current: { number: number; title: string; paragraphs: string[] } | null = null;
+  const hasVolumeHeading = paragraphs.some(paragraph => /^\s*VOLUME\s+([0-9]+|[IVXLCDM]+)\s*(?:[—–:-]\s*(.*))?\s*$/i.test(paragraph));
   const finishChapter = () => {
     if (!current) return;
-    active.chapters.push({ number: current.number, title: current.title, markdown: "# Chapter " + current.number + (current.title ? " — " + current.title : "") + "\n\n" + current.paragraphs.join("\n\n") + "\n" });
+    // Bodyless "CHAPTER n" lines above the first VOLUME heading are a table of contents, not chapters.
+    const tableOfContentsEntry = hasVolumeHeading && !active.volumeTitle && current.paragraphs.length === 0;
+    if (!tableOfContentsEntry) active.chapters.push({ number: current.number, title: current.title, markdown: "# Chapter " + current.number + (current.title ? " — " + current.title : "") + "\n\n" + current.paragraphs.join("\n\n") + "\n" });
     current = null;
   };
   const finishGroup = () => { finishChapter(); if (active.chapters.length) groups.push(active); };
@@ -155,7 +158,8 @@ function splitDocxIntoVolumeGroups(paragraphs: string[], fallbackVolumeSlug: str
   if (!groups.length) throw new Error("No chapter headings were detected.");
   if (groups.some(group => new Set(group.chapters.map(chapter => chapter.number)).size !== group.chapters.length)) throw new Error("Duplicate chapter numbers were detected within a volume.");
   if (groups.some(group => !group.volumeTitle)) {
-    if (groups.length > 1) throw new Error("Some chapters appear before the first VOLUME heading.");
+    // Chapters before the first VOLUME heading go to the fallback volume (selected, or detected from the filename).
+    if (groups.length > 1 && !fallbackVolumeSlug) throw new Error("Some chapters appear before the first VOLUME heading. Select a fallback volume, or add a VOLUME heading above them.");
     groups[0].volumeTitle = fallbackVolumeSlug;
   }
   return groups;

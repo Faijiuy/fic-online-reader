@@ -763,3 +763,18 @@ body:has(.fic-reader) { padding-top: 0; }
 .project-library-filters:focus-within { border-color: color-mix(in srgb, var(--app-accent) 65%, var(--app-border)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--app-accent) 14%, transparent); }
 .upload-page .upload-tabs [aria-selected="true"] { color: var(--app-accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--app-accent) 34%, transparent); }
 body { accent-color: var(--app-accent); }
+
+/* Project pills: universe + AI-generated follow the accent; status has its own color. */
+.pill-accent, .pill-status {
+  --pill: var(--app-accent);
+  border-color: color-mix(in srgb, var(--pill) 38%, transparent);
+  background: color-mix(in srgb, var(--pill) 14%, transparent);
+  color: color-mix(in srgb, var(--pill) 72%, var(--app-fg));
+}
+.pill-status { --pill: var(--app-muted); }
+.pill-status-to-read { --pill: #6b84a3; }
+.pill-status-planning { --pill: #8f6fd0; }
+.pill-status-in-progress { --pill: #2f8fd0; }
+.pill-status-on-hiatus { --pill: #d68a14; }
+.pill-status-completed { --pill: #2f9d68; }
+.pill-status-disabled { --pill: #c4524b; }
