@@ -1,0 +1,33 @@
+// Shared by the client store and the /api/reader-state route (no "use client").
+export const ACCENTS = ["gold", "rose", "blue", "emerald", "violet", "coral", "tangerine", "teal", "indigo", "magenta", "sky", "cobalt", "yellow", "orange", "lime", "forest"] as const;
+export type Accent = (typeof ACCENTS)[number];
+export type ThemeMode = "light" | "dark" | "system";
+export type ReaderTheme = "auto" | "paper" | "sepia" | "night";
+export type ReaderFont = "serif" | "sans";
+export type ReaderWidth = "narrow" | "standard" | "wide";
+export type ReaderSettings = { theme: ReaderTheme; font: ReaderFont; fontSize: number; lineHeight: number; paragraphSpace: number; width: ReaderWidth };
+export type Preferences = { mode: ThemeMode; accent: Accent; reader: ReaderSettings };
+
+export const DEFAULT_READER_SETTINGS: ReaderSettings = { theme: "auto", font: "serif", fontSize: 20, lineHeight: 1.85, paragraphSpace: 1.5, width: "standard" };
+export const DEFAULT_PREFERENCES: Preferences = { mode: "dark", accent: "gold", reader: DEFAULT_READER_SETTINGS };
+
+const LINE_HEIGHTS = [1.55, 1.7, 1.85, 2, 2.1];
+const PARAGRAPH_SPACES = [1, 1.25, 1.45, 1.7, 2];
+
+export function sanitizePreferences(raw: unknown): Preferences {
+  const value = (raw && typeof raw === "object" ? raw : {}) as Partial<Preferences> & { reader?: Partial<ReaderSettings> };
+  const reader = (value.reader && typeof value.reader === "object" ? value.reader : {}) as Partial<ReaderSettings>;
+  const d = DEFAULT_READER_SETTINGS;
+  return {
+    mode: value.mode === "light" || value.mode === "dark" || value.mode === "system" ? value.mode : DEFAULT_PREFERENCES.mode,
+    accent: ACCENTS.includes(value.accent as Accent) ? (value.accent as Accent) : DEFAULT_PREFERENCES.accent,
+    reader: {
+      theme: reader.theme === "paper" || reader.theme === "sepia" || reader.theme === "night" ? reader.theme : "auto",
+      font: reader.font === "sans" ? "sans" : "serif",
+      fontSize: Math.min(28, Math.max(16, Number(reader.fontSize) || d.fontSize)),
+      lineHeight: LINE_HEIGHTS.includes(Number(reader.lineHeight)) ? Number(reader.lineHeight) : d.lineHeight,
+      paragraphSpace: PARAGRAPH_SPACES.includes(Number(reader.paragraphSpace)) ? Number(reader.paragraphSpace) : d.paragraphSpace,
+      width: reader.width === "narrow" || reader.width === "wide" ? reader.width : "standard"
+    }
+  };
+}
