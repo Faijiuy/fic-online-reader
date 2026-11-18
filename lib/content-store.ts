@@ -8,6 +8,7 @@ export type StoredChapter = {
   markdown: string;
   wordCount?: number;
   published?: boolean;
+  disabled?: boolean;
   sortOrder?: number;
   authorNotes?: string;
   tags?: string[];
