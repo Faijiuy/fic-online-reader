@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, Library, Moon, Palette, Settings2, Star, Sun, Upload } from "lucide-react";
+import { BookOpen, Library, Menu, Moon, Palette, Settings2, Star, Sun, Upload } from "lucide-react";
 import { useAppearance } from "@/components/theme-provider";
 import { Button } from "@/components/ui/button";
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 
 const links = [
@@ -35,13 +36,20 @@ export function SiteHeader() {
             {isDark ? <Sun size={17}/> : <Moon size={17}/>}
           </Button>
           <Button asChild variant="ghost" size="icon" className="nav-settings"><Link href="/settings" aria-label="Appearance settings" title="Appearance settings"><Palette size={17}/></Link></Button>
+          <Sheet>
+            <SheetTrigger asChild><Button type="button" variant="ghost" size="icon" className="nav-menu-trigger" aria-label="Open menu"><Menu size={19}/></Button></SheetTrigger>
+            <SheetContent side="right" className="nav-drawer" overlayClassName="nav-drawer-overlay">
+              <SheetTitle className="nav-drawer-title">Menu</SheetTitle>
+              <SheetDescription className="sr-only">Navigate between the library, favorites, publishing and management pages.</SheetDescription>
+              <nav aria-label="Mobile navigation" className="nav-drawer-links">
+                {links.map(({ href, label, icon: Icon }) => <SheetClose asChild key={href}>
+                  <Link href={href} aria-current={isActive(href) ? "page" : undefined} className={isActive(href) ? "nav-drawer-link active" : "nav-drawer-link"}><Icon size={18}/><span>{label}</span></Link>
+                </SheetClose>)}
+              </nav>
+            </SheetContent>
+          </Sheet>
         </nav>
       </div>
     </header>
-    <nav className="mobile-nav" aria-label="Mobile navigation">
-      {links.map(({ href, label, icon: Icon }) => <Link key={href} href={href} aria-current={isActive(href) ? "page" : undefined} className={isActive(href) ? "mobile-nav-link active" : "mobile-nav-link"}>
-        <Icon size={19}/><span>{label}</span>
-      </Link>)}
-    </nav>
   </>;
 }

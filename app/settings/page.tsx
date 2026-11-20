@@ -1,10 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { Check, Monitor, Moon, Sun } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Check, Monitor, Moon, Palette, Sun } from "lucide-react";
 import { useAppearance } from "@/components/theme-provider";
 import { useReaderSettings, type ReaderFont, type ReaderTheme } from "@/hooks/use-reader-settings";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { HEX_COLOR } from "@/lib/accent-color";
 import { Select } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -26,10 +29,23 @@ const accents = [
   { id: "yellow", label: "Sunshine yellow", color: "#f2c300" },
   { id: "orange", label: "Bright orange", color: "#ef7627" },
   { id: "lime", label: "Lime green", color: "#82c91e" },
-  { id: "forest", label: "Forest green", color: "#25a765" }
+  { id: "forest", label: "Forest green", color: "#25a765" },
+  { id: "red", label: "Vivid red", color: "#e03a3a" },
+  { id: "crimson", label: "Crimson", color: "#d11a4a" },
+  { id: "ruby", label: "Ruby", color: "#b0275a" },
+  { id: "pink", label: "Bright pink", color: "#ee4f8a" },
+  { id: "blush", label: "Blush pink", color: "#ea8fa2" },
+  { id: "brown", label: "Warm brown", color: "#9a6240" },
+  { id: "chocolate", label: "Dark chocolate", color: "#6b4235" },
+  { id: "caramel", label: "Caramel", color: "#c98a4b" },
+  { id: "purple", label: "Royal purple", color: "#9a4fe0" },
+  { id: "plum", label: "Plum", color: "#8c3a7a" },
+  { id: "lavender", label: "Lavender", color: "#9a87dc" }
 ] as const;
 export default function SettingsPage() {
-  const { mode, accent, setMode, setAccent } = useAppearance();
+  const { mode, accent, customAccent, setMode, setAccent, setCustomAccent } = useAppearance();
+  const [hexDraft, setHexDraft] = useState(customAccent);
+  useEffect(() => { setHexDraft(customAccent); }, [customAccent]);
   const { settings: reader, update: updateReader, ready } = useReaderSettings();
 
   const modes = [{ id: "light", label: "Light", Icon: Sun }, { id: "dark", label: "Dark", Icon: Moon }, { id: "system", label: "System", Icon: Monitor }] as const;
@@ -52,13 +68,24 @@ export default function SettingsPage() {
           <span className="h-4 w-4 rounded-full" style={{ backgroundColor: item.color }}/>{item.label}{accent === item.id && <Check size={13}/>}
         </Button>)}
       </div>
+      <div className="custom-accent" data-active={accent === "custom"}>
+        <label className="custom-accent-picker" style={{ backgroundColor: customAccent }} title="Open the color palette">
+          <input type="color" value={customAccent} onChange={event => setCustomAccent(event.target.value)} aria-label="Choose a custom accent color"/>
+          <Palette size={18} aria-hidden="true"/>
+        </label>
+        <div className="min-w-0 flex-1">
+          <p className="custom-accent-title">Custom color{accent === "custom" && <Check size={14} aria-hidden="true"/>}</p>
+          <p className="custom-accent-note">Open the palette to pick any color. It is adjusted automatically so text stays readable in light and dark mode.</p>
+        </div>
+        <Input value={hexDraft} onChange={event => { const value = event.target.value.startsWith("#") ? event.target.value : "#" + event.target.value; setHexDraft(value.slice(0, 7)); if (HEX_COLOR.test(value)) setCustomAccent(value); }} maxLength={7} spellCheck={false} aria-label="Custom color hex code" aria-invalid={!HEX_COLOR.test(hexDraft)} className="custom-accent-hex" placeholder="#8b5cf6"/>
+      </div>
     </CardContent></Card><Card className="settings-card"><CardHeader><CardTitle>Your reading page</CardTitle><CardDescription>Fine-tune typography and page tone for long reading sessions.</CardDescription></CardHeader><CardContent>
       <p className="text-[10px] uppercase tracking-[.2em] text-accent">02 · Reading appearance</p>
       <h2 className="mt-2 font-editorial text-2xl">Your reading page</h2>
       <p className="mt-2 text-sm text-[var(--app-muted)]">These settings are shared with the controls inside every chapter.</p>
       <div className="mt-6 grid gap-5 sm:grid-cols-2">
         <Label className="reader-setting-label">Reading typeface<Select value={reader.font} onChange={event => updateReader("font", event.target.value as ReaderFont)} className="reader-select mt-2"><option value="serif">Literary serif</option><option value="sans">Prompt sans</option></Select></Label>
-        <label className="reader-setting-label">Font size · {reader.fontSize}px<Slider min={16} max={28} step={1} value={[reader.fontSize]} onValueChange={value => updateReader("fontSize", value[0] ?? reader.fontSize)} className="mt-3"/></label>
+        <label className="reader-setting-label">Font size · {reader.fontSize}px<Slider min={12} max={28} step={1} value={[reader.fontSize]} onValueChange={value => updateReader("fontSize", value[0] ?? reader.fontSize)} className="mt-3"/></label>
         <label className="reader-setting-label">Line spacing<Select value={String(reader.lineHeight)} onChange={event => updateReader("lineHeight", Number(event.target.value))} className="reader-select mt-2"><option value="1.55">Compact</option><option value="1.7">Close</option><option value="1.85">Comfortable</option><option value="2">Relaxed</option><option value="2.1">Wide</option></Select></label>
         <label className="reader-setting-label">Paragraph spacing<Select value={String(reader.paragraphSpace)} onChange={event => updateReader("paragraphSpace", Number(event.target.value))} className="reader-select mt-2"><option value="1">Compact</option><option value="1.25">Close</option><option value="1.45">Comfortable</option><option value="1.7">Relaxed</option><option value="2">Wide</option></Select></label>
       </div>
