@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Check, Monitor, Moon, Palette, Sun } from "lucide-react";
 import { useAppearance } from "@/components/theme-provider";
+import { READER_THEMES } from "@/lib/reader-preferences";
 import { useReaderSettings, type ReaderFont, type ReaderTheme } from "@/hooks/use-reader-settings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -91,7 +92,7 @@ export default function SettingsPage() {
       </div>
       <h3 className="mt-7 text-sm font-medium">Reading page tone</h3>
       <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {(["auto", "paper", "sepia", "night"] as ReaderTheme[]).map(theme => <Button key={theme} type="button" variant="outline" onClick={() => updateReader("theme", theme)} aria-pressed={reader.theme === theme} className={`reader-theme-choice reader-choice-${theme} h-12 ${reader.theme === theme ? "reader-choice-active" : ""}`}>{theme[0].toUpperCase() + theme.slice(1)}</Button>)}
+        {READER_THEMES.map(theme => <Button key={theme} type="button" variant="outline" onClick={() => updateReader("theme", theme)} aria-pressed={reader.theme === theme} className={`reader-theme-choice reader-choice-${theme} h-12 ${reader.theme === theme ? "reader-choice-active" : ""}`}>{theme[0].toUpperCase() + theme.slice(1)}</Button>)}
       </div>
       <p className="mt-4 text-xs text-[var(--app-muted)]">{ready ? "Your reading preferences are saved." : "Loading saved preferences…"}</p>
     </CardContent></Card>
