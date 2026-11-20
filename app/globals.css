@@ -849,11 +849,11 @@ html, body { overflow-x: hidden; }
 .file-drop[data-filled="true"] .file-drop-chips { display: none; }
 .file-picker-hint { margin: 8px 2px 0; color: var(--app-muted); font-size: 12px; }
 
-.file-queue { margin-top: 14px; padding: 14px; border: 1px solid var(--app-border); border-radius: 14px; background: var(--app-panel); }
+.file-queue { min-width: 0; margin-top: 14px; padding: 14px; border: 1px solid var(--app-border); border-radius: 14px; background: var(--app-panel); }
 .file-queue-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-bottom: 10px; color: var(--app-muted); font-size: 12px; font-weight: 500; }
 .file-queue-head > span:first-child { color: var(--app-fg); font-weight: 600; }
-.file-queue-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.file-card { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 12px; border: 1px solid var(--app-border); border-radius: 12px; background: var(--app-bg); transition: border-color .15s ease; }
+.file-queue-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.file-card { min-width: 0; display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 12px; border: 1px solid var(--app-border); border-radius: 12px; background: var(--app-bg); transition: border-color .15s ease; }
 .file-card:hover { border-color: color-mix(in srgb, var(--app-accent) 45%, var(--app-border)); }
 .file-card-icon { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 10px; background: color-mix(in srgb, var(--app-accent) 14%, var(--app-panel)); color: var(--app-accent); }
 .file-card-name { display: block; overflow: hidden; color: var(--app-fg); font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
