@@ -910,3 +910,131 @@ html[data-theme="dark"][data-accent="lavender"] { --app-accent: #b9a8f0; --prima
 .custom-accent-hex { width: 104px; flex: none; height: 38px; font: 500 13px/1 ui-monospace, SFMono-Regular, Menlo, monospace; text-transform: lowercase; }
 .custom-accent-hex[aria-invalid="true"] { border-color: #c4524b; }
 @media (max-width: 480px) { .custom-accent-hex { width: 100%; } }
+
+/* Reader navigation: back, volumes and main menu */
+.reader-topbar-start { justify-self: start; display: flex; align-items: center; min-width: 0; max-width: 100%; gap: 2px; }
+.reader-back-button { flex: none; }
+.reader-sheet-back { width: 100%; min-height: 40px; display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 4px; border: 1px solid var(--reader-border); background: transparent; color: var(--reader-fg); font: 400 12px var(--font-kanit), sans-serif; }
+.reader-sheet-back:hover { border-color: var(--app-accent); color: var(--app-accent); background: transparent; }
+.reader-sheet-volumes { margin-bottom: 14px; }
+.reader-sheet-right { border-right: 0; border-left: 1px solid var(--reader-border); }
+.reader-menu-links { margin-top: 18px; }
+.reader-menu-links a { min-height: 48px; font-size: 14px; }
+.reader-menu-item { display: inline-flex; align-items: center; gap: 12px; }
+.reader-sheet-section-title svg { margin-right: 4px; vertical-align: -1px; }
+@media (max-width: 640px) {
+  .reader-topbar { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) auto; }
+  .reader-topbar-start { overflow: hidden; }
+  .reader-topbar-start .chapter-index-trigger { flex: 0 1 auto; }
+  .reader-topbar-title { -webkit-line-clamp: 2; }
+}
+
+/* Bookmarked chapter marker: sits before the title so a long title never pushes it out of view */
+.chapter-bookmark { display: inline-grid; flex: 0 0 auto; place-items: center; width: 22px; height: 22px; border-radius: 7px; background: color-mix(in srgb, var(--app-accent) 16%, transparent); color: var(--app-accent); }
+.chapter-bookmark svg { width: 15px; height: 15px; flex: none; }
+@media (max-width: 640px) {
+  .chapter-label { gap: 7px; }
+  .chapter-number { width: 22px; flex: none; }
+}
+
+/* Reader: volumes expand to their own chapter list */
+.reader-volume-list { display: grid; gap: 8px; margin-bottom: 14px; }
+.reader-volume { border: 1px solid var(--reader-border); border-radius: 12px; overflow: hidden; }
+.reader-volume.active { border-color: color-mix(in srgb, var(--app-accent) 45%, var(--reader-border)); }
+.reader-volume summary { min-height: 44px; padding: 8px 12px; display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; color: var(--reader-fg); font: 500 13px/1.35 var(--font-kanit), sans-serif; }
+.reader-volume summary::-webkit-details-marker { display: none; }
+.reader-volume.active summary { color: var(--app-accent); }
+.reader-volume-name { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.reader-volume-count { flex: none; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--reader-muted) 14%, transparent); color: var(--reader-muted); font-size: 11px; }
+.reader-volume-chevron { flex: none; color: var(--reader-muted); transition: transform .15s ease; }
+.reader-volume[open] .reader-volume-chevron { transform: rotate(180deg); }
+.reader-volume .reader-sheet-chapters { padding: 0 12px; }
+.reader-volume .reader-sheet-chapters a:last-child { border-bottom: 0; }
+
+/* Reader top bar: fixed to the top, can be hidden and brought back with a floating tab */
+:root { --reader-bar-h: 61px; }
+.reader-page { padding-top: var(--reader-bar-h); }
+.reader-topbar { position: fixed; top: 0; left: 0; right: 0; z-index: 80; margin: 0; padding-block: 5px; padding-inline: max(clamp(18px, 4vw, 32px), calc((100% - 82ch) / 2 + clamp(18px, 4vw, 32px))); transition: transform .25s ease, visibility 0s; }
+.reader-topbar.is-hidden { transform: translateY(-100%); visibility: hidden; transition: transform .25s ease, visibility 0s .25s; }
+.reader-topbar-title { text-decoration: none; transition: color .15s ease; }
+a.reader-topbar-title:hover { color: var(--app-accent); text-decoration: underline; text-underline-offset: 3px; }
+.reader-bar-toggle { position: fixed; z-index: 85; top: var(--reader-bar-h); left: 50%; width: 44px; height: 22px; padding: 0; display: grid; place-items: center; transform: translateX(-50%); border: 1px solid var(--reader-border); border-top: 0; border-radius: 0 0 12px 12px; background: color-mix(in srgb, var(--reader-bg) 94%, transparent); color: var(--reader-muted); cursor: pointer; opacity: .75; backdrop-filter: blur(14px); transition: top .25s ease, opacity .15s ease, color .15s ease; }
+.reader-bar-toggle:hover, .reader-bar-toggle:focus-visible { opacity: 1; color: var(--app-accent); }
+.reader-bar-toggle.is-hidden { top: 0; }
+@media (max-width: 640px) {
+  :root { --reader-bar-h: 57px; }
+  .reader-topbar { padding-inline: 6px; }
+}
+
+/* Reader: obvious back button in the fixed bar, larger accent chapter label */
+.reader-back-button { flex: none; gap: 6px; padding-inline: 10px; border: 1px solid color-mix(in srgb, var(--app-accent) 40%, var(--reader-border)); color: var(--app-accent); background: color-mix(in srgb, var(--app-accent) 10%, transparent); font-weight: 600; }
+.reader-back-button:hover { background: color-mix(in srgb, var(--app-accent) 20%, transparent); }
+.reader-topbar-start { gap: 6px; }
+.reader-story-heading .reader-eyebrow { font-size: 13px; font-weight: 500; letter-spacing: .12em; line-height: 1.6; }
+@media (max-width: 640px) {
+  .reader-story-heading .reader-eyebrow { font-size: 12px; }
+  .reader-back-button { min-width: 0; padding-inline: 8px; gap: 4px; }
+  .reader-topbar-start .chapter-index-trigger { padding-inline: 4px; }
+}
+@media (max-width: 420px) {
+  .reader-of-total { display: none; }
+}
+
+/* Mobile: no back button in the bar; "Back to story details" is in the menu and Story Guide, and the title links back */
+@media (max-width: 640px) {
+  .reader-back-button { display: none; }
+}
+
+/* Mobile: equal side columns so the title is truly centered in the bar */
+@media (max-width: 640px) {
+  .reader-topbar { grid-template-columns: minmax(104px, 1fr) minmax(0, 1.4fr) minmax(104px, 1fr); }
+  .reader-topbar-title { justify-self: center; text-align: center; }
+}
+
+/* Accent color on hover and focus for form fields */
+main:not(.reader-page) input:not([type="checkbox"]):not([type="color"]):not([type="file"]):not(:disabled),
+main:not(.reader-page) textarea:not(:disabled),
+main:not(.reader-page) select:not(:disabled) { transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease; }
+main:not(.reader-page) input:not([type="checkbox"]):not([type="color"]):not([type="file"]):not(:disabled):hover,
+main:not(.reader-page) textarea:not(:disabled):hover,
+main:not(.reader-page) select:not(:disabled):hover { border-color: color-mix(in srgb, var(--app-accent) 65%, var(--app-border)); }
+main:not(.reader-page) input:not([type="checkbox"]):not([type="color"]):not([type="file"]):focus,
+main:not(.reader-page) textarea:focus,
+main:not(.reader-page) select:focus { border-color: var(--app-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-accent) 18%, transparent); }
+main:not(.reader-page) input[type="checkbox"]:not(:disabled):hover { border-color: var(--app-accent); }
+main:not(.reader-page) input[type="checkbox"]:not(:disabled):hover:not(:checked) { background-color: color-mix(in srgb, var(--app-accent) 12%, transparent); }
+.custom-accent-picker:hover { border-color: var(--app-accent); }
+
+/* Soft shadow on form field hover and focus */
+main:not(.reader-page) input:not([type="checkbox"]):not([type="color"]):not([type="file"]):not(:disabled):hover,
+main:not(.reader-page) textarea:not(:disabled):hover,
+main:not(.reader-page) select:not(:disabled):hover { box-shadow: 0 2px 8px color-mix(in srgb, var(--app-accent) 16%, transparent); }
+main:not(.reader-page) input:not([type="checkbox"]):not([type="color"]):not([type="file"]):focus,
+main:not(.reader-page) textarea:focus,
+main:not(.reader-page) select:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-accent) 18%, transparent), 0 4px 14px color-mix(in srgb, var(--app-accent) 18%, transparent); }
+main:not(.reader-page) input[type="checkbox"]:not(:disabled):hover { box-shadow: 0 1px 5px color-mix(in srgb, var(--app-accent) 28%, transparent); }
+.custom-accent-picker:hover { box-shadow: 0 2px 8px color-mix(in srgb, var(--app-accent) 25%, transparent); }
+
+/* More reading page tones: cream, sage, slate, amoled */
+.theme-cream { --reader-bg: #F7F1E1; --reader-fg: #2B2A25; --reader-muted: #7A7466; --reader-border: #E4DBC3; --background: 44 58% 93%; --foreground: 50 8% 16%; --card: 44 58% 93%; --card-foreground: 50 8% 16%; --popover: 44 58% 93%; --popover-foreground: 50 8% 16%; --primary: 51 6% 23%; --primary-foreground: 44 58% 93%; --secondary: 43 43% 87%; --secondary-foreground: 50 8% 16%; --muted: 43 43% 87%; --muted-foreground: 42 9% 44%; --accent: 43 43% 87%; --accent-foreground: 50 8% 16%; --border: 44 38% 83%; --input: 44 38% 83%; --ring: 42 9% 44%; color-scheme: light; }
+.reader-page:has(.theme-cream) { background: #F7F1E1; }
+.reader-settings-cream { --reader-popover-bg: #F7F1E1; --reader-popover-fg: #2B2A25; --reader-popover-muted: #7A7466; --reader-popover-border: #E4DBC3; color-scheme: light; }
+.reader-sheet-theme-cream { --reader-bg: #F7F1E1; --reader-fg: #2B2A25; --reader-muted: #7A7466; --reader-border: #E4DBC3; }
+.reader-choice-cream { background: #F7F1E1; color: #2B2A25; }
+.theme-sage { --reader-bg: #E8EFE6; --reader-fg: #1F2A22; --reader-muted: #60705F; --reader-border: #CFDACB; --background: 107 22% 92%; --foreground: 136 15% 14%; --card: 107 22% 92%; --card-foreground: 136 15% 14%; --popover: 107 22% 92%; --popover-foreground: 136 15% 14%; --primary: 136 10% 22%; --primary-foreground: 107 22% 92%; --secondary: 105 17% 86%; --secondary-foreground: 136 15% 14%; --muted: 105 17% 86%; --muted-foreground: 116 8% 41%; --accent: 105 17% 86%; --accent-foreground: 136 15% 14%; --border: 104 17% 83%; --input: 104 17% 83%; --ring: 116 8% 41%; color-scheme: light; }
+.reader-page:has(.theme-sage) { background: #E8EFE6; }
+.reader-settings-sage { --reader-popover-bg: #E8EFE6; --reader-popover-fg: #1F2A22; --reader-popover-muted: #60705F; --reader-popover-border: #CFDACB; color-scheme: light; }
+.reader-sheet-theme-sage { --reader-bg: #E8EFE6; --reader-fg: #1F2A22; --reader-muted: #60705F; --reader-border: #CFDACB; }
+.reader-choice-sage { background: #E8EFE6; color: #1F2A22; }
+.theme-slate { --reader-bg: #1E232B; --reader-fg: #D3D8E0; --reader-muted: #8B93A1; --reader-border: #2E3541; --background: 217 18% 14%; --foreground: 217 17% 85%; --card: 217 18% 14%; --card-foreground: 217 17% 85%; --popover: 217 18% 14%; --popover-foreground: 217 17% 85%; --primary: 217 17% 85%; --primary-foreground: 217 18% 14%; --secondary: 218 17% 19%; --secondary-foreground: 217 17% 85%; --muted: 218 17% 19%; --muted-foreground: 218 10% 59%; --accent: 218 17% 19%; --accent-foreground: 217 17% 85%; --border: 218 17% 22%; --input: 218 17% 22%; --ring: 218 10% 59%; color-scheme: dark; }
+.reader-page:has(.theme-slate) { background: #1E232B; }
+.reader-settings-slate { --reader-popover-bg: #1E232B; --reader-popover-fg: #D3D8E0; --reader-popover-muted: #8B93A1; --reader-popover-border: #2E3541; color-scheme: dark; }
+.reader-sheet-theme-slate { --reader-bg: #1E232B; --reader-fg: #D3D8E0; --reader-muted: #8B93A1; --reader-border: #2E3541; }
+.reader-choice-slate { background: #1E232B; color: #D3D8E0; }
+.theme-amoled { --reader-bg: #000000; --reader-fg: #C9C6BE; --reader-muted: #85827A; --reader-border: #1B1B1A; --background: 0 0% 0%; --foreground: 44 9% 77%; --card: 0 0% 0%; --card-foreground: 44 9% 77%; --popover: 0 0% 0%; --popover-foreground: 44 9% 77%; --primary: 44 9% 77%; --primary-foreground: 0 0% 0%; --secondary: 0 0% 6%; --secondary-foreground: 44 9% 77%; --muted: 0 0% 6%; --muted-foreground: 44 4% 50%; --accent: 0 0% 6%; --accent-foreground: 44 9% 77%; --border: 60 2% 10%; --input: 60 2% 10%; --ring: 44 4% 50%; color-scheme: dark; }
+.reader-page:has(.theme-amoled) { background: #000000; }
+.reader-settings-amoled { --reader-popover-bg: #000000; --reader-popover-fg: #C9C6BE; --reader-popover-muted: #85827A; --reader-popover-border: #1B1B1A; color-scheme: dark; }
+.reader-sheet-theme-amoled { --reader-bg: #000000; --reader-fg: #C9C6BE; --reader-muted: #85827A; --reader-border: #1B1B1A; }
+.reader-choice-amoled { background: #000000; color: #C9C6BE; }
+.reader-theme-segmented { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.reader-theme-segmented button { min-width: 0; }

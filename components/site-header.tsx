@@ -2,18 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, Library, Menu, Moon, Palette, Settings2, Star, Sun, Upload } from "lucide-react";
+import { BookOpen, Menu, Moon, Palette, Sun } from "lucide-react";
 import { useAppearance } from "@/components/theme-provider";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
-
-const links = [
-  { href: "/projects", label: "Library", icon: Library },
-  { href: "/favorites", label: "Favorites", icon: Star },
-  { href: "/upload", label: "Publish", icon: Upload },
-  { href: "/manage", label: "Manage", icon: Settings2 }
-];
+import { links } from "@/lib/nav-links";
 
 export function SiteHeader() {
   const pathname = usePathname();

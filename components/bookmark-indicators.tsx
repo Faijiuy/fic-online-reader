@@ -13,7 +13,7 @@ export type BookmarkableChapter = { key: string; href: string; title: string; vo
 export function ChapterBookmarkMarker({ chapterKey }: { chapterKey: string }) {
   const { progress } = useReaderState();
   if (!progress[chapterKey]?.bookmark) return null;
-  return <span className="inline-flex shrink-0 text-primary" title="Bookmarked" role="img" aria-label="Bookmarked"><BookmarkCheck size={14}/></span>;
+  return <span className="chapter-bookmark" title="Bookmarked" role="img" aria-label="Bookmarked"><BookmarkCheck size={15}/></span>;
 }
 
 export function VolumeBookmarkCount({ chapterKeys }: { chapterKeys: string[] }) {

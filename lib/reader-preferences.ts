@@ -2,7 +2,8 @@
 export const ACCENTS = ["gold", "rose", "blue", "emerald", "violet", "coral", "tangerine", "teal", "indigo", "magenta", "sky", "cobalt", "yellow", "orange", "lime", "forest", "red", "crimson", "ruby", "pink", "blush", "brown", "chocolate", "caramel", "purple", "plum", "lavender", "custom"] as const;
 export type Accent = (typeof ACCENTS)[number];
 export type ThemeMode = "light" | "dark" | "system";
-export type ReaderTheme = "auto" | "paper" | "sepia" | "night";
+export const READER_THEMES = ["auto", "paper", "cream", "sepia", "sage", "slate", "night", "amoled"] as const;
+export type ReaderTheme = (typeof READER_THEMES)[number];
 export type ReaderFont = "serif" | "sans";
 export type ReaderWidth = "narrow" | "standard" | "wide";
 export type ReaderSettings = { theme: ReaderTheme; font: ReaderFont; fontSize: number; lineHeight: number; paragraphSpace: number; width: ReaderWidth };
@@ -23,7 +24,7 @@ export function sanitizePreferences(raw: unknown): Preferences {
     accent: ACCENTS.includes(value.accent as Accent) ? (value.accent as Accent) : DEFAULT_PREFERENCES.accent,
     customAccent: typeof value.customAccent === "string" && /^#[0-9a-f]{6}$/i.test(value.customAccent) ? value.customAccent.toLowerCase() : DEFAULT_PREFERENCES.customAccent,
     reader: {
-      theme: reader.theme === "paper" || reader.theme === "sepia" || reader.theme === "night" ? reader.theme : "auto",
+      theme: READER_THEMES.includes(reader.theme as ReaderTheme) ? (reader.theme as ReaderTheme) : "auto",
       font: reader.font === "sans" ? "sans" : "serif",
       fontSize: Math.min(28, Math.max(12, Number(reader.fontSize) || d.fontSize)),
       lineHeight: LINE_HEIGHTS.includes(Number(reader.lineHeight)) ? Number(reader.lineHeight) : d.lineHeight,

@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, BookOpen } from "lucide-react";
+import { BookOpen } from "lucide-react";
 import ReaderView from "@/components/reader-view";
 import { readContentResource } from "@/lib/content-reader";
 
 export const dynamic = "force-dynamic";
-type Chapter = { slug: string; title: string; wordCount?: number; published?: boolean; authorNotes?: string; tags?: string[] };
-type Volume = { slug: string; title: string; chapters: Chapter[] };
+type Chapter = { slug: string; title: string; wordCount?: number; published?: boolean; disabled?: boolean; authorNotes?: string; tags?: string[] };
+type Volume = { slug: string; title: string; disabled?: boolean; chapters: Chapter[] };
 type Project = { title: string; volumes: Volume[] };
 
 export default async function Reader({ params }: { params: { project: string; volume: string; chapter: string } }) {
@@ -37,11 +37,15 @@ export default async function Reader({ params }: { params: { project: string; vo
     title: item.title,
     active: item.slug === chapterSlug
   }));
+  const volumes = project.volumes.flatMap(item => {
+    if (item.disabled) return [];
+    const entries = item.chapters.filter(entry => entry.published && !entry.disabled).map(entry => ({ href: "/read/" + projectSlug + "/" + item.slug + "/" + entry.slug, title: entry.title, active: item.slug === volumeSlug && entry.slug === chapterSlug }));
+    return entries.length ? [{ title: item.title, active: item.slug === volumeSlug, chapters: entries }] : [];
+  });
   const chapterNumberMatch = chapter.slug.match(/chapter-(\d+)/i);
   const chapterNumber = chapterNumberMatch ? Number(chapterNumberMatch[1]) : chapterIndex + 1;
 
   return <main className="reader-page">
-    <div className="reader-back-link"><Link href={"/projects/" + projectSlug}><ArrowLeft size={14}/> {project.title}</Link><span>/</span><span>{volume.title}</span></div>
     <ReaderView
       markdown={markdown}
       projectSlug={projectSlug}
@@ -53,6 +57,7 @@ export default async function Reader({ params }: { params: { project: string; vo
       chapterNumber={chapterNumber}
       chapterTotal={volumeChapters.length}
       chapters={chapters}
+      volumes={volumes}
       tags={chapter.tags}
       authorNotes={chapter.authorNotes}
       previous={previous}
