@@ -41,7 +41,10 @@ const accents = [
   { id: "caramel", label: "Caramel", color: "#c98a4b" },
   { id: "purple", label: "Royal purple", color: "#9a4fe0" },
   { id: "plum", label: "Plum", color: "#8c3a7a" },
-  { id: "lavender", label: "Lavender", color: "#9a87dc" }
+  { id: "lavender", label: "Lavender", color: "#9a87dc" },
+  { id: "lightblue", label: "Light blue", color: "#6db3f2" },
+  { id: "darkblue", label: "Dark blue", color: "#2a4aa8" },
+  { id: "vibrantblue", label: "Vibrant blue", color: "#0a63ff" }
 ] as const;
 export default function SettingsPage() {
   const { mode, accent, customAccent, setMode, setAccent, setCustomAccent } = useAppearance();
@@ -70,12 +73,12 @@ export default function SettingsPage() {
         </Button>)}
       </div>
       <div className="custom-accent" data-active={accent === "custom"}>
-        <label className="custom-accent-picker" style={{ backgroundColor: customAccent }} title="Open the color palette">
+        <label className="custom-accent-picker btn-accent" title="Open the color palette">
           <input type="color" value={customAccent} onChange={event => setCustomAccent(event.target.value)} aria-label="Choose a custom accent color"/>
           <Palette size={18} aria-hidden="true"/>
         </label>
         <div className="min-w-0 flex-1">
-          <p className="custom-accent-title">Custom color{accent === "custom" && <Check size={14} aria-hidden="true"/>}</p>
+          <p className="custom-accent-title">Custom color{accent === "custom" && <Check size={14} aria-hidden="true"/>}<span className="custom-accent-dot" style={{ backgroundColor: customAccent }} title={"Saved custom color " + customAccent}/></p>
           <p className="custom-accent-note">Open the palette to pick any color. It is adjusted automatically so text stays readable in light and dark mode.</p>
         </div>
         <Input value={hexDraft} onChange={event => { const value = event.target.value.startsWith("#") ? event.target.value : "#" + event.target.value; setHexDraft(value.slice(0, 7)); if (HEX_COLOR.test(value)) setCustomAccent(value); }} maxLength={7} spellCheck={false} aria-label="Custom color hex code" aria-invalid={!HEX_COLOR.test(hexDraft)} className="custom-accent-hex" placeholder="#8b5cf6"/>

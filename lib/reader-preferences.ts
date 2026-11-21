@@ -1,5 +1,5 @@
 // Shared by the client store and the /api/reader-state route (no "use client").
-export const ACCENTS = ["gold", "rose", "blue", "emerald", "violet", "coral", "tangerine", "teal", "indigo", "magenta", "sky", "cobalt", "yellow", "orange", "lime", "forest", "red", "crimson", "ruby", "pink", "blush", "brown", "chocolate", "caramel", "purple", "plum", "lavender", "custom"] as const;
+export const ACCENTS = ["gold", "rose", "blue", "emerald", "violet", "coral", "tangerine", "teal", "indigo", "magenta", "sky", "cobalt", "yellow", "orange", "lime", "forest", "red", "crimson", "ruby", "pink", "blush", "brown", "chocolate", "caramel", "purple", "plum", "lavender", "lightblue", "darkblue", "vibrantblue", "custom"] as const;
 export type Accent = (typeof ACCENTS)[number];
 export type ThemeMode = "light" | "dark" | "system";
 export const READER_THEMES = ["auto", "paper", "cream", "sepia", "sage", "slate", "night", "amoled"] as const;
@@ -9,7 +9,7 @@ export type ReaderWidth = "narrow" | "standard" | "wide";
 export type ReaderSettings = { theme: ReaderTheme; font: ReaderFont; fontSize: number; lineHeight: number; paragraphSpace: number; width: ReaderWidth };
 export type Preferences = { mode: ThemeMode; accent: Accent; customAccent: string; reader: ReaderSettings };
 
-export const DEFAULT_READER_SETTINGS: ReaderSettings = { theme: "auto", font: "serif", fontSize: 20, lineHeight: 1.85, paragraphSpace: 1.5, width: "standard" };
+export const DEFAULT_READER_SETTINGS: ReaderSettings = { theme: "auto", font: "serif", fontSize: 20, lineHeight: 1.85, paragraphSpace: 1.45, width: "standard" };
 export const DEFAULT_PREFERENCES: Preferences = { mode: "dark", accent: "gold", customAccent: "#8b5cf6", reader: DEFAULT_READER_SETTINGS };
 
 const LINE_HEIGHTS = [1.55, 1.7, 1.85, 2, 2.1];

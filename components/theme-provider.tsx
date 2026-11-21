@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo } from "react";
 import { updatePreferences, useReaderState } from "@/lib/reader-state-store";
-import { accentVariables } from "@/lib/accent-color";
+import { accentVariables, textOnAccent } from "@/lib/accent-color";
 import type { Accent, ThemeMode } from "@/lib/reader-preferences";
 
 type ThemeContextValue = { mode: ThemeMode; accent: Accent; customAccent: string; setMode: (value: ThemeMode) => void; setAccent: (value: Accent) => void; setCustomAccent: (hex: string) => void };
@@ -33,6 +33,14 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         root.style.setProperty("--primary", values.primary);
         root.style.setProperty("--ring", values.primary);
       }
+      // Whatever the accent is (preset or custom, light or dark), text on it must stay readable.
+      const probe = document.createElement("span");
+      probe.style.color = "var(--app-accent)";
+      document.body.appendChild(probe);
+      const text = textOnAccent(getComputedStyle(probe).color);
+      probe.remove();
+      root.style.setProperty("--app-accent-contrast", text.css);
+      root.style.setProperty("--primary-foreground", text.hsl);
     };
     apply();
     media.addEventListener("change", apply);
