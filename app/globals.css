@@ -49,7 +49,7 @@ html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 body { margin: 0; min-width: 320px; background: var(--app-bg); color: var(--app-fg); font-family: var(--font-prompt), Arial, Helvetica, sans-serif; transition: background-color .2s ease, color .2s ease; }
 a { color: inherit; text-decoration: none; }
 button, input, select, textarea { font: inherit; }
-::selection { background: var(--app-accent); color: #fffefa; }
+::selection { background: var(--app-accent); color: var(--app-accent-contrast, #fffefa); }
 :focus-visible { outline: 2px solid var(--app-accent); outline-offset: 3px; }
 .font-editorial { font-family: Georgia, "Times New Roman", serif; letter-spacing: -.035em; }
 .text-accent { color: var(--app-accent) !important; }
@@ -1038,3 +1038,55 @@ main:not(.reader-page) input[type="checkbox"]:not(:disabled):hover { box-shadow:
 .reader-choice-amoled { background: #000000; color: #C9C6BE; }
 .reader-theme-segmented { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
 .reader-theme-segmented button { min-width: 0; }
+
+/* ---- Custom dropdown (components/ui/select.tsx): same look on every OS and browser ---- */
+.cselect { position: relative; width: 100%; min-width: 0; }
+/* Hidden native select keeps form values and "required" validation working; it sits under the trigger. */
+.cselect-native { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; appearance: none; -webkit-appearance: none; }
+:where(.cselect-trigger) { border-radius: 10px; border-color: var(--app-border); background-color: var(--app-bg); color: var(--app-fg); cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease; }
+.cselect-trigger { -webkit-tap-highlight-color: transparent; }
+.cselect-value { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cselect-trigger[data-placeholder="true"] .cselect-value { color: var(--app-muted); }
+.cselect-chevron { flex: none; color: var(--app-muted); transition: transform .18s ease, color .15s ease; }
+.cselect-trigger[aria-expanded="true"] .cselect-chevron { transform: rotate(180deg); color: var(--app-accent); }
+.cselect-trigger:not(:disabled):hover { border-color: color-mix(in srgb, var(--app-accent) 65%, var(--app-border)); }
+.cselect-trigger:not(:disabled):not(.bg-transparent):hover { box-shadow: 0 2px 8px color-mix(in srgb, var(--app-accent) 16%, transparent); }
+.cselect-trigger:focus-visible, .cselect-trigger[aria-expanded="true"] { border-color: var(--app-accent); outline: none; }
+.cselect-trigger:not(.bg-transparent):focus-visible, .cselect-trigger:not(.bg-transparent)[aria-expanded="true"] { box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-accent) 18%, transparent), 0 4px 14px color-mix(in srgb, var(--app-accent) 18%, transparent); }
+.cselect-trigger.bg-transparent:focus-visible { outline: 2px solid color-mix(in srgb, var(--app-accent) 55%, transparent); outline-offset: 2px; border-radius: 8px; }
+
+.cselect-content { z-index: 300; box-sizing: border-box; width: max-content; min-width: max(var(--radix-popover-trigger-width), 190px); max-width: min(380px, calc(100vw - 24px)); max-height: min(320px, var(--radix-popover-content-available-height, 320px)); overflow: hidden; display: flex; flex-direction: column; padding: 6px; border: 1px solid var(--reader-popover-border, var(--app-border)); border-radius: 14px; background: var(--reader-popover-bg, var(--app-panel)); color: var(--reader-popover-fg, var(--app-fg)); box-shadow: 0 14px 36px rgba(0,0,0,.18), 0 2px 6px rgba(0,0,0,.08); outline: none; font-family: var(--font-prompt), Arial, sans-serif; animation: cselect-pop .14s ease; transform-origin: var(--radix-popover-content-transform-origin); }
+.cselect-list { display: grid; gap: 2px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
+.cselect-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 38px; padding: 8px 10px; border-radius: 9px; cursor: pointer; font-size: 14px; line-height: 1.35; outline: none; user-select: none; -webkit-tap-highlight-color: transparent; transition: background-color .1s ease; }
+.cselect-option-text { min-width: 0; overflow-wrap: anywhere; }
+.cselect-option:hover, .cselect-option:focus-visible { background: color-mix(in srgb, var(--app-accent) 12%, transparent); }
+.cselect-option[aria-selected="true"] { color: var(--app-accent); font-weight: 600; background: color-mix(in srgb, var(--app-accent) 9%, transparent); }
+.cselect-option[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+.cselect-check { flex: none; color: var(--app-accent); }
+@keyframes cselect-pop { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes cselect-sheet { from { transform: translateY(100%); } to { transform: none; } }
+
+/* Phones: the list becomes a bottom sheet with large touch targets and a dimmed backdrop. */
+@media (max-width: 640px) {
+  [data-radix-popper-content-wrapper]:has(> .cselect-content) { position: fixed !important; inset: auto 0 0 0 !important; transform: none !important; min-width: 0 !important; width: 100% !important; }
+  .cselect-content { width: 100%; min-width: 0; max-width: none; max-height: min(72dvh, 520px); padding: 8px 8px calc(10px + env(safe-area-inset-bottom)); border-width: 1px 0 0; border-radius: 20px 20px 0 0; box-shadow: 0 0 0 100vmax rgba(0,0,0,.42); animation: cselect-sheet .2s ease; }
+  .cselect-content::before { content: ""; flex: none; width: 38px; height: 4px; margin: 4px auto 10px; border-radius: 999px; background: color-mix(in srgb, var(--app-muted) 45%, transparent); }
+  .cselect-option { min-height: 50px; padding: 12px 14px; border-radius: 12px; font-size: 16px; }
+}
+@media (pointer: coarse) and (min-width: 641px) { .cselect-option { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .cselect-content { animation: none; } }
+
+/* Accent-filled surfaces: background is the accent, text/icons use the computed readable color (set by ThemeProvider) */
+:root { --app-accent-contrast: #ffffff; }
+.btn-accent { background-color: var(--app-accent); color: var(--app-accent-contrast); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--app-accent-contrast) 14%, transparent), 0 1px 3px rgba(0, 0, 0, .18); }
+.btn-accent:hover { background-color: color-mix(in srgb, var(--app-accent) 88%, var(--app-accent-contrast)); }
+.custom-accent-picker.btn-accent svg { filter: none; }
+.custom-accent-dot { width: 12px; height: 12px; flex: none; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(128, 128, 128, .45); }
+
+/* Accent: light, dark and vibrant blue */
+html[data-accent="lightblue"] { --app-accent: #2f86d6; --primary: 209 67% 51%; --ring: 209 67% 51%; }
+html[data-accent="darkblue"] { --app-accent: #1e3a8a; --primary: 224 64% 33%; --ring: 224 64% 33%; }
+html[data-accent="vibrantblue"] { --app-accent: #0a63ff; --primary: 218 100% 52%; --ring: 218 100% 52%; }
+html[data-theme="dark"][data-accent="lightblue"] { --app-accent: #8cc8ff; --primary: 209 100% 77%; --ring: 209 100% 77%; }
+html[data-theme="dark"][data-accent="darkblue"] { --app-accent: #7b9cf0; --primary: 223 80% 71%; --ring: 223 80% 71%; }
+html[data-theme="dark"][data-accent="vibrantblue"] { --app-accent: #5a9bff; --primary: 216 100% 68%; --ring: 216 100% 68%; }
