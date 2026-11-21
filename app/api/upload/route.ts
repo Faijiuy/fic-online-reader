@@ -28,7 +28,8 @@ function chapterNumber(chapter: { chapterSlug?: string; title?: string }): numbe
   return match ? Number(match[1]) : null;
 }
 async function sortVolumeChapters(chapters: any, volumeId: unknown) {
-  const ordered = await chapters.find({ volumeId }).sort({ sortOrder: 1, _id: 1 }).toArray();
+  // Only the fields the ordering needs: loading every chapter's text just to re-sort is slow.
+  const ordered = await chapters.find({ volumeId }, { projection: { chapterSlug: 1, title: 1, sortOrder: 1 } }).sort({ sortOrder: 1, _id: 1 }).toArray();
   ordered.sort((a: any, b: any) => {
     const aNumber = chapterNumber(a);
     const bNumber = chapterNumber(b);
@@ -37,8 +38,10 @@ async function sortVolumeChapters(chapters: any, volumeId: unknown) {
     if (aNumber === null && bNumber !== null) return 1;
     return (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || String(a._id).localeCompare(String(b._id));
   });
-  if (ordered.length) await chapters.bulkWrite(ordered.map((chapter: any, index: number) => ({
-    updateOne: { filter: { _id: chapter._id }, update: { $set: { sortOrder: index + 1, updatedAt: new Date() } } }
+  // Only write chapters whose position actually changed.
+  const changed = ordered.map((chapter: any, index: number) => ({ chapter, sortOrder: index + 1 })).filter(({ chapter, sortOrder }: any) => chapter.sortOrder !== sortOrder);
+  if (changed.length) await chapters.bulkWrite(changed.map(({ chapter, sortOrder }: any) => ({
+    updateOne: { filter: { _id: chapter._id }, update: { $set: { sortOrder, updatedAt: new Date() } } }
   })));
 }
 function decodeXml(value: string): string {
@@ -189,7 +192,7 @@ export async function POST(request: NextRequest) {
       if (!project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
       project.volumes = await Promise.all((await volumes.find({ projectId: project._id }).sort({ sortOrder: 1, _id: 1 }).toArray()).map(async (volume: any) => ({
         ...volume,
-        chapters: await chapters.find({ volumeId: volume._id }).sort({ sortOrder: 1, _id: 1 }).toArray()
+        chapters: await chapters.find({ volumeId: volume._id }, { projection: { chapterSlug: 1, title: 1, sortOrder: 1 } }).sort({ sortOrder: 1, _id: 1 }).toArray()
       })));
       const docxBase64 = requiredText(body.docxBase64, "Word document", 2_800_000);
       const paragraphs = extractDocxParagraphs(docxBase64);
@@ -249,13 +252,14 @@ export async function POST(request: NextRequest) {
         if (destinations.has(plan.volume.slug)) throw new Error("Multiple groups resolve to the same volume.");
         destinations.add(plan.volume.slug);
         const known = new Set((plan.volume.chapters ?? []).map((chapter: any) => chapter.chapterSlug));
+        const existingCount = await chapters.countDocuments({ volumeId: plan.volume._id });
         for (const chapter of plan.chapters) {
           const slug = chapter.slug;
-          if (known.has(slug) || await chapters.findOne({ volumeId: plan.volume._id, chapterSlug: slug })) {
+          if (known.has(slug) || await chapters.findOne({ volumeId: plan.volume._id, chapterSlug: slug }, { projection: { _id: 1 } })) {
             throw new Error(chapter.displayTitle + " already exists in " + plan.volume.title + ". No chapters were uploaded.");
           }
           const title = chapter.displayTitle;
-          const sortOrder = await chapters.countDocuments({ volumeId: plan.volume._id }) + plan.chapters.indexOf(chapter) + 1;
+          const sortOrder = existingCount + plan.chapters.indexOf(chapter) + 1;
           docs.push({ volumeId: plan.volume._id, chapterSlug: slug, title, markdown: chapter.markdown, wordCount: wordCount(chapter.markdown), sortOrder, published: true, tags: [], authorNotes: "", createdAt: new Date(), updatedAt: new Date() });
         }
       }

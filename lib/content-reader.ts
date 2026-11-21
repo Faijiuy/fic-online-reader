@@ -1,5 +1,5 @@
 import { getDatabase } from "@/lib/mongodb";
-import { getProjectWithVolumes, getProjectsWithVolumes, getVolume } from "@/lib/content-store";
+import { attachVolumes } from "@/lib/content-store";
 
 /**
  * Compatibility adapter for the existing page loaders.
@@ -18,15 +18,15 @@ export async function readContentResource(filePath: string): Promise<string | nu
   if (projectMatch) {
     // Keep disabled volumes and chapters in the story outline so readers can
     // see the full structure. A disabled project itself remains unavailable.
-    const projectRecord = await db.collection("projects").findOne({ slug: projectMatch[1], disabled: { $ne: true } }, { projection: { _id: 1 } });
-    if (!projectRecord) return null;
-    const project = await getProjectWithVolumes(db, projectMatch[1], true);
+    const record = await db.collection<any>("projects").findOne({ slug: projectMatch[1], disabled: { $ne: true } });
+    if (!record) return null;
+    const [project] = await attachVolumes(db, [record], true);
     return project ? JSON.stringify(project) : null;
   }
 
   const chapterMatch = filePath.match(/^content\/projects\/([a-z0-9-]+)\/volumes\/([a-z0-9-]+)\/chapters\/([a-z0-9-]+)\.md$/);
   if (chapterMatch) {
-    const project = await db.collection("projects").findOne({ slug: chapterMatch[1] });
+    const project = await db.collection("projects").findOne({ slug: chapterMatch[1] }, { projection: { _id: 1, disabled: 1 } });
     if (!project) return null;
     if (project.disabled) return null;
     const volume = await db.collection<any>("volumes").findOne({ projectId: project._id, slug: chapterMatch[2], disabled: { $ne: true } });

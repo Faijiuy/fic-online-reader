@@ -1090,3 +1090,27 @@ html[data-accent="vibrantblue"] { --app-accent: #0a63ff; --primary: 218 100% 52%
 html[data-theme="dark"][data-accent="lightblue"] { --app-accent: #8cc8ff; --primary: 209 100% 77%; --ring: 209 100% 77%; }
 html[data-theme="dark"][data-accent="darkblue"] { --app-accent: #7b9cf0; --primary: 223 80% 71%; --ring: 223 80% 71%; }
 html[data-theme="dark"][data-accent="vibrantblue"] { --app-accent: #5a9bff; --primary: 216 100% 68%; --ring: 216 100% 68%; }
+
+/* Loading skeletons for chapter and story pages */
+.reader-loading { width: min(100% - 40px, 65ch); margin: 0 auto; padding: 96px 0 72px; display: grid; gap: 14px; }
+.reader-loading-line { height: 14px; border-radius: 8px; background: color-mix(in srgb, var(--app-muted, #888) 20%, transparent); animation: reader-loading-pulse 1.2s ease-in-out infinite; }
+.reader-loading-eyebrow { width: 40%; height: 11px; margin-inline: auto; }
+.reader-loading-title { width: 78%; height: 30px; margin-inline: auto; }
+.reader-loading-title.short { width: 46%; }
+.reader-loading-body { display: grid; gap: 14px; margin-top: 28px; }
+@keyframes reader-loading-pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .reader-loading-line { animation: none; } }
+
+/* Previous / next chapter links: two equal columns, long titles wrap instead of overlapping */
+.reader-chapter-nav { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
+.reader-chapter-nav > a, .reader-chapter-nav > button, .reader-chapter-nav > span { width: 100%; min-width: 0; max-width: none; }
+.reader-chapter-nav > a, .reader-chapter-nav > button { height: auto; min-height: 48px; padding: 8px 10px; white-space: normal; text-align: left; justify-content: flex-start; align-items: center; gap: 10px; }
+.reader-chapter-nav > a.next, .reader-chapter-nav > button.next { grid-column: 2; margin-left: 0; text-align: right; justify-content: flex-end; }
+.reader-chapter-nav > a > span, .reader-chapter-nav > button > span { min-width: 0; flex: 0 1 auto; }
+.reader-chapter-nav svg { flex: none; }
+.reader-chapter-nav strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow-wrap: anywhere; white-space: normal; line-height: 1.4; }
+@media (max-width: 640px) {
+  .reader-chapter-nav { gap: 8px; }
+  .reader-chapter-nav > a, .reader-chapter-nav > button { width: 100%; max-width: none; padding: 8px 6px; gap: 6px; }
+  .reader-chapter-nav strong { -webkit-line-clamp: 3; }
+}
