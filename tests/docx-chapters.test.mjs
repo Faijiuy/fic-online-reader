@@ -68,3 +68,107 @@ test("merging keeps other volumes separate", () => {
   const doc = [...HEADER, "CHAPTER 1 — A", "a", ...HEADER, "CHAPTER 2 — B", "b", "VOLUME III", "CHAPTER 1 — C", "c"];
   assert.deepEqual(summary(splitDocxIntoVolumeGroups(doc, "")).map(g => g.chapters), [["chapter-1", "chapter-2"], ["chapter-1"]]);
 });
+
+// ---- heading block written as ONE paragraph with line breaks (Shift+Enter in Word) ----
+const DATE = "SUNDAY, 29 NOVEMBER 2026 | MORNING | APARTMENT, SEOUL, SOUTH KOREA";
+test("CHAPTER / title / date on separate lines of one paragraph", () => {
+  const groups = splitDocxIntoVolumeGroups(["CHAPTER 10\nA QUESTION KEPT QUIET\n" + DATE, "Gabriel woke before the alarm."], "volume-1");
+  assert.deepEqual(summary(groups), [{ volume: "volume-1", number: null, chapters: ["chapter-10"] }]);
+  assert.equal(groups[0].chapters[0].displayTitle, "Chapter 10 — A QUESTION KEPT QUIET");
+  assert.equal(groups[0].chapters[0].markdown, "# Chapter 10 — A QUESTION KEPT QUIET\n\n" + DATE + "\n\nGabriel woke before the alarm.\n");
+});
+test("title on the second line, date as its own paragraph", () => {
+  const groups = splitDocxIntoVolumeGroups(["CHAPTER 10\nA QUESTION KEPT QUIET", DATE, "Body."], "volume-1");
+  assert.equal(groups[0].chapters[0].displayTitle, "Chapter 10 — A QUESTION KEPT QUIET");
+});
+test("same result as the heading lines written as separate paragraphs", () => {
+  const joined = splitDocxIntoVolumeGroups(["VOLUME I", "CHAPTER 10\nA QUESTION KEPT QUIET", DATE, "Body."], "");
+  const separate = splitDocxIntoVolumeGroups(["VOLUME I", "CHAPTER 10", "A QUESTION KEPT QUIET", DATE, "Body."], "");
+  assert.deepEqual(joined, separate);
+});
+test("single-chapter upload path also accepts line-break headings", () => {
+  const chapters = splitDocxIntoChapters(["CHAPTER 10\nA QUESTION KEPT QUIET", "Body."]);
+  assert.equal(chapters[0].displayTitle, "Chapter 10 — A QUESTION KEPT QUIET");
+});
+test("repeated header block written with line breaks still merges into one volume", () => {
+  const block = n => "THE FALLEN STAR\nVOLUME II — THE BROTHERS WHO STAY\nCHAPTER " + n + " — T" + n;
+  const groups = splitDocxIntoVolumeGroups([block(19), "one", block(20), "two", block(21), "three"], "");
+  assert.deepEqual(summary(groups), [{ volume: "Volume II — THE BROTHERS WHO STAY", number: 2, chapters: ["chapter-19", "chapter-20", "chapter-21"] }]);
+  for (const chapter of groups[0].chapters) assert.doesNotMatch(chapter.markdown, /THE FALLEN STAR/);
+});
+test("ordinary body paragraphs with line breaks are left untouched", () => {
+  const poem = "Roses are red\nViolets are blue";
+  const groups = splitDocxIntoVolumeGroups(["VOLUME 1", "CHAPTER 1 — A", poem, "more"], "");
+  assert.equal(groups[0].chapters[0].markdown, "# Chapter 1 — A\n\n" + poem + "\n\nmore\n");
+});
+
+// ---- text extraction from word/document.xml (line breaks and tabs between text pieces must survive) ----
+import { paragraphsFromDocumentXml } from "../lib/docx-chapters.ts";
+const para = inner => "<w:p><w:pPr><w:jc w:val=\"center\"/></w:pPr><w:r><w:rPr><w:b/></w:rPr>" + inner + "</w:r></w:p>";
+test("a line break between two <w:t> pieces becomes a newline (not glued together)", () => {
+  assert.deepEqual(paragraphsFromDocumentXml(para("<w:t>CHAPTER 07</w:t><w:br/><w:t>A FACE FROM NOWHERE</w:t>")), ["CHAPTER 07\nA FACE FROM NOWHERE"]);
+});
+test("a line break between separate runs becomes a newline", () => {
+  assert.deepEqual(paragraphsFromDocumentXml("<w:p><w:r><w:t>CHAPTER 7</w:t></w:r><w:r><w:br/></w:r><w:r><w:t>THE TITLE</w:t></w:r></w:p>"), ["CHAPTER 7\nTHE TITLE"]);
+});
+test("tabs between text pieces are kept, tab stop definitions are ignored", () => {
+  assert.deepEqual(paragraphsFromDocumentXml("<w:p><w:pPr><w:tabs><w:tab w:val=\"left\" w:pos=\"720\"/></w:tabs></w:pPr><w:r><w:t>A</w:t><w:tab/><w:t>B</w:t></w:r></w:p>"), ["A\tB"]);
+});
+test("xml entities are decoded, empty paragraphs stay empty, text with xml:space is read", () => {
+  assert.deepEqual(paragraphsFromDocumentXml("<w:p><w:r><w:t xml:space=\"preserve\">Tom &amp; Jerry &quot;ok&quot; </w:t></w:r></w:p><w:p/>".replace("<w:p/>", "<w:p></w:p>")), ["Tom & Jerry \"ok\"", ""]);
+});
+test("your file's structure: CHAPTER NN / title in one run parses into chapters 7 to 9", () => {
+  const chapter = (n, title) => para("<w:t>CHAPTER " + n + "</w:t><w:br/><w:t>" + title + "</w:t>") + "<w:p><w:r><w:t>THURSDAY, 26 NOVEMBER 2026 | MORNING | SEOUL, SOUTH KOREA</w:t></w:r></w:p><w:p><w:r><w:t>Body " + n + ".</w:t></w:r></w:p>";
+  const xml = "<w:body>" + chapter("07", "A FACE FROM NOWHERE") + chapter("08", "AN UNEXPECTED CONVERSATION") + chapter("09", "THE SPACE AT THE TABLE") + "</w:body>";
+  const groups = splitDocxIntoVolumeGroups(paragraphsFromDocumentXml(xml), "volume-1", "THE_FALLEN_STAR_V1_B3_Ch07-09.docx");
+  assert.deepEqual(groups.map(g => g.chapters.map(c => c.displayTitle)), [["Chapter 7 — A FACE FROM NOWHERE", "Chapter 8 — AN UNEXPECTED CONVERSATION", "Chapter 9 — THE SPACE AT THE TABLE"]]);
+  assert.equal(groups[0].volumeTitle, "volume-1");
+});
+test("soft line breaks inside a body paragraph no longer glue words together", () => {
+  assert.deepEqual(paragraphsFromDocumentXml("<w:p><w:r><w:t>first line</w:t><w:br/><w:t>second line</w:t></w:r></w:p>"), ["first line\nsecond line"]);
+});
+
+// ---- numbers written as words ----
+import { chapterHeadingOf, volumeNumber, volumeHeadingOf } from "../lib/docx-chapters.ts";
+test("chapter headings with the number spelled out", () => {
+  const cases = [["CHAPTER TEN", 10, ""], ["Chapter One — The Beginning", 1, "The Beginning"], ["chapter twenty-one: Smoke", 21, "Smoke"], ["Chapter Twenty One", 21, ""],
+    ["CHAPTER ONE HUNDRED AND FIVE", 105, ""], ["Chapter Nineteen", 19, ""], ["CHAPTER FORTY-TWO - Ash", 42, "Ash"], ["Chapter Zero", 0, ""]];
+  for (const [text, number, rest] of cases) { const heading = chapterHeadingOf(text); assert.ok(heading, text); assert.equal(heading.number, number, text); assert.equal(heading.title.replace(/^\s+/, ""), rest, text); }
+});
+test("digit headings behave as before", () => {
+  assert.equal(chapterHeadingOf("CHAPTER 7").number, 7);
+  assert.equal(chapterHeadingOf("Ch.12 — Title").number, 12);
+  assert.equal(chapterHeadingOf("c_3").number, 3);
+});
+test("ordinary text is not mistaken for a spelled-out chapter heading", () => {
+  for (const text of ["Chapter one began with rain.", "Cone", "Ch ten", "C one", "Chapter tenant", "Chapter One Two Brothers", "chapters of ten", "Tenth", "One day he left."]) assert.equal(chapterHeadingOf(text), null, text);
+});
+test("a spelled-out heading is parsed into a chapter with the same slug as digits", () => {
+  const words = splitDocxIntoVolumeGroups(["VOLUME I", "CHAPTER TEN", "A QUESTION KEPT QUIET", "Body."], "");
+  const digits = splitDocxIntoVolumeGroups(["VOLUME I", "CHAPTER 10", "A QUESTION KEPT QUIET", "Body."], "");
+  assert.deepEqual(words, digits);
+  assert.deepEqual(words[0].chapters.map(c => c.slug), ["chapter-10"]);
+});
+test("chapter line followed by a spelled-out chapter heading is not taken as its title", () => {
+  const groups = splitDocxIntoVolumeGroups(["VOLUME I", "CHAPTER ONE", "CHAPTER TWO", "Body of two."], "");
+  assert.deepEqual(groups[0].chapters.map(c => c.slug), ["chapter-1", "chapter-2"]);
+});
+test("volume headings with the number spelled out", () => {
+  assert.equal(volumeHeadingOf("VOLUME TWO — THE BROTHERS WHO STAY").number, 2);
+  assert.equal(volumeHeadingOf("Volume Three").number, 3);
+  assert.equal(volumeHeadingOf("Vol. Twelve").number, 12);
+  assert.equal(volumeHeadingOf("VOLUME II").number, 2);
+  assert.equal(volumeHeadingOf("V two"), null);
+  assert.equal(volumeHeadingOf("Volume Mixed Feelings"), null);
+});
+test("volume number from names spelled out, and digits still work", () => {
+  assert.equal(volumeNumber("THE_FALLEN_STAR_Volume_Two_B1.docx"), 2);
+  assert.equal(volumeNumber("Volume Five"), 5);
+  assert.equal(volumeNumber("volume-3"), 3);
+  assert.equal(volumeNumber("THE_FALLEN_STAR_V1_B3_Ch07-09.docx"), 1);
+});
+test("spelled-out volume heading groups chapters, and repeated headers still merge", () => {
+  const block = n => ["THE FALLEN STAR", "VOLUME TWO — THE BROTHERS WHO STAY", "CHAPTER " + n];
+  const groups = splitDocxIntoVolumeGroups([...block("NINETEEN"), "a", ...block("TWENTY"), "b"], "");
+  assert.deepEqual(summary(groups), [{ volume: "Volume 2 — THE BROTHERS WHO STAY", number: 2, chapters: ["chapter-19", "chapter-20"] }]);
+});

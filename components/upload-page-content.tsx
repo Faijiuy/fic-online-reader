@@ -8,6 +8,7 @@ import { Select } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { PROJECT_STATUSES } from "@/lib/project-status";
+import { chapterHeadingOf } from "@/lib/docx-chapters";
 import { ChapterFilePicker } from "@/components/chapter-file-picker";
 
 type Mode = "project" | "volume" | "chapter" | "settings" | "delete" | "order" | "visibility";
@@ -38,9 +39,9 @@ function detectChapterTitle(content: string, fileName: string): string {
   const lines = content.replace(/^\uFEFF/, "").split(/\r?\n/);
   for (const line of lines) {
     const text = line.trim().replace(/^#+\s*/, "").replace(/^\*{1,2}|\*{1,2}$/g, "").trim();
-    // Chapter / Ch / CH / c followed by a number, with or without a space, "-", "_" or ".".
-    const match = text.match(/^(?:chapter|ch|c)\.?[\s_-]*(\d+)\s*(?:[—–:._-]\s*(.*))?$/i);
-    if (match) return "Chapter " + Number(match[1]) + (match[2]?.trim() ? " — " + match[2].trim() : "");
+    // Chapter / Ch / CH / c followed by a number (digits, or spelled out after "Chapter"), with or without a space, "-", "_" or ".".
+    const heading = chapterHeadingOf(text);
+    if (heading) return "Chapter " + heading.number + (heading.title.trim() ? " — " + heading.title.trim() : "");
   }
   const fallback = fileName.replace(/\.(md|txt|html?)$/i, "").replace(/[_-]+/g, " ").trim();
   return fallback;
