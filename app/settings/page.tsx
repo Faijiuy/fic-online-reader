@@ -99,6 +99,6 @@ export default function SettingsPage() {
       </div>
       <p className="mt-4 text-xs text-[var(--app-muted)]">{ready ? "Your reading preferences are saved." : "Loading saved preferences…"}</p>
     </CardContent></Card>
-    <Button asChild variant="link" className="mt-7 px-0"><Link href="/projects">← Return to library</Link></Button>
+    <Button asChild variant="link" className="mt-7 px-0"><Link href="/projects">← Back to library</Link></Button>
   </main>;
 }

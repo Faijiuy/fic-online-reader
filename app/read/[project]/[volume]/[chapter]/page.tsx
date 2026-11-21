@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { BookOpen } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import ReaderView from "@/components/reader-view";
 import { readContentResource } from "@/lib/content-reader";
 
@@ -63,6 +63,6 @@ export default async function Reader({ params }: { params: { project: string; vo
       previous={previous}
       next={next}
     />
-    <div className="reader-return-link"><Link href={"/projects/" + projectSlug}><BookOpen size={14}/> Return to story contents</Link></div>
+    <div className="reader-return-link"><Link href={"/projects/" + projectSlug}><ArrowLeft size={14}/> Back to story details</Link></div>
   </main>;
 }
