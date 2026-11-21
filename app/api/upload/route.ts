@@ -2,7 +2,7 @@ import { inflateRawSync } from "node:zlib";
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
-import { capitalize, type ParsedChapter, specialWord, splitDocxIntoChapters, splitDocxIntoVolumeGroups, volumeNumber } from "@/lib/docx-chapters";
+import { capitalize, paragraphsFromDocumentXml, type ParsedChapter, specialWord, splitDocxIntoChapters, splitDocxIntoVolumeGroups, volumeNumber } from "@/lib/docx-chapters";
 import { getProjectWithVolumes, getProjectsWithVolumes, getVolume } from "@/lib/content-store";
 
 export const runtime = "nodejs";
@@ -44,10 +44,6 @@ async function sortVolumeChapters(chapters: any, volumeId: unknown) {
     updateOne: { filter: { _id: chapter._id }, update: { $set: { sortOrder, updatedAt: new Date() } } }
   })));
 }
-function decodeXml(value: string): string {
-  return value.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'").replace(/&amp;/g, "&");
-}
 function extractDocxParagraphs(base64: string): string[] {
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(base64) || base64.length > 2_800_000) throw new Error("The Word file is invalid or exceeds the 2 MB limit.");
   const zip = Buffer.from(base64, "base64");
@@ -81,10 +77,7 @@ function extractDocxParagraphs(base64: string): string[] {
     offset += 46 + nameLength + extraLength + commentLength;
   }
   if (!xml) throw new Error("Could not find the document text inside this DOCX file.");
-  return [...xml.matchAll(/<w:p(?:\s[^>]*)?>([\s\S]*?)<\/w:p>/g)].map(match => {
-    const paragraph = match[1].replace(/<w:tab\s*\/>/g, "\t").replace(/<w:br(?:\s[^>]*)?\/>/g, "\n");
-    return [...paragraph.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)].map(part => decodeXml(part[1])).join("").trim();
-  });
+  return paragraphsFromDocumentXml(xml);
 }
 
 export async function GET() {
