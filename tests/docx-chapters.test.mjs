@@ -172,3 +172,44 @@ test("spelled-out volume heading groups chapters, and repeated headers still mer
   const groups = splitDocxIntoVolumeGroups([...block("NINETEEN"), "a", ...block("TWENTY"), "b"], "");
   assert.deepEqual(summary(groups), [{ volume: "Volume 2 — THE BROTHERS WHO STAY", number: 2, chapters: ["chapter-19", "chapter-20"] }]);
 });
+
+// ---- chapter heading FIRST, VOLUME line underneath it (THE_FALLEN_STAR_V2_V3_B8_Ch22-24 layout) ----
+const D = "WEDNESDAY, 16 DECEMBER 2026 | BEFORE DAWN | APARTMENT, SEOUL, SOUTH KOREA";
+const underChapter = [
+  "Chapter 22 — The Grief That Stayed", "VOLUME II", D, "Body of 22.", "More of 22.",
+  "Chapter 23 — A Schedule Abroad", "VOLUME III", D, "Body of 23.",
+  "Chapter 24 — The Journey Goes Wrong", "VOLUME III", D, "Body of 24."
+];
+test("volume line under a chapter heading belongs to that chapter (22 in II, 23 and 24 in III)", () => {
+  const groups = splitDocxIntoVolumeGroups(underChapter, "");
+  assert.deepEqual(summary(groups), [
+    { volume: "Volume II", number: 2, chapters: ["chapter-22"] },
+    { volume: "Volume III", number: 3, chapters: ["chapter-23", "chapter-24"] }
+  ]);
+});
+test("those chapters keep their date line and text", () => {
+  const groups = splitDocxIntoVolumeGroups(underChapter, "");
+  assert.equal(groups[0].chapters[0].markdown, "# Chapter 22 — The Grief That Stayed\n\n" + D + "\n\nBody of 22.\n\nMore of 22.\n");
+  assert.equal(groups[1].chapters[0].markdown, "# Chapter 23 — A Schedule Abroad\n\n" + D + "\n\nBody of 23.\n");
+  assert.equal(groups[1].chapters[1].markdown, "# Chapter 24 — The Journey Goes Wrong\n\n" + D + "\n\nBody of 24.\n");
+});
+test("chapter title on its own line, then the volume line, then the text", () => {
+  const groups = splitDocxIntoVolumeGroups(["CHAPTER 22", "THE GRIEF THAT STAYED", "VOLUME II", D, "Body."], "");
+  assert.deepEqual(summary(groups), [{ volume: "Volume II", number: 2, chapters: ["chapter-22"] }]);
+  assert.equal(groups[0].chapters[0].displayTitle, "Chapter 22 — THE GRIEF THAT STAYED");
+  assert.match(groups[0].chapters[0].markdown, /Body\./);
+});
+test("a single chapter with its volume line underneath", () => {
+  const groups = splitDocxIntoVolumeGroups(["Chapter 22 — The Grief That Stayed", "VOLUME II", D, "Body of 22."], "");
+  assert.deepEqual(summary(groups), [{ volume: "Volume II", number: 2, chapters: ["chapter-22"] }]);
+});
+test("volume heading followed directly by a chapter heading is unchanged (usual layout and table of contents)", () => {
+  const usual = splitDocxIntoVolumeGroups(["VOLUME I", "CHAPTER 1 — A", "x", "VOLUME II", "CHAPTER 2 — B", "y"], "");
+  assert.deepEqual(summary(usual), [{ volume: "Volume I", number: 1, chapters: ["chapter-1"] }, { volume: "Volume II", number: 2, chapters: ["chapter-2"] }]);
+  const toc = splitDocxIntoVolumeGroups(["CHAPTER 1", "CHAPTER 2", "VOLUME 1", "CHAPTER 1 — A", "x", "CHAPTER 2 — B", "y"], "");
+  assert.deepEqual(summary(toc), [{ volume: "Volume 1", number: 1, chapters: ["chapter-1", "chapter-2"] }]);
+});
+test("mixed: chapter-first for one chapter, volume-first for the next", () => {
+  const groups = splitDocxIntoVolumeGroups(["Chapter 5 — A", "VOLUME I", "text five", "VOLUME II", "Chapter 6 — B", "text six"], "");
+  assert.deepEqual(summary(groups), [{ volume: "Volume I", number: 1, chapters: ["chapter-5"] }, { volume: "Volume II", number: 2, chapters: ["chapter-6"] }]);
+});

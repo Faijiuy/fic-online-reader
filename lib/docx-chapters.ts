@@ -83,7 +83,18 @@ function parseChapterParagraphs(paragraphs: string[], onChapter: (chapter: Parse
   for (let i = 0; i < paragraphs.length; i++) {
     const paragraph = paragraphs[i];
     const volumeHeading = onVolumeHeading ? volumeHeadingOf(paragraph) : null;
-    if (volumeHeading) { finish(); onVolumeHeading!(volumeHeading); continue; }
+    if (volumeHeading) {
+      // "Chapter 22 — Title" followed by "VOLUME II" and then the text: the volume line labels the chapter that was just
+      // opened (nothing written under it yet), so that chapter stays open and moves into the new volume.
+      // A volume line followed by a chapter heading is the usual layout (and a table of contents): it closes the chapter.
+      let next = i + 1;
+      while (next < paragraphs.length && !paragraphs[next].trim()) next++;
+      const nextIsHeading = next < paragraphs.length && (chapterHeadingOf(paragraphs[next]) !== null || SPECIAL_HEADING.test(paragraphs[next]) || volumeHeadingOf(paragraphs[next]) !== null);
+      const labelsOpenChapter = current !== null && (current as OpenChapter).paragraphs.length === 0 && next < paragraphs.length && !nextIsHeading;
+      if (!labelsOpenChapter) finish();
+      onVolumeHeading!(volumeHeading);
+      continue;
+    }
     const numbered = chapterHeadingOf(paragraph);
     const special = numbered ? null : paragraph.match(SPECIAL_HEADING);
     if (numbered || special) {
