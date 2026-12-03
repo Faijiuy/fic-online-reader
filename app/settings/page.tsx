@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Check, Monitor, Moon, Palette, Sun } from "lucide-react";
 import { useAppearance } from "@/components/theme-provider";
-import { READER_THEMES } from "@/lib/reader-preferences";
+import { AUTO_SCROLL_MAX_SPEED, AUTO_SCROLL_MIN_SPEED, READER_THEMES } from "@/lib/reader-preferences";
 import { useReaderSettings, type ReaderFont, type ReaderTheme } from "@/hooks/use-reader-settings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -92,6 +92,8 @@ export default function SettingsPage() {
         <label className="reader-setting-label">Font size · {reader.fontSize}px<Slider min={12} max={28} step={1} value={[reader.fontSize]} onValueChange={value => updateReader("fontSize", value[0] ?? reader.fontSize)} className="mt-3"/></label>
         <label className="reader-setting-label">Line spacing<Select value={String(reader.lineHeight)} onChange={event => updateReader("lineHeight", Number(event.target.value))} className="reader-select mt-2"><option value="1.55">Compact</option><option value="1.7">Close</option><option value="1.85">Comfortable</option><option value="2">Relaxed</option><option value="2.1">Wide</option></Select></label>
         <label className="reader-setting-label">Paragraph spacing<Select value={String(reader.paragraphSpace)} onChange={event => updateReader("paragraphSpace", Number(event.target.value))} className="reader-select mt-2"><option value="1">Compact</option><option value="1.25">Close</option><option value="1.45">Comfortable</option><option value="1.7">Relaxed</option><option value="2">Wide</option></Select></label>
+        <label className="reader-setting-label">Auto scroll<Select value={reader.autoScroll ? "on" : "off"} onChange={event => updateReader("autoScroll", event.target.value === "on")} className="reader-select mt-2"><option value="off">Disabled</option><option value="on">Enabled — show play button in chapters</option></Select></label>
+        <label className="reader-setting-label">Auto scroll speed · {reader.autoScrollSpeed}<Slider min={AUTO_SCROLL_MIN_SPEED} max={AUTO_SCROLL_MAX_SPEED} step={1} value={[reader.autoScrollSpeed]} onValueChange={value => updateReader("autoScrollSpeed", value[0] ?? reader.autoScrollSpeed)} className="mt-3"/></label>
       </div>
       <h3 className="mt-7 text-sm font-medium">Reading page tone</h3>
       <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">

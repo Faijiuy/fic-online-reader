@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
-import { ArrowLeft, Bookmark, BookmarkCheck, BookOpen, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Layers, List, Menu, Settings2 } from "lucide-react";
+import { ArrowLeft, Bookmark, BookmarkCheck, BookOpen, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Layers, List, Menu, Pause, Play, Settings2 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Components } from "react-markdown";
@@ -16,7 +16,7 @@ import { Slider } from "@/components/ui/slider";
 import { Separator } from "@/components/ui/separator";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Select } from "@/components/ui/select";
-import { READER_THEMES } from "@/lib/reader-preferences";
+import { AUTO_SCROLL_MAX_SPEED, AUTO_SCROLL_MIN_SPEED, READER_THEMES } from "@/lib/reader-preferences";
 import { links as mainLinks } from "@/lib/nav-links";
 
 type ChapterLink = { href: string; title: string };
@@ -37,6 +37,9 @@ export default function ReaderView(props: Props) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [barHidden, setBarHidden] = useState(false);
+  const [autoScrolling, setAutoScrolling] = useState(false);
+  const autoScrollSpeedRef = useRef(settings.autoScrollSpeed);
+  autoScrollSpeedRef.current = settings.autoScrollSpeed;
   const storyHref = "/projects/" + projectSlug;
   const [progress, setProgress] = useState(0);
   const chapterKey = projectSlug + ":" + volumeSlug + ":" + chapterSlug;
@@ -70,6 +73,49 @@ export default function ReaderView(props: Props) {
     return () => { window.clearTimeout(timeout); flush(); window.removeEventListener("scroll", onScroll); };
   }, [chapterKey]);
 
+  // Pause while a panel is open, and stop entirely when the feature is switched off.
+  const autoScrollPaused = tocOpen || menuOpen || settingsOpen;
+  useEffect(() => { if (!settings.autoScroll) setAutoScrolling(false); }, [settings.autoScroll]);
+  useEffect(() => { setAutoScrolling(false); }, [chapterKey]);
+
+  useEffect(() => {
+    if (!autoScrolling || autoScrollPaused) return;
+    let frame = 0;
+    let last = 0;
+    let carry = 0;
+    const step = (time: number) => {
+      if (last) {
+        // Speed 1–10 maps to roughly 12–120 px per second.
+        carry += Math.min(100, time - last) / 1000 * autoScrollSpeedRef.current * 12;
+        const px = Math.floor(carry);
+        if (px >= 1) {
+          carry -= px;
+          window.scrollBy({ top: px, behavior: "instant" as ScrollBehavior });
+        }
+        const max = document.documentElement.scrollHeight - window.innerHeight;
+        if (window.scrollY >= max - 1) { setAutoScrolling(false); return; }
+      }
+      last = time;
+      frame = window.requestAnimationFrame(step);
+    };
+    frame = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(frame);
+  }, [autoScrolling, autoScrollPaused]);
+
+  useEffect(() => {
+    if (!settings.autoScroll) return;
+    // Shift+Space toggles auto scroll without clashing with normal Space paging.
+    const onKey = (event: KeyboardEvent) => {
+      if (event.code !== "Space" || !event.shiftKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, button, [contenteditable='true']")) return;
+      event.preventDefault();
+      setAutoScrolling(value => !value);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [settings.autoScroll]);
+
   function toggleBookmark() { setChapterBookmark(chapterKey, !bookmark); }
   function resume() { window.scrollTo({ top: saved.position, behavior: "smooth" }); }
   const canvasStyle = {
@@ -101,6 +147,12 @@ export default function ReaderView(props: Props) {
             <fieldset><legend>Line width</legend><ToggleGroup type="single" value={settings.width} onValueChange={value => { if (value) update("width", value as ReaderWidth); }} variant="outline" size="sm" className="reader-segmented w-full">{([{value:"narrow",label:"Narrow"},{value:"standard",label:"Standard"},{value:"wide",label:"Wide"}] as {value:ReaderWidth;label:string}[]).map(item => <ToggleGroupItem key={item.value} value={item.value}>{item.label}</ToggleGroupItem>)}</ToggleGroup></fieldset>
             <label className="reader-popover-select-label">Line spacing<Select value={String(settings.lineHeight)} onChange={event => update("lineHeight", Number(event.target.value))} className="reader-popover-select"><option value="1.55">Compact</option><option value="1.7">Close</option><option value="1.85">Comfortable</option><option value="2">Relaxed</option><option value="2.1">Wide</option></Select></label>
             <label className="reader-popover-select-label">Paragraph spacing<Select value={String(settings.paragraphSpace)} onChange={event => update("paragraphSpace", Number(event.target.value))} className="reader-popover-select"><option value="1">Compact</option><option value="1.25">Close</option><option value="1.45">Comfortable</option><option value="1.7">Relaxed</option><option value="2">Wide</option></Select></label>
+            <fieldset className="mt-4"><legend>Auto scroll</legend><ToggleGroup type="single" value={settings.autoScroll ? "on" : "off"} onValueChange={value => { if (value) update("autoScroll", value === "on"); }} variant="outline" size="sm" className="reader-segmented w-full"><ToggleGroupItem value="off">Disabled</ToggleGroupItem><ToggleGroupItem value="on">Enabled</ToggleGroupItem></ToggleGroup></fieldset>
+            {settings.autoScroll && <>
+              <div className="reader-slider-label"><span>Scroll speed</span><span>{settings.autoScrollSpeed}</span></div>
+              <Slider min={AUTO_SCROLL_MIN_SPEED} max={AUTO_SCROLL_MAX_SPEED} step={1} value={[settings.autoScrollSpeed]} onValueChange={value => update("autoScrollSpeed", value[0] ?? settings.autoScrollSpeed)} aria-label="Auto scroll speed" className="my-3"/>
+              <p className="reader-autoscroll-hint">Use the play button at the bottom of the page, or press Shift + Space.</p>
+            </>}
           </PopoverContent>
         </Popover>
         <Button type="button" variant="ghost" size="icon" className="reader-icon-button" onClick={() => setMenuOpen(true)} aria-label="Open main menu" title="Main menu"><Menu size={18}/></Button>
@@ -108,6 +160,15 @@ export default function ReaderView(props: Props) {
     </div>
 
     <button type="button" className={"reader-bar-toggle" + (barHidden ? " is-hidden" : "")} onClick={() => setBarHidden(value => !value)} aria-expanded={!barHidden} aria-label={barHidden ? "Show top bar" : "Hide top bar"} title={barHidden ? "Show top bar" : "Hide top bar"}>{barHidden ? <ChevronDown size={16}/> : <ChevronUp size={16}/>}</button>
+
+    {settings.autoScroll && <div className={"reader-autoscroll" + (autoScrolling ? " is-active" : "")}>
+      {autoScrolling && <>
+        <button type="button" onClick={() => update("autoScrollSpeed", Math.max(AUTO_SCROLL_MIN_SPEED, settings.autoScrollSpeed - 1))} disabled={settings.autoScrollSpeed <= AUTO_SCROLL_MIN_SPEED} aria-label="Slower auto scroll" title="Slower">−</button>
+        <span className="reader-autoscroll-speed" aria-live="polite">{settings.autoScrollSpeed}</span>
+        <button type="button" onClick={() => update("autoScrollSpeed", Math.min(AUTO_SCROLL_MAX_SPEED, settings.autoScrollSpeed + 1))} disabled={settings.autoScrollSpeed >= AUTO_SCROLL_MAX_SPEED} aria-label="Faster auto scroll" title="Faster">+</button>
+      </>}
+      <button type="button" className="reader-autoscroll-toggle" onClick={() => setAutoScrolling(value => !value)} aria-pressed={autoScrolling} aria-label={autoScrolling ? "Pause auto scroll" : "Start auto scroll"} title={(autoScrolling ? "Pause" : "Start") + " auto scroll (Shift + Space)"}>{autoScrolling ? <Pause size={16}/> : <Play size={16}/>}</button>
+    </div>}
 
     <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
       <SheetContent side="right" className={`reader-sheet reader-sheet-right reader-sheet-theme-${settings.theme}`} overlayClassName="reader-sheet-overlay">

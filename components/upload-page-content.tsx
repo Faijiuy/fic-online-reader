@@ -47,19 +47,41 @@ function detectChapterTitle(content: string, fileName: string): string {
   return fallback;
 }
 
-function generateNumberedSlug(value: string, prefix: "volume" | "chapter"): string {
-  const match = value.trim().match(new RegExp("^" + prefix + "\\s+([0-9]+|[ivxlcdm]+)", "i"));
-  if (!match) return "";
-  const token = match[1].toLowerCase();
-  if (/^\d+$/.test(token)) return `${prefix}-${Number(token)}`;
+// Digits or a Roman numeral ("12", "xii") -> number; 0 when it is not a usable number.
+function numberTokenValue(token: string): number {
+  const value = token.toLowerCase();
+  if (/^\d+$/.test(value)) return Number(value);
   const values: Record<string, number> = { i: 1, v: 5, x: 10, l: 50, c: 100, d: 500, m: 1000 };
   let total = 0;
-  for (let i = 0; i < token.length; i++) {
-    const current = values[token[i]];
-    const next = values[token[i + 1]] ?? 0;
+  for (let i = 0; i < value.length; i++) {
+    const current = values[value[i]];
+    const next = values[value[i + 1]] ?? 0;
     total += current < next ? -current : current;
   }
-  return total > 0 ? `${prefix}-${total}` : "";
+  return total > 0 ? total : 0;
+}
+
+function generateNumberedSlug(value: string, prefix: string): string {
+  // The number must end the word, so "Volume Dawn" is not read as Roman numeral D (500).
+  const match = value.trim().match(new RegExp("^" + prefix + "\\s+([0-9]+|[ivxlcdm]+)(?![a-z0-9])", "i"));
+  const number = match ? numberTokenValue(match[1]) : 0;
+  return number ? `${prefix}-${number}` : "";
+}
+
+const SPECIAL_VOLUME_TITLE = /^\s*(prologue|epilogue|interlude|intermission|afterword|preface|foreword)s?(?![a-z0-9])[\s:—–._-]*(?:([0-9]+|[ivxlcdm]+)(?![a-z0-9]))?(.*)$/i;
+
+// "Volume II" -> volume-2. Special sections keep their subtitle and singular word:
+// "Interlude II — Rain" -> interlude-2-rain, "Interlude: Before" -> interlude-before, "Interludes" -> interlude.
+// Anything else -> plain slug of the title.
+function generateVolumeSlug(title: string): string {
+  const numbered = generateNumberedSlug(title, "volume");
+  if (numbered) return numbered;
+  const special = title.match(SPECIAL_VOLUME_TITLE);
+  if (special) {
+    const number = special[2] ? numberTokenValue(special[2]) : 0;
+    return [special[1].toLowerCase(), number ? String(number) : "", generateSlug(special[3])].filter(Boolean).join("-").slice(0, 70).replace(/-+$/g, "");
+  }
+  return generateSlug(title);
 }
 
 export function UploadPageContent({ managementOnly = false }: { managementOnly?: boolean }) {
@@ -199,23 +221,26 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
     sessionStorage.removeItem(UPLOAD_KEY_SESSION);
   }
 
-  async function moveChapter(volumeSlug: string, chapterSlug: string, direction: -1 | 1) {
+  async function moveItem(kind: "volume" | "chapter", body: { volumeSlug: string; chapterSlug?: string; direction: -1 | 1 }) {
     if (!secret || !selectedProjectSlug) return;
+    const fallbackError = `Could not change ${kind} order.`;
     setBusy(true); setMessage(""); setError(""); setUploadResult(null);
     try {
-      const response = await fetch(`/api/projects/${encodeURIComponent(selectedProjectSlug)}/chapters/order`, {
+      const response = await fetch(`/api/projects/${encodeURIComponent(selectedProjectSlug)}/${kind === "volume" ? "volumes" : "chapters"}/order`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json", "x-upload-secret": secret },
-        body: JSON.stringify({ volumeSlug, chapterSlug, direction })
+        body: JSON.stringify(body)
       });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Could not change chapter order.");
-      setMessage(result.message || "Chapter order saved.");
+      if (!response.ok) throw new Error(result.error || fallbackError);
+      setMessage(result.message || `${kind === "volume" ? "Volume" : "Chapter"} order saved.`);
       await refreshProjects();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not change chapter order.");
+      setError(err instanceof Error ? err.message : fallbackError);
     } finally { setBusy(false); }
   }
+  const moveVolume = (volumeSlug: string, direction: -1 | 1) => moveItem("volume", { volumeSlug, direction });
+  const moveChapter = (volumeSlug: string, chapterSlug: string, direction: -1 | 1) => moveItem("chapter", { volumeSlug, chapterSlug, direction });
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -377,7 +402,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
       </>}
       {mode === "volume" && <>
         <div><label className={label}>Project</label><Select name="projectSlug" required className={field} value={selectedProjectSlug} onChange={e=>{setSelectedProjectSlug(e.target.value);setSelectedVolumeSlug("");}}><option value="">Choose a project</option>{publishProjects.map(p=><option key={p.slug} value={p.slug}>{p.title}</option>)}</Select><label className="mt-2 flex w-fit cursor-pointer items-center gap-2 text-xs text-[var(--app-muted)]"><Checkbox checked={hideCompleted} onChange={e=>setHideCompleted(e.target.checked)}/>Hide completed projects{hiddenCompletedCount>0&&<span>({hiddenCompletedCount} hidden)</span>}</label><p className="mt-1 text-xs text-zinc-500">Project list refreshes automatically after creation.</p></div>
-        <div><label className={label}>Volume title</label><Input name="title" required maxLength={180} className={field} placeholder="e.g. Volume I — The Beginning" onChange={e=>{if(!volumeSlugEdited)setVolumeSlug(generateNumberedSlug(e.target.value, "volume"));}}/></div>
+        <div><label className={label}>Volume title</label><Input name="title" required maxLength={180} className={field} placeholder="e.g. Volume I — The Beginning" onChange={e=>{if(!volumeSlugEdited)setVolumeSlug(generateVolumeSlug(e.target.value));}}/></div>
         <div><label className={label}>Volume slug</label><Input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={volumeSlug} onChange={e=>{setVolumeSlug(e.target.value);setVolumeSlugEdited(true);}} className={field} placeholder="auto-generated-from-title"/></div>
       </>}
 
@@ -488,7 +513,18 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
       </>}
       {mode === "order" && <>
         <div><label className={label}>Project</label><Select required className={field} value={selectedProjectSlug} onChange={e=>{setSelectedProjectSlug(e.target.value);setSelectedVolumeSlug("");}}><option value="">Choose a project</option>{projects.map(project=><option key={project.slug} value={project.slug}>{project.title}</option>)}</Select></div>
-        <div><label className={label}>Volume</label><Select className={field} value={selectedVolumeSlug} onChange={e=>setSelectedVolumeSlug(e.target.value)} disabled={!selectedProjectSlug}><option value="">Choose a volume</option>{volumes.map(volume=><option key={volume.slug} value={volume.slug}>{volume.title}</option>)}</Select></div>
+        {selectedProjectSlug && <div className="space-y-2 rounded-lg border p-3">
+          <p className="text-sm font-medium text-[var(--app-fg)]">Volume order</p>
+          <p className="text-xs leading-5 text-zinc-500">Use the arrows to move volumes. This sequence controls the story contents and how reading continues from one volume to the next.</p>
+          {volumes.map((volume,index,items)=><div key={volume.slug} className="flex items-center gap-2 rounded-md border bg-background px-3 py-2">
+            <Layers3 className="h-4 w-4 shrink-0 text-muted-foreground"/><span className="min-w-0 flex-1 truncate text-sm">{volume.title}{volume.disabled&&<span className="ml-2 text-[10px] text-[var(--app-muted)]">(Hidden)</span>}</span>
+            <span className="shrink-0 text-xs text-muted-foreground">{volume.chapters?.length ?? 0} ch.</span>
+            <Button type="button" variant="outline" size="sm" aria-label={`Move ${volume.title} up`} disabled={busy||!secret||index===0} onClick={()=>moveVolume(volume.slug,-1)} className="h-8 w-8 p-0"><ArrowUp size={14}/></Button>
+            <Button type="button" variant="outline" size="sm" aria-label={`Move ${volume.title} down`} disabled={busy||!secret||index===items.length-1} onClick={()=>moveVolume(volume.slug,1)} className="h-8 w-8 p-0"><ArrowDown size={14}/></Button>
+          </div>)}
+          {!volumes.length && <p className="text-sm text-muted-foreground">No volumes in this project yet.</p>}
+        </div>}
+        <div><label className={label}>Volume (to reorder its chapters)</label><Select className={field} value={selectedVolumeSlug} onChange={e=>setSelectedVolumeSlug(e.target.value)} disabled={!selectedProjectSlug}><option value="">Choose a volume</option>{volumes.map(volume=><option key={volume.slug} value={volume.slug}>{volume.title}</option>)}</Select></div>
         {selectedVolumeSlug && <div className="space-y-2 rounded-lg border p-3">
           <p className="text-xs leading-5 text-zinc-500">Use the arrows to move chapters. This sequence is saved to MongoDB and controls the contents list and previous/next reader links.</p>
           {(volumes.find(volume=>volume.slug===selectedVolumeSlug)?.chapters ?? []).map((chapter,index,items)=><div key={chapter.slug} className="flex items-center gap-2 rounded-md border bg-background px-3 py-2">
