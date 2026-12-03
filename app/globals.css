@@ -961,6 +961,15 @@ a.reader-topbar-title:hover { color: var(--app-accent); text-decoration: underli
 .reader-bar-toggle { position: fixed; z-index: 85; top: var(--reader-bar-h); left: 50%; width: 44px; height: 22px; padding: 0; display: grid; place-items: center; transform: translateX(-50%); border: 1px solid var(--reader-border); border-top: 0; border-radius: 0 0 12px 12px; background: color-mix(in srgb, var(--reader-bg) 94%, transparent); color: var(--reader-muted); cursor: pointer; opacity: .75; backdrop-filter: blur(14px); transition: top .25s ease, opacity .15s ease, color .15s ease; }
 .reader-bar-toggle:hover, .reader-bar-toggle:focus-visible { opacity: 1; color: var(--app-accent); }
 .reader-bar-toggle.is-hidden { top: 0; }
+.reader-autoscroll { position: fixed; z-index: 85; right: max(16px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 2px; padding: 4px; border: 1px solid var(--reader-border); border-radius: 999px; background: color-mix(in srgb, var(--reader-bg) 92%, transparent); color: var(--reader-muted); box-shadow: 0 8px 24px rgba(10, 9, 14, .14); backdrop-filter: blur(14px); opacity: .8; transition: opacity .15s ease; font: 13px var(--font-geist), sans-serif; }
+.reader-autoscroll:hover, .reader-autoscroll:focus-within, .reader-autoscroll.is-active { opacity: 1; }
+.reader-autoscroll button { width: 34px; height: 34px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 999px; background: transparent; color: inherit; font-size: 17px; line-height: 1; cursor: pointer; }
+.reader-autoscroll button:hover:not(:disabled), .reader-autoscroll button:focus-visible { color: var(--app-accent); background: color-mix(in srgb, var(--app-accent) 10%, transparent); }
+.reader-autoscroll button:disabled { opacity: .35; cursor: default; }
+.reader-autoscroll .reader-autoscroll-toggle { color: var(--reader-fg); }
+.reader-autoscroll.is-active .reader-autoscroll-toggle { background: var(--app-accent); color: #fff; }
+.reader-autoscroll-speed { min-width: 18px; text-align: center; font-variant-numeric: tabular-nums; color: var(--reader-fg); }
+.reader-autoscroll-hint { margin: 0; color: var(--reader-popover-muted, var(--app-muted)); font: 11px/1.5 var(--font-geist), sans-serif; }
 @media (max-width: 640px) {
   :root { --reader-bar-h: 57px; }
   .reader-topbar { padding-inline: 6px; }
