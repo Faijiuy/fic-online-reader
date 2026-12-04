@@ -2,7 +2,7 @@ import { readContentResource } from "@/lib/content-reader";
 import { ProjectLibrary } from "@/components/project-library";
 import { Badge } from "@/components/ui/badge";
 
-type Project = { slug: string; title: string; description?: string; status?: string; disabled?: boolean; originalWorkAuthor?: string; originalWorkLink?: string; universe?: string[] };
+type Project = { slug: string; title: string; description?: string; status?: string; disabled?: boolean; originalWorkAuthor?: string; originalWorkLink?: string; universe?: string[]; volumeCount?: number; chapterCount?: number };
 export const dynamic = "force-dynamic";
 
 export default async function ProjectsPage() {

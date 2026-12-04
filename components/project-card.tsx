@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowUpRight, BookOpen, ChevronDown, ChevronUp, Sparkles } from "lucide-react";
+import { ArrowUpRight, BookOpen, ChevronDown, ChevronUp, FileText, Layers3, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
@@ -10,9 +10,9 @@ import { StoryCover } from "@/components/story-cover";
 import { statusPillClass } from "@/lib/project-status";
 import { FavoriteButton } from "@/components/favorite-button";
 
-type Props = { slug: string; title: string; description?: string; status?: string; disabled?: boolean; aiGenerated?: boolean; originalWorkAuthor?: string; originalWorkLink?: string; originalWorkThroughChapter?: string; universe?: string[] };
+type Props = { slug: string; title: string; description?: string; status?: string; disabled?: boolean; aiGenerated?: boolean; originalWorkAuthor?: string; originalWorkLink?: string; originalWorkThroughChapter?: string; universe?: string[]; volumeCount?: number; chapterCount?: number };
 
-export function ProjectCard({ slug, title, description, status, disabled = false, aiGenerated = false, originalWorkAuthor, universe = [] }: Props) {
+export function ProjectCard({ slug, title, description, status, disabled = false, aiGenerated = false, originalWorkAuthor, universe = [], volumeCount, chapterCount }: Props) {
   const [expanded, setExpanded] = useState(false);
   const hasDescription = Boolean(description?.trim());
 
@@ -24,6 +24,10 @@ export function ProjectCard({ slug, title, description, status, disabled = false
         {disabled ? <h2 className="min-w-0 flex-1 font-editorial text-xl leading-tight sm:text-2xl">{title}</h2> : <Link href={`/projects/${slug}`} className="group/title flex min-w-0 flex-1 items-start justify-between gap-3"><h2 className="font-editorial text-xl leading-tight transition-colors group-hover/title:text-primary sm:text-2xl">{title}</h2><ArrowUpRight size={17} className="mt-1 shrink-0 text-muted-foreground transition-transform group-hover/title:-translate-y-0.5 group-hover/title:translate-x-0.5"/></Link>}
         <FavoriteButton slug={slug}/>
       </div>
+      {(volumeCount !== undefined || chapterCount !== undefined) && <p className="project-card-counts" aria-label={`${volumeCount ?? 0} ${volumeCount === 1 ? "volume" : "volumes"}, ${chapterCount ?? 0} ${chapterCount === 1 ? "chapter" : "chapters"}`}>
+        <span><Layers3 size={13} aria-hidden="true"/>{(volumeCount ?? 0).toLocaleString()} {volumeCount === 1 ? "volume" : "volumes"}</span>
+        <span><FileText size={13} aria-hidden="true"/>{(chapterCount ?? 0).toLocaleString()} {chapterCount === 1 ? "chapter" : "chapters"}</span>
+      </p>}
       {originalWorkAuthor && <p className="mt-2 flex items-center gap-1.5 text-xs text-[var(--app-muted)]"><BookOpen size={13} aria-hidden="true"/><span>Original work by {originalWorkAuthor}</span></p>}
       {hasDescription ? <>
         <p className={`mt-3 whitespace-pre-line text-sm leading-6 text-muted-foreground ${expanded ? "" : "line-clamp-3"}`}>{description}</p>
