@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
-import { ArrowLeft, Bookmark, BookmarkCheck, BookOpen, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Layers, List, Menu, Pause, Play, Settings2 } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Bookmark, BookmarkCheck, BookOpen, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Layers, List, Menu, Pause, Play, Settings2 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Components } from "react-markdown";
@@ -116,6 +116,61 @@ export default function ReaderView(props: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, [settings.autoScroll]);
 
+  // One screen at a time, keeping a few lines of overlap (and room for the top bar) so the reading place is not lost.
+  function pageScroll(direction: -1 | 1) {
+    const distance = Math.max(120, window.innerHeight * 0.85 - (barHidden ? 0 : 60));
+    window.scrollBy({ top: direction * distance, behavior: autoScrolling ? ("instant" as ScrollBehavior) : "smooth" });
+  }
+
+  // Tap ↑/↓ = jump one screen. Press and hold = scroll continuously (speeding up) until released.
+  const holdRef = useRef<{ timer: number; frame: number; holding: boolean; stop: () => void } | null>(null);
+  useEffect(() => () => holdRef.current?.stop(), []);
+  function startHold(direction: -1 | 1, event: React.PointerEvent<HTMLButtonElement>) {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    event.preventDefault();
+    holdRef.current?.stop();
+    const hold = { timer: 0, frame: 0, holding: false, stop: () => {} };
+    const finish = (commit: boolean) => {
+      hold.stop();
+      if (commit && !hold.holding) pageScroll(direction);
+    };
+    const onUp = () => finish(true);
+    const onCancel = () => finish(false);
+    hold.stop = () => {
+      window.clearTimeout(hold.timer);
+      window.cancelAnimationFrame(hold.frame);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      if (holdRef.current === hold) holdRef.current = null;
+    };
+    hold.timer = window.setTimeout(() => {
+      hold.holding = true;
+      const started = performance.now();
+      let last = 0;
+      const step = (time: number) => {
+        if (last) {
+          // 140 px/s at first, rising gently to 420 px/s after about 2 s of holding.
+          const speed = Math.min(420, 140 + (time - started) * 0.14);
+          window.scrollBy({ top: direction * speed * Math.min(50, time - last) / 1000, behavior: "instant" as ScrollBehavior });
+          const max = document.documentElement.scrollHeight - window.innerHeight;
+          if ((direction < 0 && window.scrollY <= 0) || (direction > 0 && window.scrollY >= max - 1)) { hold.stop(); return; }
+        }
+        last = time;
+        hold.frame = window.requestAnimationFrame(step);
+      };
+      hold.frame = window.requestAnimationFrame(step);
+    }, 300);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    holdRef.current = hold;
+  }
+  // Keyboard "click" (Enter / Space) has no pointer events, so it still jumps one screen.
+  const pageScrollButton = (direction: -1 | 1) => ({
+    onPointerDown: (event: React.PointerEvent<HTMLButtonElement>) => startHold(direction, event),
+    onClick: (event: React.MouseEvent<HTMLButtonElement>) => { if (event.detail === 0) pageScroll(direction); },
+    onContextMenu: (event: React.MouseEvent<HTMLButtonElement>) => event.preventDefault()
+  });
+
   function toggleBookmark() { setChapterBookmark(chapterKey, !bookmark); }
   function resume() { window.scrollTo({ top: saved.position, behavior: "smooth" }); }
   const canvasStyle = {
@@ -161,14 +216,20 @@ export default function ReaderView(props: Props) {
 
     <button type="button" className={"reader-bar-toggle" + (barHidden ? " is-hidden" : "")} onClick={() => setBarHidden(value => !value)} aria-expanded={!barHidden} aria-label={barHidden ? "Show top bar" : "Hide top bar"} title={barHidden ? "Show top bar" : "Hide top bar"}>{barHidden ? <ChevronDown size={16}/> : <ChevronUp size={16}/>}</button>
 
-    {settings.autoScroll && <div className={"reader-autoscroll" + (autoScrolling ? " is-active" : "")}>
-      {autoScrolling && <>
-        <button type="button" onClick={() => update("autoScrollSpeed", Math.max(AUTO_SCROLL_MIN_SPEED, settings.autoScrollSpeed - 1))} disabled={settings.autoScrollSpeed <= AUTO_SCROLL_MIN_SPEED} aria-label="Slower auto scroll" title="Slower">−</button>
-        <span className="reader-autoscroll-speed" aria-live="polite">{settings.autoScrollSpeed}</span>
-        <button type="button" onClick={() => update("autoScrollSpeed", Math.min(AUTO_SCROLL_MAX_SPEED, settings.autoScrollSpeed + 1))} disabled={settings.autoScrollSpeed >= AUTO_SCROLL_MAX_SPEED} aria-label="Faster auto scroll" title="Faster">+</button>
+    {/* One vertical pill, bottom right: page up/down, then (when enabled) auto scroll with its speed. */}
+    <div className={"reader-float-controls reader-autoscroll" + (autoScrolling ? " is-active" : "")}>
+      <button type="button" className="reader-page-scroll-button" {...pageScrollButton(-1)} disabled={progress <= 0} aria-label="Scroll up one screen (hold to keep scrolling)" title="Scroll up · hold to keep scrolling"><ArrowUp size={16}/></button>
+      <button type="button" className="reader-page-scroll-button" {...pageScrollButton(1)} disabled={progress >= 100} aria-label="Scroll down one screen (hold to keep scrolling)" title="Scroll down · hold to keep scrolling"><ArrowDown size={16}/></button>
+      {settings.autoScroll && <>
+        <span className="reader-float-separator" aria-hidden="true"/>
+        {autoScrolling && <>
+          <button type="button" onClick={() => update("autoScrollSpeed", Math.min(AUTO_SCROLL_MAX_SPEED, settings.autoScrollSpeed + 1))} disabled={settings.autoScrollSpeed >= AUTO_SCROLL_MAX_SPEED} aria-label="Faster auto scroll" title="Faster">+</button>
+          <span className="reader-autoscroll-speed" aria-live="polite" title="Auto scroll speed">{settings.autoScrollSpeed}</span>
+          <button type="button" onClick={() => update("autoScrollSpeed", Math.max(AUTO_SCROLL_MIN_SPEED, settings.autoScrollSpeed - 1))} disabled={settings.autoScrollSpeed <= AUTO_SCROLL_MIN_SPEED} aria-label="Slower auto scroll" title="Slower">−</button>
+        </>}
+        <button type="button" className="reader-autoscroll-toggle" onClick={() => setAutoScrolling(value => !value)} aria-pressed={autoScrolling} aria-label={autoScrolling ? "Pause auto scroll" : "Start auto scroll"} title={(autoScrolling ? "Pause" : "Start") + " auto scroll (Shift + Space)"}>{autoScrolling ? <Pause size={16}/> : <Play size={16}/>}</button>
       </>}
-      <button type="button" className="reader-autoscroll-toggle" onClick={() => setAutoScrolling(value => !value)} aria-pressed={autoScrolling} aria-label={autoScrolling ? "Pause auto scroll" : "Start auto scroll"} title={(autoScrolling ? "Pause" : "Start") + " auto scroll (Shift + Space)"}>{autoScrolling ? <Pause size={16}/> : <Play size={16}/>}</button>
-    </div>}
+    </div>
 
     <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
       <SheetContent side="right" className={`reader-sheet reader-sheet-right reader-sheet-theme-${settings.theme}`} overlayClassName="reader-sheet-overlay">
