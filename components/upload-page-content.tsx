@@ -374,7 +374,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
       const detectedSlug = generateNumberedSlug(detectedTitle, "chapter") || generateSlug(detectedTitle);
       setChapterSlug(detectedSlug);setChapterSlugEdited(false);
     }
-    setError("");
+    setError("");setUploadResult(null);
   }
 
   function htmlFileToMarkdown(source: string) {
@@ -563,8 +563,10 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
         <p className="rounded-lg border border-[var(--app-border)] bg-muted/30 px-4 py-3 text-xs leading-5 text-[var(--app-muted)]">After upload, chapters with a “Chapter N” title or “chapter-N” slug are sorted numerically. This automatic sort replaces the volume’s current manual order; unnumbered chapters follow numbered ones.</p>
         <div><label className={label}>Project</label><Select name="projectSlug" required className={field} value={selectedProjectSlug} onChange={e=>{setSelectedProjectSlug(e.target.value);setSelectedVolumeSlug("");}}><option value="">Choose a project</option>{publishProjects.map(p=><option key={p.slug} value={p.slug}>{p.title}</option>)}</Select><label className="mt-2 flex w-fit cursor-pointer items-center gap-2 text-xs text-[var(--app-muted)]"><Checkbox checked={hideCompleted} onChange={e=>setHideCompleted(e.target.checked)}/>Hide completed projects{hiddenCompletedCount>0&&<span>({hiddenCompletedCount} hidden)</span>}</label></div>
         <div><label className={label}>Volume</label><Select name="volumeSlug" className={field} value={selectedVolumeSlug} onChange={e=>setSelectedVolumeSlug(e.target.value)} disabled={!selectedProjectSlug}><option value="">Choose a fallback volume (optional if detected)</option>{volumes.map(v=><option key={v.slug} value={v.slug}>{v.title}</option>)}</Select><p className="mt-1 text-xs text-zinc-500">Optional when the DOCX filename or VOLUME heading identifies an existing volume. Otherwise, chapters use this fallback.</p>{selectedProjectSlug && volumes.length===0 && <p className="mt-1 text-xs text-zinc-500">This project has no volumes yet. Add a volume first, or upload a DOCX with a detected volume and allow missing-volume creation.</p>}</div>
+        {!docxFiles.length && <>
         <div><label className={label}>Chapter title</label><Input name="title" maxLength={240} value={chapterTitle} className={field} placeholder="Chapter 1 — A New Beginning" onChange={e=>{setChapterTitle(e.target.value);if(!chapterSlugEdited)setChapterSlug(generateNumberedSlug(e.target.value, "chapter") || generateSlug(e.target.value));}}/><p className="mt-1 text-xs text-zinc-500">Detected from the uploaded Markdown/text heading or filename. You can edit it.</p></div>
         <div><label className={label}>Chapter slug</label><Input name="slug" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={chapterSlug} onChange={e=>{setChapterSlug(e.target.value);setChapterSlugEdited(true);}} className={field} placeholder="auto-generated-from-title"/><p className="mt-1 text-xs text-zinc-500">Generated from the detected chapter number/title. You can type a custom slug.</p></div>
+        </>}
         <div><label className={label}>Chapter file</label>
           <ChapterFilePicker docxFiles={docxFiles} maxFiles={MAX_DOCX_FILES} textFileName={fileName} busy={busy} uploadProgress={uploadProgress} createMissingVolumes={createMissingVolumes}
             onFiles={loadFiles}
@@ -578,18 +580,19 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
         </details>
       </>}
       {error&&<p role="alert" className="border border-red-500/30 bg-red-500/5 p-3 text-sm text-red-500">{error}</p>}
-      {uploadResult&&<section role="status" aria-live="polite" className="overflow-hidden rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] shadow-sm">
-        <div className="flex items-start gap-3 border-b border-[var(--app-border)] bg-[var(--app-soft)] px-4 py-4 sm:px-5">
+      {uploadResult&&<details key={uploadResult.outcomes.map(item=>item.fileName).join("|")} open={uploadResult.succeeded!==uploadResult.total} role="status" aria-live="polite" className="delete-tree-group overflow-hidden rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] shadow-sm">
+        <summary className="flex cursor-pointer items-start gap-3 bg-[var(--app-soft)] px-4 py-4 sm:px-5">
           <span className={`mt-0.5 rounded-full p-2 ${uploadResult.succeeded===uploadResult.total?"bg-emerald-500/10 text-[var(--app-accent)]":"bg-amber-500/10 text-amber-600"}`}>{uploadResult.succeeded===uploadResult.total?<CheckCircle2 size={20}/>:<UploadCloud size={20}/>}</span>
-          <div className="min-w-0"><h2 className="font-medium text-[var(--app-fg)]">{uploadResult.succeeded===uploadResult.total?"Upload complete":"Upload finished"}</h2><p className="mt-1 text-xs text-[var(--app-muted)]">{uploadResult.succeeded} of {uploadResult.total} {uploadResult.total===1?"file":"files"} uploaded successfully</p></div>
-        </div>
-        <ul className="space-y-2 p-3 sm:p-4">{uploadResult.outcomes.map((outcome,index)=><li key={`${outcome.fileName}-${index}`} className="flex min-w-0 items-start gap-3 rounded-lg border border-[var(--app-border)] bg-[var(--app-bg)] p-3">
+          <div className="min-w-0"><h2 className="font-medium text-[var(--app-fg)]">{uploadResult.succeeded===uploadResult.total?"Upload complete":"Upload finished"}</h2><p className="mt-1 text-xs text-[var(--app-muted)]">{uploadResult.succeeded} of {uploadResult.total} {uploadResult.total===1?"file":"files"} uploaded successfully · <span className="underline underline-offset-2">details</span></p></div>
+          <ChevronDown className="delete-tree-chevron ml-auto mt-1 h-4 w-4 shrink-0 text-[var(--app-muted)]"/>
+        </summary>
+        <ul className="space-y-2 border-t border-[var(--app-border)] p-3 sm:p-4">{uploadResult.outcomes.map((outcome,index)=><li key={`${outcome.fileName}-${index}`} className="flex min-w-0 items-start gap-3 rounded-lg border border-[var(--app-border)] bg-[var(--app-bg)] p-3">
           {outcome.success?<CheckCircle2 size={17} className="mt-0.5 shrink-0 text-[var(--app-accent)]"/>:<XCircle size={17} className="mt-0.5 shrink-0 text-red-500"/>}
           <div className="min-w-0 flex-1"><p className="break-words text-sm font-medium text-[var(--app-fg)]">{outcome.fileName}</p><p className={`mt-1 break-words text-xs leading-5 ${outcome.success?"text-[var(--app-muted)]":"text-red-500"}`}>{outcome.detail}</p></div>
         </li>)}</ul>
-      </section>}
+      </details>}
       {message&&<div role="status" className="flex items-start gap-3 rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-4 text-sm text-[var(--app-accent)]"><CheckCircle2 size={18} className="mt-0.5 shrink-0"/><p>{message}</p></div>}
-      {mode !== "order" && mode !== "visibility" && <Button type="submit" disabled={busy||!secret||(mode==="chapter"&&!markdown.trim()&&!docxFiles.length)||(mode==="settings"&&!selectedProjectSlug)||(mode==="delete"&&(!deleteSelections.length||deleteConfirmation!=="DELETE"))} variant={mode==="delete"?"destructive":"default"} className="h-11 w-full text-sm font-semibold">{busy?"Saving…":mode==="project"?"Create project":mode==="volume"?"Add volume":mode==="settings"?"Save settings":mode==="delete"?"Delete selected permanently":docxFiles.length?"Upload and split "+docxFiles.length+" DOCX files":"Upload and publish chapter"}</Button>}
+      {mode !== "order" && mode !== "visibility" && <div className={mode==="chapter"&&(docxFiles.length||markdown.trim())?"upload-submit-bar":undefined}><Button type="submit" disabled={busy||!secret||(mode==="chapter"&&!markdown.trim()&&!docxFiles.length)||(mode==="settings"&&!selectedProjectSlug)||(mode==="delete"&&(!deleteSelections.length||deleteConfirmation!=="DELETE"))} variant={mode==="delete"?"destructive":"default"} className="h-11 w-full text-sm font-semibold">{busy?"Saving…":mode==="project"?"Create project":mode==="volume"?"Add volume":mode==="settings"?"Save settings":mode==="delete"?"Delete selected permanently":docxFiles.length?`Upload and split ${docxFiles.length} DOCX ${docxFiles.length===1?"file":"files"}`:"Upload and publish chapter"}</Button></div>}
     </form>
     <p className="mt-5 text-xs leading-5 text-zinc-500">DOCX uploads allow up to 5 files per session, 2 MB each (10 MB total); each file is sent separately. Project and chapter changes are saved in MongoDB and appear in the library immediately.</p>
   </main>;

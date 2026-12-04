@@ -165,7 +165,7 @@ body:has(.fic-reader) > header, body:has(.fic-reader) > footer { display: none; 
 .reader-back-link, .reader-return-link { width: min(100% - 48px, 65ch); margin: 0 auto; padding: 12px 0; display: flex; align-items: center; gap: 9px; color: var(--reader-muted, #6E6B63); font: 11px var(--font-geist), sans-serif; }
 .reader-back-link a, .reader-return-link a { display: inline-flex; align-items: center; gap: 6px; }
 .reader-back-link a:hover, .reader-return-link a:hover { color: var(--reader-fg); }
-.reader-topbar { min-height: 60px; position: sticky; top: 0; z-index: 80; margin: 0 -24px; padding: 5px 24px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); align-items: center; background: color-mix(in srgb, var(--reader-bg) 94%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--reader-border) 75%, transparent); backdrop-filter: blur(14px); }
+.reader-topbar { min-height: 60px; position: sticky; top: 0; z-index: 80; margin: 0 -24px; padding: 5px 24px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); align-items: center; background: color-mix(in srgb, color-mix(in srgb, var(--app-accent) var(--reader-accent-tint), var(--reader-bg)) 96%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--app-accent) 28%, var(--reader-border)); backdrop-filter: blur(14px); }
 .reader-topbar-title { justify-self: center; min-width: 0; max-width: 100%; color: var(--reader-fg); font: 500 15px/1.15 var(--font-newsreader), Georgia, serif; text-align: center; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .reader-topbar-actions { justify-self: end; display: flex; align-items: center; gap: 5px; }
 .reader-icon-button { min-width: 42px; height: 42px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 12px; background: transparent; color: var(--reader-muted); cursor: pointer; font: 500 13px var(--font-kanit), sans-serif; }
@@ -958,17 +958,24 @@ html[data-theme="dark"][data-accent="lavender"] { --app-accent: #b9a8f0; --prima
 .reader-topbar.is-hidden { transform: translateY(-100%); visibility: hidden; transition: transform .25s ease, visibility 0s .25s; }
 .reader-topbar-title { text-decoration: none; transition: color .15s ease; }
 a.reader-topbar-title:hover { color: var(--app-accent); text-decoration: underline; text-underline-offset: 3px; }
-.reader-bar-toggle { position: fixed; z-index: 85; top: var(--reader-bar-h); left: 50%; width: 44px; height: 22px; padding: 0; display: grid; place-items: center; transform: translateX(-50%); border: 1px solid var(--reader-border); border-top: 0; border-radius: 0 0 12px 12px; background: color-mix(in srgb, var(--reader-bg) 94%, transparent); color: var(--reader-muted); cursor: pointer; opacity: .75; backdrop-filter: blur(14px); transition: top .25s ease, opacity .15s ease, color .15s ease; }
+.reader-bar-toggle { position: fixed; z-index: 85; top: var(--reader-bar-h); left: 50%; width: 44px; height: 22px; padding: 0; display: grid; place-items: center; transform: translateX(-50%); border: 1px solid var(--reader-border); border-top: 0; border-radius: 0 0 12px 12px; border-color: color-mix(in srgb, var(--app-accent) 28%, var(--reader-border)); background: color-mix(in srgb, color-mix(in srgb, var(--app-accent) var(--reader-accent-tint), var(--reader-bg)) 96%, transparent); color: var(--reader-muted); cursor: pointer; opacity: .75; backdrop-filter: blur(14px); transition: top .25s ease, opacity .15s ease, color .15s ease; }
 .reader-bar-toggle:hover, .reader-bar-toggle:focus-visible { opacity: 1; color: var(--app-accent); }
 .reader-bar-toggle.is-hidden { top: 0; }
-.reader-autoscroll { position: fixed; z-index: 85; right: max(16px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 2px; padding: 4px; border: 1px solid var(--reader-border); border-radius: 999px; background: color-mix(in srgb, var(--reader-bg) 92%, transparent); color: var(--reader-muted); box-shadow: 0 8px 24px rgba(10, 9, 14, .14); backdrop-filter: blur(14px); opacity: .8; transition: opacity .15s ease; font: 13px var(--font-geist), sans-serif; }
-.reader-autoscroll:hover, .reader-autoscroll:focus-within, .reader-autoscroll.is-active { opacity: 1; }
+/* Fixed bottom-right controls: one slim vertical pill (page up/down, then auto scroll). */
+.reader-float-controls { position: fixed; z-index: 85; right: max(14px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); flex-direction: column; }
+.reader-float-separator { width: 18px; height: 1px; margin: 3px 0; background: color-mix(in srgb, var(--app-accent) 30%, var(--reader-border)); }
+.reader-autoscroll { display: flex; align-items: center; gap: 2px; padding: 4px; border: 1px solid color-mix(in srgb, var(--app-accent) 30%, var(--reader-border)); border-radius: 999px; background: color-mix(in srgb, color-mix(in srgb, var(--app-accent) var(--reader-accent-tint, 14%), var(--reader-bg)) 45%, transparent); color: var(--reader-muted); box-shadow: 0 8px 24px rgba(10, 9, 14, .1); -webkit-backdrop-filter: blur(6px) saturate(1.2); backdrop-filter: blur(6px) saturate(1.2); font: 13px var(--font-geist), sans-serif; }
 .reader-autoscroll button { width: 34px; height: 34px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 999px; background: transparent; color: inherit; font-size: 17px; line-height: 1; cursor: pointer; }
 .reader-autoscroll button:hover:not(:disabled), .reader-autoscroll button:focus-visible { color: var(--app-accent); background: color-mix(in srgb, var(--app-accent) 10%, transparent); }
 .reader-autoscroll button:disabled { opacity: .35; cursor: default; }
-.reader-autoscroll .reader-autoscroll-toggle { color: var(--reader-fg); }
+.reader-autoscroll .reader-autoscroll-toggle { background: color-mix(in srgb, var(--app-accent) 26%, var(--reader-bg)); color: var(--app-accent); }
+.reader-autoscroll.is-active { border-color: color-mix(in srgb, var(--app-accent) 45%, var(--reader-border)); }
+
+.reader-autoscroll .reader-autoscroll-toggle:hover, .reader-autoscroll .reader-autoscroll-toggle:focus-visible { background: color-mix(in srgb, var(--app-accent) 34%, var(--reader-bg)); }
+/* Playing: solid accent so it is obvious that auto scroll is running. */
 .reader-autoscroll.is-active .reader-autoscroll-toggle { background: var(--app-accent); color: #fff; }
-.reader-autoscroll-speed { min-width: 18px; text-align: center; font-variant-numeric: tabular-nums; color: var(--reader-fg); }
+.reader-autoscroll.is-active .reader-autoscroll-toggle:hover, .reader-autoscroll.is-active .reader-autoscroll-toggle:focus-visible { background: color-mix(in srgb, var(--app-accent) 85%, #000); color: #fff; }
+.reader-autoscroll-speed { min-width: 18px; line-height: 22px; text-align: center; font-variant-numeric: tabular-nums; color: var(--reader-fg); }
 .reader-autoscroll-hint { margin: 0; color: var(--reader-popover-muted, var(--app-muted)); font: 11px/1.5 var(--font-geist), sans-serif; }
 @media (max-width: 640px) {
   :root { --reader-bar-h: 57px; }
@@ -1144,3 +1151,14 @@ html[data-theme="dark"][data-accent="vibrantblue"] { --app-accent: #5a9bff; --pr
 .app-toast-close { flex-shrink: 0; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--app-muted); cursor: pointer; }
 .app-toast-close:hover, .app-toast-close:focus-visible { color: var(--app-fg); background: color-mix(in srgb, var(--app-fg) 8%, transparent); }
 @keyframes app-toast-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+/* Chapter upload: keep the upload button on screen while files are queued, so it can be pressed without scrolling. */
+/* Full card width, flush with the card's bottom edge; matches the form padding (p-5, sm:p-7). */
+.upload-submit-bar { position: sticky; z-index: 20; bottom: 0; margin: 0 -20px -20px; padding: 12px 20px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--app-border); border-radius: 0 0 15px 15px; background: var(--app-panel); box-shadow: 0 -10px 24px rgba(10, 9, 14, .08); }
+@media (min-width: 640px) { .upload-submit-bar { margin: 0 -28px -28px; padding-inline: 28px; padding-bottom: max(16px, env(safe-area-inset-bottom)); padding-top: 16px; } }
+
+/* How strongly reader chrome (top bar, auto scroll bar) is tinted with the accent colour:
+   light page themes get a light tint, dark ones a stronger tint so the accent still shows. */
+.fic-reader { --reader-accent-tint: 12%; }
+.fic-reader.theme-night, .fic-reader.theme-slate, .fic-reader.theme-amoled, html[data-theme="dark"] .fic-reader.theme-auto { --reader-accent-tint: 20%; }
+/* Press-and-hold scroll buttons: no long-press menu, text selection or touch panning. */
+.reader-page-scroll-button { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
