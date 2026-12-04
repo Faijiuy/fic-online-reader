@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
+import { toast } from "@/lib/toast";
 
 // The database (via /api/favorites) is the only source of truth. Favorites live
 // in memory for the lifetime of the page and are reloaded from the API on load.
@@ -55,10 +56,12 @@ export function useFavorites() {
         body: JSON.stringify({ slug, favorite })
       });
       if (!response.ok) throw new Error("Could not save favorite.");
+      toast.success(favorite ? "Added to favorites." : "Removed from favorites.");
       pendingWrites--;
       if (pendingWrites === 0) setFavorites(parseFavorites(await response.json()));
     }).catch(async () => {
       // Save failed: drop the optimistic change and show what the DB really has.
+      toast.error(favorite ? "Could not add to favorites." : "Could not remove from favorites.");
       pendingWrites = Math.max(0, pendingWrites - 1);
       remoteInitialization = null;
       if (pendingWrites === 0) await initializeRemoteFavorites();

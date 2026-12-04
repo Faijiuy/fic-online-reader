@@ -11,6 +11,7 @@ import { PROJECT_STATUSES } from "@/lib/project-status";
 import { chapterHeadingOf } from "@/lib/docx-chapters";
 import { ChapterFilePicker } from "@/components/chapter-file-picker";
 import { SortableList } from "@/components/sortable-list";
+import { toast } from "@/lib/toast";
 
 type Mode = "project" | "volume" | "chapter" | "settings" | "delete" | "order" | "visibility";
 type Chapter = { slug: string; title: string; sortOrder?: number; disabled?: boolean };
@@ -93,6 +94,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [markdown, setMarkdown] = useState("");
+  const [markdownOpen, setMarkdownOpen] = useState(false);
   const [fileName, setFileName] = useState("");
   const [docxFiles, setDocxFiles] = useState<DocxFile[]>([]);
   const [createMissingVolumes, setCreateMissingVolumes] = useState(true);
@@ -139,6 +141,17 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
   const publishProjects = projects.filter(project => !isHiddenCompleted(project));
   const hiddenCompletedCount = hideCompleted ? projects.filter(project => project.status === "Completed" && project.slug !== selectedProjectSlug).length : 0;
   const volumes = selectedProject?.volumes ?? [];
+
+  // Inline notices stay where they are; a toast also appears at the top so the result is visible without scrolling.
+  useEffect(() => { if (message) toast.success(message); }, [message]);
+  useEffect(() => { if (error) toast.error(error); }, [error]);
+  useEffect(() => {
+    if (!uploadResult) return;
+    const failed = uploadResult.total - uploadResult.succeeded;
+    const summary = `${uploadResult.succeeded} of ${uploadResult.total} ${uploadResult.total === 1 ? "file" : "files"} uploaded`;
+    if (failed) toast.error(`${summary}. ${failed} failed — see details below.`);
+    else toast.success(`Upload complete: ${summary}.`);
+  }, [uploadResult]);
 
   async function refreshProjects() {
     try {
@@ -559,7 +572,10 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
             onClearTextFile={()=>{setFileName("");setMarkdown("");setChapterTitle("");setChapterSlug("");setChapterSlugEdited(false);}}
             onCreateMissingVolumesChange={setCreateMissingVolumes}/>
         </div>
-        <div><label className={label}>Or paste chapter Markdown</label><Textarea value={markdown} onChange={e=>{setMarkdown(e.target.value);setDocxFiles([]);}} rows={12} className={field+" font-mono text-sm leading-6"} placeholder="# Chapter title&#10;&#10;Your chapter text..."/><p className="mt-1 text-xs text-zinc-500">{markdown.trim()?markdown.trim().split(/\s+/).filter(Boolean).length.toLocaleString()+" words": "Markdown is saved as a published chapter."}</p></div>
+        <details className="delete-tree-group" open={markdownOpen} onToggle={e=>setMarkdownOpen(e.currentTarget.open)}>
+          <summary className={label+" flex cursor-pointer select-none items-center gap-2"}><span>Or paste chapter Markdown</span>{!markdownOpen&&markdown.trim()&&<span className="text-[10px] font-normal">({markdown.trim().split(/\s+/).filter(Boolean).length.toLocaleString()} words)</span>}<ChevronDown className="delete-tree-chevron ml-auto h-4 w-4 shrink-0"/></summary>
+          <Textarea value={markdown} onChange={e=>{setMarkdown(e.target.value);setDocxFiles([]);}} rows={12} className={field+" font-mono text-sm leading-6"} placeholder="# Chapter title&#10;&#10;Your chapter text..."/><p className="mt-1 text-xs text-zinc-500">{markdown.trim()?markdown.trim().split(/\s+/).filter(Boolean).length.toLocaleString()+" words": "Markdown is saved as a published chapter."}</p>
+        </details>
       </>}
       {error&&<p role="alert" className="border border-red-500/30 bg-red-500/5 p-3 text-sm text-red-500">{error}</p>}
       {uploadResult&&<section role="status" aria-live="polite" className="overflow-hidden rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] shadow-sm">

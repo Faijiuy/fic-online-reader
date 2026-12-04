@@ -1133,3 +1133,14 @@ html[data-theme="dark"][data-accent="vibrantblue"] { --app-accent: #5a9bff; --pr
 .sortable-handle:hover { color: var(--app-fg); background: color-mix(in srgb, var(--app-fg) 6%, transparent); }
 .project-card-counts { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--app-muted); font-size: 12px; }
 .project-card-counts span { display: inline-flex; align-items: center; gap: 5px; }
+
+/* Temporary notices at the top of the page (lib/toast.ts + components/toaster.tsx) */
+.app-toaster { position: fixed; z-index: 1000; top: max(14px, env(safe-area-inset-top)); left: 50%; width: min(440px, calc(100vw - 32px)); transform: translateX(-50%); display: grid; gap: 8px; pointer-events: none; }
+.app-toast { --toast-tone: var(--app-accent); pointer-events: auto; display: flex; align-items: flex-start; gap: 10px; padding: 11px 10px 11px 14px; border: 1px solid color-mix(in srgb, var(--toast-tone) 45%, var(--app-border)); border-left: 4px solid var(--toast-tone); border-radius: 12px; background: color-mix(in srgb, var(--toast-tone) 9%, var(--app-panel)); color: var(--app-fg); box-shadow: 0 12px 32px rgba(10, 9, 14, .18), 0 2px 6px rgba(10, 9, 14, .08); font: 13px/1.45 var(--font-prompt), Arial, sans-serif; animation: app-toast-in .2s ease; }
+.app-toast-icon { margin-top: 1px; flex-shrink: 0; color: var(--toast-tone); }
+/* Success and info follow the chosen accent color; errors stay red so they read as errors. */
+.app-toast-error { --toast-tone: #ef4444; }
+.app-toast-text { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.app-toast-close { flex-shrink: 0; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--app-muted); cursor: pointer; }
+.app-toast-close:hover, .app-toast-close:focus-visible { color: var(--app-fg); background: color-mix(in srgb, var(--app-fg) 8%, transparent); }
+@keyframes app-toast-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }

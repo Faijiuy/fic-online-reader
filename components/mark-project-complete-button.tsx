@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Check, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/lib/toast";
 
 export function MarkProjectCompleteButton({ slug, initialStatus }: { slug: string; initialStatus?: string }) {
   const router = useRouter();
@@ -19,9 +20,12 @@ export function MarkProjectCompleteButton({ slug, initialStatus }: { slug: strin
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Could not update project status.");
       setCompleted(true);
+      toast.success(result.message || "Project marked as complete.");
       router.refresh();
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Could not update project status.");
+      const text = error instanceof Error ? error.message : "Could not update project status.";
+      setNotice(text);
+      toast.error(text);
     } finally { setBusy(false); }
   }
 
