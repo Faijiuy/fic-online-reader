@@ -1123,3 +1123,13 @@ html[data-theme="dark"][data-accent="vibrantblue"] { --app-accent: #5a9bff; --pr
   .reader-chapter-nav > a, .reader-chapter-nav > button { width: 100%; max-width: none; padding: 8px 6px; gap: 6px; }
   .reader-chapter-nav strong { -webkit-line-clamp: 3; }
 }
+
+/* Drag-to-reorder lists (manage → Reorder) */
+.sortable-item { position: relative; }
+.sortable-item.is-dragging { z-index: 5; }
+.sortable-item.is-dragging .sortable-row { border-color: var(--app-accent); box-shadow: 0 10px 28px rgba(10, 9, 14, .18); }
+[data-sorting] { user-select: none; -webkit-user-select: none; }
+.sortable-handle { display: grid; place-items: center; width: 28px; height: 32px; flex-shrink: 0; border-radius: 6px; color: var(--app-muted); }
+.sortable-handle:hover { color: var(--app-fg); background: color-mix(in srgb, var(--app-fg) 6%, transparent); }
+.project-card-counts { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--app-muted); font-size: 12px; }
+.project-card-counts span { display: inline-flex; align-items: center; gap: 5px; }

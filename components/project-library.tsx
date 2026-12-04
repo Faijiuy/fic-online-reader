@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PROJECT_STATUSES, normalizeProjectStatus } from "@/lib/project-status";
 
-type Project = { slug: string; title: string; description?: string; status?: string; disabled?: boolean; originalWorkAuthor?: string; originalWorkLink?: string; originalWorkThroughChapter?: string; universe?: string[]; createdAt?: string | Date };
+type Project = { slug: string; title: string; description?: string; status?: string; disabled?: boolean; originalWorkAuthor?: string; originalWorkLink?: string; originalWorkThroughChapter?: string; universe?: string[]; createdAt?: string | Date; volumeCount?: number; chapterCount?: number };
 export function ProjectLibrary({ projects }: { projects: Project[] }) {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");

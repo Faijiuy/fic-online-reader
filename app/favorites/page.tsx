@@ -1,7 +1,7 @@
 import { readContentResource } from "@/lib/content-reader";
 import { FavoriteProjectLibrary } from "@/components/favorite-project-library";
 
-type Project = { slug: string; title: string; description?: string; status?: string; disabled?: boolean; originalWorkAuthor?: string; originalWorkLink?: string; originalWorkThroughChapter?: string; universe?: string[]; createdAt?: string | Date };
+type Project = { slug: string; title: string; description?: string; status?: string; disabled?: boolean; originalWorkAuthor?: string; originalWorkLink?: string; originalWorkThroughChapter?: string; universe?: string[]; createdAt?: string | Date; volumeCount?: number; chapterCount?: number };
 export const dynamic = "force-dynamic";
 
 export default async function FavoritesPage() {

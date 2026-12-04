@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
-import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, ChevronDown, Eye, EyeOff, FileUp, FolderKanban, Layers3, Trash2, UploadCloud, XCircle } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, ChevronDown, Eye, EyeOff, FileUp, GripVertical, FolderKanban, Layers3, Trash2, UploadCloud, XCircle } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select } from "@/components/ui/select";
@@ -10,6 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { PROJECT_STATUSES } from "@/lib/project-status";
 import { chapterHeadingOf } from "@/lib/docx-chapters";
 import { ChapterFilePicker } from "@/components/chapter-file-picker";
+import { SortableList } from "@/components/sortable-list";
 
 type Mode = "project" | "volume" | "chapter" | "settings" | "delete" | "order" | "visibility";
 type Chapter = { slug: string; title: string; sortOrder?: number; disabled?: boolean };
@@ -221,8 +222,8 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
     sessionStorage.removeItem(UPLOAD_KEY_SESSION);
   }
 
-  async function moveItem(kind: "volume" | "chapter", body: { volumeSlug: string; chapterSlug?: string; direction: -1 | 1 }) {
-    if (!secret || !selectedProjectSlug) return;
+  async function moveItem(kind: "volume" | "chapter", body: { volumeSlug?: string; chapterSlug?: string; direction?: -1 | 1; order?: string[] }): Promise<boolean> {
+    if (!secret || !selectedProjectSlug) return false;
     const fallbackError = `Could not change ${kind} order.`;
     setBusy(true); setMessage(""); setError(""); setUploadResult(null);
     try {
@@ -235,8 +236,11 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
       if (!response.ok) throw new Error(result.error || fallbackError);
       setMessage(result.message || `${kind === "volume" ? "Volume" : "Chapter"} order saved.`);
       await refreshProjects();
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : fallbackError);
+      await refreshProjects();
+      return false;
     } finally { setBusy(false); }
   }
   const moveVolume = (volumeSlug: string, direction: -1 | 1) => moveItem("volume", { volumeSlug, direction });
@@ -513,27 +517,34 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
       </>}
       {mode === "order" && <>
         <div><label className={label}>Project</label><Select required className={field} value={selectedProjectSlug} onChange={e=>{setSelectedProjectSlug(e.target.value);setSelectedVolumeSlug("");}}><option value="">Choose a project</option>{projects.map(project=><option key={project.slug} value={project.slug}>{project.title}</option>)}</Select></div>
-        {selectedProjectSlug && <div className="space-y-2 rounded-lg border p-3">
+        {selectedProjectSlug && <div className="rounded-lg border p-3">
           <p className="text-sm font-medium text-[var(--app-fg)]">Volume order</p>
-          <p className="text-xs leading-5 text-zinc-500">Use the arrows to move volumes. This sequence controls the story contents and how reading continues from one volume to the next.</p>
-          {volumes.map((volume,index,items)=><div key={volume.slug} className="flex items-center gap-2 rounded-md border bg-background px-3 py-2">
-            <Layers3 className="h-4 w-4 shrink-0 text-muted-foreground"/><span className="min-w-0 flex-1 truncate text-sm">{volume.title}{volume.disabled&&<span className="ml-2 text-[10px] text-[var(--app-muted)]">(Hidden)</span>}</span>
-            <span className="shrink-0 text-xs text-muted-foreground">{volume.chapters?.length ?? 0} ch.</span>
-            <Button type="button" variant="outline" size="sm" aria-label={`Move ${volume.title} up`} disabled={busy||!secret||index===0} onClick={()=>moveVolume(volume.slug,-1)} className="h-8 w-8 p-0"><ArrowUp size={14}/></Button>
-            <Button type="button" variant="outline" size="sm" aria-label={`Move ${volume.title} down`} disabled={busy||!secret||index===items.length-1} onClick={()=>moveVolume(volume.slug,1)} className="h-8 w-8 p-0"><ArrowDown size={14}/></Button>
-          </div>)}
+          <p className="mb-3 mt-1 text-xs leading-5 text-zinc-500">Drag the handle, or use the arrows, to move volumes. This sequence controls the story contents and how reading continues from one volume to the next.</p>
+          <SortableList className="space-y-2" items={volumes} getKey={volume=>volume.slug} disabled={busy||!secret} onReorder={order=>moveItem("volume",{order})}
+            renderItem={(volume,{index,handleProps})=><div className="sortable-row flex items-center gap-2 rounded-md border bg-background px-2 py-2">
+              <span {...handleProps} className="sortable-handle" title="Drag to reorder"><GripVertical size={16}/></span>
+              <Layers3 className="h-4 w-4 shrink-0 text-muted-foreground"/><span className="min-w-0 flex-1 truncate text-sm">{volume.title}{volume.disabled&&<span className="ml-2 text-[10px] text-[var(--app-muted)]">(Hidden)</span>}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">{volume.chapters?.length ?? 0} ch.</span>
+              <Button type="button" variant="outline" size="sm" aria-label={`Move ${volume.title} up`} disabled={busy||!secret||index===0} onClick={()=>moveVolume(volume.slug,-1)} className="h-8 w-8 p-0"><ArrowUp size={14}/></Button>
+              <Button type="button" variant="outline" size="sm" aria-label={`Move ${volume.title} down`} disabled={busy||!secret||index===volumes.length-1} onClick={()=>moveVolume(volume.slug,1)} className="h-8 w-8 p-0"><ArrowDown size={14}/></Button>
+            </div>}/>
           {!volumes.length && <p className="text-sm text-muted-foreground">No volumes in this project yet.</p>}
         </div>}
         <div><label className={label}>Volume (to reorder its chapters)</label><Select className={field} value={selectedVolumeSlug} onChange={e=>setSelectedVolumeSlug(e.target.value)} disabled={!selectedProjectSlug}><option value="">Choose a volume</option>{volumes.map(volume=><option key={volume.slug} value={volume.slug}>{volume.title}</option>)}</Select></div>
-        {selectedVolumeSlug && <div className="space-y-2 rounded-lg border p-3">
-          <p className="text-xs leading-5 text-zinc-500">Use the arrows to move chapters. This sequence is saved to MongoDB and controls the contents list and previous/next reader links.</p>
-          {(volumes.find(volume=>volume.slug===selectedVolumeSlug)?.chapters ?? []).map((chapter,index,items)=><div key={chapter.slug} className="flex items-center gap-2 rounded-md border bg-background px-3 py-2">
-            <span className="w-8 shrink-0 text-xs text-muted-foreground">{String(index+1).padStart(2,"0")}</span><span className="min-w-0 flex-1 truncate text-sm">{chapter.title}</span>
-            <Button type="button" variant="outline" size="sm" aria-label={`Move ${chapter.title} up`} disabled={busy||index===0} onClick={()=>moveChapter(selectedVolumeSlug,chapter.slug,-1)} className="h-8 w-8 p-0"><ArrowUp size={14}/></Button>
-            <Button type="button" variant="outline" size="sm" aria-label={`Move ${chapter.title} down`} disabled={busy||index===items.length-1} onClick={()=>moveChapter(selectedVolumeSlug,chapter.slug,1)} className="h-8 w-8 p-0"><ArrowDown size={14}/></Button>
-          </div>)}
-          {!(volumes.find(volume=>volume.slug===selectedVolumeSlug)?.chapters?.length) && <p className="text-sm text-muted-foreground">No chapters in this volume yet.</p>}
-        </div>}
+        {selectedVolumeSlug && (()=>{
+          const chapters = volumes.find(volume=>volume.slug===selectedVolumeSlug)?.chapters ?? [];
+          return <div className="rounded-lg border p-3">
+            <p className="mb-3 text-xs leading-5 text-zinc-500">Drag the handle, or use the arrows, to move chapters. This sequence is saved to MongoDB and controls the contents list and previous/next reader links.</p>
+            <SortableList className="space-y-2" items={chapters} getKey={chapter=>chapter.slug} disabled={busy||!secret} onReorder={order=>moveItem("chapter",{volumeSlug:selectedVolumeSlug,order})}
+              renderItem={(chapter,{index,handleProps})=><div className="sortable-row flex items-center gap-2 rounded-md border bg-background px-2 py-2">
+                <span {...handleProps} className="sortable-handle" title="Drag to reorder"><GripVertical size={16}/></span>
+                <span className="w-7 shrink-0 text-xs text-muted-foreground">{String(index+1).padStart(2,"0")}</span><span className="min-w-0 flex-1 truncate text-sm">{chapter.title}{chapter.disabled&&<span className="ml-2 text-[10px] text-[var(--app-muted)]">(Hidden)</span>}</span>
+                <Button type="button" variant="outline" size="sm" aria-label={`Move ${chapter.title} up`} disabled={busy||!secret||index===0} onClick={()=>moveChapter(selectedVolumeSlug,chapter.slug,-1)} className="h-8 w-8 p-0"><ArrowUp size={14}/></Button>
+                <Button type="button" variant="outline" size="sm" aria-label={`Move ${chapter.title} down`} disabled={busy||!secret||index===chapters.length-1} onClick={()=>moveChapter(selectedVolumeSlug,chapter.slug,1)} className="h-8 w-8 p-0"><ArrowDown size={14}/></Button>
+              </div>}/>
+            {!chapters.length && <p className="text-sm text-muted-foreground">No chapters in this volume yet.</p>}
+          </div>;
+        })()}
       </>}
       {mode === "chapter" && <>
         <p className="rounded-lg border border-[var(--app-border)] bg-muted/30 px-4 py-3 text-xs leading-5 text-[var(--app-muted)]">After upload, chapters with a “Chapter N” title or “chapter-N” slug are sorted numerically. This automatic sort replaces the volume’s current manual order; unnumbered chapters follow numbered ones.</p>
