@@ -1162,3 +1162,10 @@ html[data-theme="dark"][data-accent="vibrantblue"] { --app-accent: #5a9bff; --pr
 .fic-reader.theme-night, .fic-reader.theme-slate, .fic-reader.theme-amoled, html[data-theme="dark"] .fic-reader.theme-auto { --reader-accent-tint: 20%; }
 /* Press-and-hold scroll buttons: no long-press menu, text selection or touch panning. */
 .reader-page-scroll-button { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+/* Searchable dropdowns (Select with `searchable`) */
+.cselect-search { flex: none; display: flex; align-items: center; gap: 8px; margin: 0 0 6px; padding: 0 10px; border: 1px solid var(--reader-popover-border, var(--app-border)); border-radius: 10px; background: var(--app-bg); color: var(--reader-popover-muted, var(--app-muted)); }
+.cselect-search:focus-within { border-color: var(--app-accent); color: var(--app-accent); }
+.cselect-search input { flex: 1; min-width: 0; height: 36px; border: 0; outline: none; background: transparent; color: var(--reader-popover-fg, var(--app-fg)); font: inherit; font-size: 14px; }
+.cselect-search input::placeholder { color: var(--reader-popover-muted, var(--app-muted)); }
+.cselect-empty { margin: 0; padding: 10px; color: var(--reader-popover-muted, var(--app-muted)); font-size: 13px; }
+@media (max-width: 640px) { .cselect-search input { height: 44px; font-size: 16px; } }
