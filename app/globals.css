@@ -1169,3 +1169,10 @@ html[data-theme="dark"][data-accent="vibrantblue"] { --app-accent: #5a9bff; --pr
 .cselect-search input::placeholder { color: var(--reader-popover-muted, var(--app-muted)); }
 .cselect-empty { margin: 0; padding: 10px; color: var(--reader-popover-muted, var(--app-muted)); font-size: 13px; }
 @media (max-width: 640px) { .cselect-search input { height: 44px; font-size: 16px; } }
+/* Move-to-volume preview: the draggable block standing for the selected chapters */
+.move-block { border-color: var(--app-accent); border-style: dashed; background: color-mix(in srgb, var(--app-accent) 10%, var(--app-bg)); color: var(--app-fg); }
+/* Long DOCX queues: "show all" toggle and "clear all" */
+.file-queue-more { display: flex; width: 100%; align-items: center; justify-content: center; gap: 6px; margin-top: 6px; padding: 8px; border: 1px dashed var(--app-border); border-radius: 10px; background: transparent; color: var(--app-accent); font-size: 12px; cursor: pointer; }
+.file-queue-more:hover { background: color-mix(in srgb, var(--app-accent) 8%, transparent); }
+.file-queue-clear { padding: 0; border: 0; background: transparent; color: var(--app-accent); font-size: 12px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.file-queue-clear:disabled { opacity: .5; cursor: default; }

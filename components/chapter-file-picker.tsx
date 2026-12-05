@@ -16,6 +16,7 @@ type Props = {
   createMissingVolumes: boolean;
   onFiles: (files: FileList | null) => void;
   onRemoveDocx: (index: number) => void;
+  onClearDocx: () => void;
   onClearTextFile: () => void;
   onCreateMissingVolumesChange: (value: boolean) => void;
 };
@@ -44,9 +45,14 @@ function FileCard({ name, detail, onRemove, disabled }: { name: string; detail: 
   </li>;
 }
 
-export function ChapterFilePicker({ docxFiles, maxFiles, textFileName, busy, uploadProgress, createMissingVolumes, onFiles, onRemoveDocx, onClearTextFile, onCreateMissingVolumesChange }: Props) {
+export function ChapterFilePicker({ docxFiles, maxFiles, textFileName, busy, uploadProgress, createMissingVolumes, onFiles, onRemoveDocx, onClearDocx, onClearTextFile, onCreateMissingVolumesChange }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  // Long queues show the first few files; the rest are one tap away.
+  const COLLAPSED_COUNT = 5;
+  const visibleDocx = showAll ? docxFiles : docxFiles.slice(0, COLLAPSED_COUNT);
+  const hiddenCount = docxFiles.length - visibleDocx.length;
   const hasFiles = docxFiles.length > 0 || Boolean(textFileName);
   const totalSize = docxFiles.reduce((sum, file) => sum + file.size, 0);
   const resetInput = () => { if (inputRef.current) inputRef.current.value = ""; };
@@ -71,14 +77,17 @@ export function ChapterFilePicker({ docxFiles, maxFiles, textFileName, busy, upl
     {hasFiles && <div className="file-queue">
       <div className="file-queue-head">
         <span className="inline-flex items-center gap-1.5"><CheckCircle2 size={14} className="text-[var(--app-accent)]"/>{docxFiles.length ? "Ready to upload" : "File loaded"}</span>
-        {docxFiles.length > 0 && <span>{docxFiles.length}/{maxFiles} files · {formatSize(totalSize)}</span>}
+        {docxFiles.length > 0 && <span className="inline-flex items-center gap-2">{docxFiles.length}/{maxFiles} files · {formatSize(totalSize)}{docxFiles.length > 1 && <button type="button" className="file-queue-clear" disabled={busy} onClick={() => { onClearDocx(); setShowAll(false); resetInput(); }}>Clear all</button>}</span>}
       </div>
       <ul className="file-queue-list">
-        {docxFiles.map((file, index) => <FileCard key={file.name + index} name={file.name} detail={formatSize(file.size)} disabled={busy}
+        {visibleDocx.map((file, index) => <FileCard key={file.name + index} name={file.name} detail={formatSize(file.size)} disabled={busy}
           onRemove={() => { onRemoveDocx(index); if (docxFiles.length === 1) resetInput(); }}/>)}
         {textFileName && <FileCard name={textFileName} detail="Chapter title and slug detected below" disabled={busy}
           onRemove={() => { onClearTextFile(); resetInput(); }}/>}
       </ul>
+      {(hiddenCount > 0 || (showAll && docxFiles.length > COLLAPSED_COUNT)) && <button type="button" className="file-queue-more" onClick={() => setShowAll(value => !value)}>
+        <ChevronDown size={14} className={showAll ? "rotate-180" : ""} aria-hidden="true"/>{showAll ? "Show fewer" : `Show all ${docxFiles.length} files (${hiddenCount} more)`}
+      </button>}
       {docxFiles.length > 0 && <>
         <label className="file-queue-option"><Checkbox checked={createMissingVolumes} onChange={event => onCreateMissingVolumesChange(event.target.checked)} className="mt-0.5"/><span>Create a volume only if the detected volume does not already exist.</span></label>
         <details className="file-queue-help">
