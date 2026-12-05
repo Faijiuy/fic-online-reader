@@ -12,17 +12,26 @@ import { chapterHeadingOf } from "@/lib/docx-chapters";
 import { ChapterFilePicker } from "@/components/chapter-file-picker";
 import { SortableList } from "@/components/sortable-list";
 import { toast } from "@/lib/toast";
+import { readJson } from "@/lib/read-json";
 
 type Mode = "project" | "volume" | "chapter" | "settings" | "delete" | "order" | "visibility";
 type Chapter = { slug: string; title: string; sortOrder?: number; disabled?: boolean };
 type Volume = { slug: string; title: string; description?: string; disabled?: boolean; chapters?: Chapter[] };
 type Project = { slug: string; title: string; description?: string; universe?: string[]; status?: string; disabled?: boolean; aiGenerated?: boolean; originalWorkAuthor?: string; originalWorkLink?: string; originalWorkThroughChapter?: string; volumes: Volume[] };
-type DocxFile = { name: string; size: number; base64: string };
+// The picked file itself is kept; it is read and encoded only when it is sent, so a large queue uses little memory.
+type DocxFile = { name: string; size: number; file: File };
 type UploadOutcome = { fileName: string; success: boolean; detail: string };
 const MAX_DOCX_SIZE = 2_000_000;
-const MAX_DOCX_FILES = 20;
+const MAX_DOCX_FILES = 50;
 const UPLOAD_KEY_SESSION = "fiction-reader-upload-key-session";
 const UPLOAD_KEY_TTL = 24 * 60 * 60 * 1000;
+
+async function fileToBase64(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
 
 function generateSlug(value: string): string {
   return value
@@ -134,6 +143,11 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
   const [deleteConfirmation, setDeleteConfirmation] = useState("");
   const [deleteSelections, setDeleteSelections] = useState<string[]>([]);
   const [visibilitySelections, setVisibilitySelections] = useState<string[]>([]);
+  const [moveSelections, setMoveSelections] = useState<string[]>([]);
+  const [moveTargetVolumeSlug, setMoveTargetVolumeSlug] = useState("");
+  // The target volume's order after the move, as preview keys ("t:" own chapters, "m:" chapters being moved).
+  // null = not arranged yet: moved chapters go after the target's own chapters.
+  const [movePlacement, setMovePlacement] = useState<string[] | null>(null);
   const selectedProject = projects.find(project => project.slug === selectedProjectSlug);
   const [hideCompleted, setHideCompleted] = useState(false);
   // "Hide completed projects" only filters the publish pickers; the project you already selected always stays listed.
@@ -157,7 +171,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
     try {
       const response = await fetch("/api/upload", { cache: "no-store" });
       if (!response.ok) throw new Error("Could not load projects.");
-      const result = await response.json();
+      const result = await readJson(response);
       setProjects(result.projects ?? []);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load projects.");
@@ -245,7 +259,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
         headers: { "Content-Type": "application/json", "x-upload-secret": secret },
         body: JSON.stringify(body)
       });
-      const result = await response.json();
+      const result = await readJson(response);
       if (!response.ok) throw new Error(result.error || fallbackError);
       setMessage(result.message || `${kind === "volume" ? "Volume" : "Chapter"} order saved.`);
       await refreshProjects();
@@ -256,6 +270,29 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
       return false;
     } finally { setBusy(false); }
   }
+  // Chapter selection for "move to another volume" belongs to one volume; start fresh when the volume changes.
+  useEffect(() => { setMoveSelections([]); setMoveTargetVolumeSlug(""); }, [selectedProjectSlug, selectedVolumeSlug]);
+  useEffect(() => { setMovePlacement(null); }, [moveTargetVolumeSlug]);
+
+  async function moveChaptersToVolume(targetOrder: string[]) {
+    if (!secret || !selectedProjectSlug || !selectedVolumeSlug || !moveTargetVolumeSlug || !moveSelections.length) return;
+    setBusy(true); setMessage(""); setError(""); setUploadResult(null);
+    try {
+      const response = await fetch(`/api/projects/${encodeURIComponent(selectedProjectSlug)}/chapters/move`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", "x-upload-secret": secret },
+        body: JSON.stringify({ fromVolumeSlug: selectedVolumeSlug, toVolumeSlug: moveTargetVolumeSlug, chapterSlugs: moveSelections, targetOrder })
+      });
+      const result = await readJson(response);
+      if (!response.ok) throw new Error(result.error || "Could not move chapters.");
+      setMessage(result.message || "Chapters moved.");
+      setMoveSelections([]); setMovePlacement(null);
+      await refreshProjects();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not move chapters.");
+    } finally { setBusy(false); }
+  }
+
   const moveVolume = (volumeSlug: string, direction: -1 | 1) => moveItem("volume", { volumeSlug, direction });
   const moveChapter = (volumeSlug: string, chapterSlug: string, direction: -1 | 1) => moveItem("chapter", { volumeSlug, chapterSlug, direction });
 
@@ -297,10 +334,18 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
         const outcomes: UploadOutcome[] = []; const failedFiles: DocxFile[] = []; let succeeded = 0;
         for (let index=0; index<docxFiles.length; index++) {
           const file=docxFiles[index]; setUploadProgress(`Uploading ${index+1}/${docxFiles.length}: ${file.name}`);
-          const response=await fetch("/api/upload",{method:"POST",headers:{"Content-Type":"application/json","x-upload-secret":secret},body:JSON.stringify({...payload,action:"upload-docx-smart",docxBase64:file.base64,docxFileName:file.name,createMissingVolumes})});
-          const result=await response.json();
-          if(response.ok){succeeded++;outcomes.push({fileName:file.name,success:true,detail:result.message||"Uploaded and published."});}
-          else { failedFiles.push(file); outcomes.push({fileName:file.name,success:false,detail:result.error||"Upload failed."}); }
+          // One failing file (network drop, timeout) is recorded and the batch carries on with the next file.
+          let docxBase64: string;
+          try { docxBase64 = await fileToBase64(file.file); }
+          catch { failedFiles.push(file); outcomes.push({fileName:file.name,success:false,detail:"This file could not be read from the device. Choose it again and retry."}); continue; }
+          try {
+            const response=await fetch("/api/upload",{method:"POST",headers:{"Content-Type":"application/json","x-upload-secret":secret},body:JSON.stringify({...payload,action:"upload-docx-smart",docxBase64,docxFileName:file.name,createMissingVolumes})});
+            const result=await readJson(response);
+            if(response.ok){succeeded++;outcomes.push({fileName:file.name,success:true,detail:result.message||"Uploaded and published."});}
+            else { failedFiles.push(file); outcomes.push({fileName:file.name,success:false,detail:result.error||"Upload failed."}); }
+          } catch {
+            failedFiles.push(file); outcomes.push({fileName:file.name,success:false,detail:"Network error — check the connection and upload this file again."});
+          }
         }
         setUploadResult({succeeded,total:docxFiles.length,outcomes});
         setDocxFiles(failedFiles);setChapterSlug("");setChapterSlugEdited(false);formElement.reset();
@@ -319,7 +364,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
           headers: { "Content-Type": "application/json", "x-upload-secret": secret },
           body: JSON.stringify({ targets: selectedTargets })
         });
-        const result = await response.json();
+        const result = await readJson(response);
         if (!response.ok) throw new Error(result.error || "Bulk deletion failed.");
         setMessage(result.message || `Successfully deleted ${result.deletedCount ?? selectedTargets.length} item(s) from MongoDB.`);
         setDeleteSelections([]);
@@ -327,7 +372,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
         await refreshProjects();
       } else if (mode === "visibility") {
         const response = await fetch("/api/content/visibility", { method: "PATCH", headers: { "Content-Type": "application/json", "x-upload-secret": secret }, body: JSON.stringify(payload) });
-        const result = await response.json();
+        const result = await readJson(response);
         if (!response.ok) throw new Error(result.error || "Could not update visibility.");
         setMessage(result.message || "Visibility updated.");
         setVisibilitySelections([]);
@@ -337,7 +382,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
         const projectPath = `/api/projects/${encodeURIComponent(selectedProjectSlug)}`;
         const endpoint = mode === "settings" ? `${projectPath}/settings` : mode === "volume" ? `${projectPath}/volumes` : mode === "project" ? "/api/projects" : "/api/upload";
         const response=await fetch(endpoint,{method:mode==="settings"?"PATCH":"POST",headers:{"Content-Type":"application/json","x-upload-secret":secret},body:JSON.stringify(payload)});
-        const result=await response.json();if(!response.ok)throw new Error(result.error||"Upload failed.");
+        const result=await readJson(response);if(!response.ok)throw new Error(result.error||"Upload failed.");
         setMessage(result.message||"Saved to MongoDB.");
         if(mode==="project"){setProjectSlug("");setProjectSlugEdited(false);await refreshProjects();}
         if(mode==="settings"){await refreshProjects();}
@@ -360,8 +405,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
       if(docx.length+docxFiles.length>MAX_DOCX_FILES){setError(`You can queue up to ${MAX_DOCX_FILES} DOCX files per session.`);return;}
       const oversized=docx.find(file=>file.size>MAX_DOCX_SIZE);
       if(oversized){setError(`${oversized.name} exceeds the 2 MB per-file limit.`);return;}
-      const encoded:DocxFile[]=[];
-      for(const file of docx){const bytes=new Uint8Array(await file.arrayBuffer());let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));encoded.push({name:file.name,size:file.size,base64:btoa(binary)});}
+      const encoded:DocxFile[]=docx.map(file=>({name:file.name,size:file.size,file}));
       // Upload in natural filename order ("Ch 2" before "Ch 10"): volumes created during upload are ordered by creation.
       setDocxFiles(current=>[...current,...encoded].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:"base"})));setFileName("");setMarkdown("");
     }else{
@@ -547,17 +591,66 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
         <div><label className={label}>Volume (to reorder its chapters)</label><Select searchable className={field} value={selectedVolumeSlug} onChange={e=>setSelectedVolumeSlug(e.target.value)} disabled={!selectedProjectSlug}><option value="">Choose a volume</option>{volumes.map(volume=><option key={volume.slug} value={volume.slug}>{volume.title}</option>)}</Select></div>
         {selectedVolumeSlug && (()=>{
           const chapters = volumes.find(volume=>volume.slug===selectedVolumeSlug)?.chapters ?? [];
-          return <div className="rounded-lg border p-3">
+          const selectedForMove = moveSelections.filter(slug=>chapters.some(chapter=>chapter.slug===slug));
+          const otherVolumes = volumes.filter(volume=>volume.slug!==selectedVolumeSlug);
+          const allSelected = chapters.length>0 && selectedForMove.length===chapters.length;
+          const targetChapters = otherVolumes.find(volume=>volume.slug===moveTargetVolumeSlug)?.chapters ?? [];
+          const movingChapters = chapters.filter(chapter=>selectedForMove.includes(chapter.slug));
+          // Preview of the target volume: its own chapters (fixed) and each selected chapter as its own draggable row.
+          type PreviewItem = { key: string; slug: string; title: string; disabled?: boolean; moving: boolean };
+          const previewByKey = new Map<string, PreviewItem>([
+            ...targetChapters.map(chapter=>["t:"+chapter.slug, { key: "t:"+chapter.slug, slug: chapter.slug, title: chapter.title, disabled: chapter.disabled, moving: false }] as const),
+            ...movingChapters.map(chapter=>["m:"+chapter.slug, { key: "m:"+chapter.slug, slug: chapter.slug, title: chapter.title, disabled: chapter.disabled, moving: true }] as const)
+          ]);
+          // Keep the saved arrangement for rows that still exist; newly selected chapters join at the end.
+          const arranged = (movePlacement ?? []).filter(key=>previewByKey.has(key));
+          const preview = [...arranged, ...[...previewByKey.keys()].filter(key=>!arranged.includes(key))].map(key=>previewByKey.get(key)!);
+          const ownKeys = preview.filter(item=>!item.moving).map(item=>item.key);
+          const movingKeys = preview.filter(item=>item.moving).map(item=>item.key);
+          const allAtTop = preview.slice(0, movingKeys.length).every(item=>item.moving);
+          const allAtBottom = preview.slice(preview.length - movingKeys.length).every(item=>item.moving);
+          return <><div className="rounded-lg border p-3">
             <p className="mb-3 text-xs leading-5 text-zinc-500">Drag the handle, or use the arrows, to move chapters. This sequence is saved to MongoDB and controls the contents list and previous/next reader links.</p>
             <SortableList className="space-y-2" items={chapters} getKey={chapter=>chapter.slug} disabled={busy||!secret} onReorder={order=>moveItem("chapter",{volumeSlug:selectedVolumeSlug,order})}
               renderItem={(chapter,{index,handleProps})=><div className="sortable-row flex items-center gap-2 rounded-md border bg-background px-2 py-2">
                 <span {...handleProps} className="sortable-handle" title="Drag to reorder"><GripVertical size={16}/></span>
+                <Checkbox checked={moveSelections.includes(chapter.slug)} aria-label={`Select ${chapter.title} to move to another volume`} onChange={e=>setMoveSelections(current=>e.target.checked?[...new Set([...current,chapter.slug])]:current.filter(slug=>slug!==chapter.slug))}/>
                 <span className="w-7 shrink-0 text-xs text-muted-foreground">{String(index+1).padStart(2,"0")}</span><span className="min-w-0 flex-1 truncate text-sm">{chapter.title}{chapter.disabled&&<span className="ml-2 text-[10px] text-[var(--app-muted)]">(Hidden)</span>}</span>
                 <Button type="button" variant="outline" size="sm" aria-label={`Move ${chapter.title} up`} disabled={busy||!secret||index===0} onClick={()=>moveChapter(selectedVolumeSlug,chapter.slug,-1)} className="h-8 w-8 p-0"><ArrowUp size={14}/></Button>
                 <Button type="button" variant="outline" size="sm" aria-label={`Move ${chapter.title} down`} disabled={busy||!secret||index===chapters.length-1} onClick={()=>moveChapter(selectedVolumeSlug,chapter.slug,1)} className="h-8 w-8 p-0"><ArrowDown size={14}/></Button>
               </div>}/>
             {!chapters.length && <p className="text-sm text-muted-foreground">No chapters in this volume yet.</p>}
-          </div>;
+          </div>
+          {chapters.length>0 && <div className="space-y-3 rounded-lg border p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div><p className="text-sm font-medium text-[var(--app-fg)]">Move chapters to another volume</p><p className="mt-1 text-xs leading-5 text-zinc-500">Tick chapters above, choose a volume, then move. Chapter URLs change to the new volume; reading progress and bookmarks move with them.</p></div>
+              <Button type="button" variant="outline" size="sm" onClick={()=>setMoveSelections(allSelected?[]:chapters.map(chapter=>chapter.slug))}>{allSelected?"Clear selection":"Select all"}</Button>
+            </div>
+            <div>
+              <div><label className={label}>Move to volume</label><Select searchable className={field} value={moveTargetVolumeSlug} onChange={e=>setMoveTargetVolumeSlug(e.target.value)} disabled={!otherVolumes.length}><option value="">{otherVolumes.length?"Choose a volume":"No other volumes in this project"}</option>{otherVolumes.map(volume=><option key={volume.slug} value={volume.slug}>{volume.title}{volume.disabled?" (Hidden)":""}</option>)}</Select></div>
+            </div>
+            {moveTargetVolumeSlug && selectedForMove.length>0 && <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs leading-5 text-zinc-500">Drag each highlighted chapter to where it should go.</p>
+                <div className="flex gap-1.5">
+                  <Button type="button" variant="outline" size="sm" disabled={allAtTop} onClick={()=>setMovePlacement([...movingKeys, ...ownKeys])}><ArrowUp size={14}/> All to top</Button>
+                  <Button type="button" variant="outline" size="sm" disabled={allAtBottom} onClick={()=>setMovePlacement([...ownKeys, ...movingKeys])}><ArrowDown size={14}/> All to bottom</Button>
+                </div>
+              </div>
+              <SortableList className="space-y-1.5 rounded-md border bg-muted/20 p-2" items={preview} getKey={item=>item.key} disabled={busy}
+                onReorder={keys=>{ setMovePlacement(keys); return Promise.resolve(true); }}
+                renderItem={(item,{handleProps})=>item.moving
+                  ? <div className="sortable-row move-block flex items-center gap-2 rounded-md border px-2 py-1.5">
+                      <span {...handleProps} className="sortable-handle" title="Drag to place this chapter"><GripVertical size={16}/></span>
+                      <span className="min-w-0 flex-1 truncate text-sm font-medium">{item.title}{item.disabled&&<span className="ml-2 text-[10px] font-normal text-[var(--app-muted)]">(Hidden)</span>}</span>
+                      <span className="shrink-0 rounded-full bg-[var(--app-accent)] px-2 py-0.5 text-[10px] font-medium text-white">Moving</span>
+                    </div>
+                  : <div className="flex items-center gap-2 rounded-md border bg-background px-3 py-1.5 text-sm text-[var(--app-muted)]"><span className="min-w-0 flex-1 truncate">{item.title}{item.disabled&&<span className="ml-2 text-[10px]">(Hidden)</span>}</span></div>}/>
+              {!targetChapters.length && <p className="text-xs text-zinc-500">This volume is empty; the chapters will be its first.</p>}
+            </div>}
+            <Button type="button" onClick={()=>moveChaptersToVolume(preview.map(item=>item.slug))} disabled={busy||!secret||!selectedForMove.length||!moveTargetVolumeSlug} className="h-11 w-full text-sm font-semibold">{busy?"Moving…":selectedForMove.length?`Move ${selectedForMove.length} ${selectedForMove.length===1?"chapter":"chapters"}${moveTargetVolumeSlug?` to “${otherVolumes.find(volume=>volume.slug===moveTargetVolumeSlug)?.title ?? ""}”`:""}`:"Select chapters to move"}</Button>
+          </div>}
+          </>;
         })()}
       </>}
       {mode === "chapter" && <>
@@ -572,6 +665,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
           <ChapterFilePicker docxFiles={docxFiles} maxFiles={MAX_DOCX_FILES} textFileName={fileName} busy={busy} uploadProgress={uploadProgress} createMissingVolumes={createMissingVolumes}
             onFiles={loadFiles}
             onRemoveDocx={index=>setDocxFiles(current=>current.filter((_,i)=>i!==index))}
+            onClearDocx={()=>setDocxFiles([])}
             onClearTextFile={()=>{setFileName("");setMarkdown("");setChapterTitle("");setChapterSlug("");setChapterSlugEdited(false);}}
             onCreateMissingVolumesChange={setCreateMissingVolumes}/>
         </div>

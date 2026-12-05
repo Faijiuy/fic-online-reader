@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Check, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/lib/toast";
+import { readJson } from "@/lib/read-json";
 
 export function MarkProjectCompleteButton({ slug, initialStatus }: { slug: string; initialStatus?: string }) {
   const router = useRouter();
@@ -17,7 +18,7 @@ export function MarkProjectCompleteButton({ slug, initialStatus }: { slug: strin
     setBusy(true);
     try {
       const response = await fetch(`/api/projects/${encodeURIComponent(slug)}/complete`, { method: "POST" });
-      const result = await response.json();
+      const result = await readJson(response);
       if (!response.ok) throw new Error(result.error || "Could not update project status.");
       setCompleted(true);
       toast.success(result.message || "Project marked as complete.");
