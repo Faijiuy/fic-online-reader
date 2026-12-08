@@ -6,10 +6,10 @@ export const READER_THEMES = ["auto", "paper", "cream", "sepia", "sage", "slate"
 export type ReaderTheme = (typeof READER_THEMES)[number];
 export type ReaderFont = "serif" | "sans";
 export type ReaderWidth = "narrow" | "standard" | "wide";
-export type ReaderSettings = { theme: ReaderTheme; font: ReaderFont; fontSize: number; lineHeight: number; paragraphSpace: number; width: ReaderWidth; autoScroll: boolean; autoScrollSpeed: number };
+export type ReaderSettings = { theme: ReaderTheme; font: ReaderFont; fontSize: number; lineHeight: number; paragraphSpace: number; width: ReaderWidth; autoScroll: boolean; autoScrollSpeed: number; translateThai: boolean };
 export type Preferences = { mode: ThemeMode; accent: Accent; customAccent: string; reader: ReaderSettings };
 
-export const DEFAULT_READER_SETTINGS: ReaderSettings = { theme: "auto", font: "serif", fontSize: 20, lineHeight: 1.85, paragraphSpace: 1.45, width: "standard", autoScroll: false, autoScrollSpeed: 3 };
+export const DEFAULT_READER_SETTINGS: ReaderSettings = { theme: "auto", font: "serif", fontSize: 20, lineHeight: 1.85, paragraphSpace: 1.45, width: "standard", autoScroll: false, autoScrollSpeed: 3, translateThai: false };
 export const AUTO_SCROLL_MIN_SPEED = 1;
 export const AUTO_SCROLL_MAX_SPEED = 10;
 export const DEFAULT_PREFERENCES: Preferences = { mode: "dark", accent: "gold", customAccent: "#8b5cf6", reader: DEFAULT_READER_SETTINGS };
@@ -33,7 +33,8 @@ export function sanitizePreferences(raw: unknown): Preferences {
       paragraphSpace: PARAGRAPH_SPACES.includes(Number(reader.paragraphSpace)) ? Number(reader.paragraphSpace) : d.paragraphSpace,
       width: reader.width === "narrow" || reader.width === "wide" ? reader.width : "standard",
       autoScroll: reader.autoScroll === true,
-      autoScrollSpeed: Math.min(AUTO_SCROLL_MAX_SPEED, Math.max(AUTO_SCROLL_MIN_SPEED, Math.round(Number(reader.autoScrollSpeed)) || d.autoScrollSpeed))
+      autoScrollSpeed: Math.min(AUTO_SCROLL_MAX_SPEED, Math.max(AUTO_SCROLL_MIN_SPEED, Math.round(Number(reader.autoScrollSpeed)) || d.autoScrollSpeed)),
+      translateThai: reader.translateThai === true
     }
   };
 }

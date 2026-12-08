@@ -174,13 +174,13 @@ body:has(.fic-reader) > header, body:has(.fic-reader) > footer { display: none; 
 .reader-progress-value { height: 100%; background: var(--app-accent); transition: width .12s linear; }
 .reader-story-heading { max-width: 65ch; margin: 72px auto 28px; text-align: center; }
 .reader-eyebrow { color: var(--app-accent); font: 10px var(--font-kanit), sans-serif; letter-spacing: .14em; text-transform: uppercase; }
-.reader-story-heading h1 { margin: 16px 0 14px; font: 400 clamp(30px, 5vw, 43px)/1.18 var(--font-newsreader), Georgia, serif; letter-spacing: -.025em; }
+.reader-story-heading h1 { margin: 16px 0 14px; font: 400 clamp(30px, 5vw, 43px)/1.18 var(--font-newsreader), var(--font-kanit), Georgia, serif; letter-spacing: -.025em; }
 .reader-story-meta { display: flex; justify-content: center; gap: 10px; color: var(--reader-muted); font: 11px var(--font-geist), sans-serif; }
 .reader-heading-rule { width: 48px; height: 2px; margin: 30px auto 0; background: color-mix(in srgb, var(--app-accent) 72%, var(--reader-border)); }
 .reader-prose { max-width: 65ch; margin: 0 auto; color: var(--reader-fg); font: 19px/1.8 var(--font-newsreader), Georgia, serif; overflow-wrap: anywhere; }
 .reader-prose p { margin: 0 0 var(--reader-paragraph-gap, 1.5em); }
 .reader-prose > :first-child { margin-top: 0; }
-.reader-prose h1, .reader-prose h2, .reader-prose h3 { margin: 2.2em 0 .8em; font: 500 1.25em/1.35 var(--font-newsreader), Georgia, serif; }
+.reader-prose h1, .reader-prose h2, .reader-prose h3 { margin: 2.2em 0 .8em; font: 500 1.25em/1.35 var(--font-newsreader), var(--font-kanit), Georgia, serif; }
 .reader-prose blockquote { margin: 1.5em 0; padding-left: 1.1em; border-left: 1px solid var(--reader-border); color: var(--reader-muted); }
 .reader-prose a { text-decoration: underline; text-underline-offset: 3px; }
 .reader-prose img { max-width: 100%; height: auto; }
@@ -1176,3 +1176,13 @@ html[data-theme="dark"][data-accent="vibrantblue"] { --app-accent: #5a9bff; --pr
 .file-queue-more:hover { background: color-mix(in srgb, var(--app-accent) 8%, transparent); }
 .file-queue-clear { padding: 0; border: 0; background: transparent; color: var(--app-accent); font-size: 12px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .file-queue-clear:disabled { opacity: .5; cursor: default; }
+
+/* Thai translation */
+.reader-translate-toggle span { font: 600 12px var(--font-kanit), sans-serif; letter-spacing: .02em; }
+.reader-translate-status { margin: 16px auto 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px; padding: 8px 14px; border-radius: 12px; background: color-mix(in srgb, var(--app-accent) 10%, var(--reader-bg)); color: var(--reader-muted); font: 12px/1.5 var(--font-kanit), var(--font-geist), sans-serif; text-align: center; }
+.reader-translate-status.is-error { background: color-mix(in srgb, #dc2626 10%, var(--reader-bg)); }
+.reader-translate-status button { border: 0; padding: 0; background: none; color: var(--app-accent); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.reader-prose:lang(th), .reader-story-heading h1:lang(th) { line-break: strict; word-break: normal; letter-spacing: 0; }
+.reader-translate-cache { margin-top: 6px; display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--reader-popover-muted, var(--app-muted)); font: 11px/1.5 var(--font-geist), sans-serif; }
+.reader-translate-cache button { flex: none; border: 1px solid currentColor; border-radius: 8px; padding: 2px 10px; background: none; color: var(--app-accent); font: inherit; font-weight: 600; cursor: pointer; }
+.reader-translate-cache button:disabled { opacity: .4; cursor: default; }
