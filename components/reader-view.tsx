@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
-import { ArrowDown, ArrowLeft, ArrowUp, Bookmark, BookmarkCheck, BookOpen, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Layers, List, Menu, Pause, Play, Settings2 } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Bookmark, BookmarkCheck, BookOpen, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Languages, Layers, List, Menu, Pause, Play, Settings2 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Components } from "react-markdown";
@@ -18,6 +18,13 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { Select } from "@/components/ui/select";
 import { AUTO_SCROLL_MAX_SPEED, AUTO_SCROLL_MIN_SPEED, READER_THEMES } from "@/lib/reader-preferences";
 import { links as mainLinks } from "@/lib/nav-links";
+import { MAX_CACHED_CHAPTERS, cachedTranslation, cachedTranslationCount, cacheTranslation, clearTranslations, detectLanguage, getThaiTranslator, NeedsUserGesture, thaiTranslationSupported, translateMarkdown, translateText } from "@/lib/thai-translation";
+
+type Translation =
+  | { status: "idle" | "needs-download" | "already-thai" }
+  | { status: "downloading" | "translating"; fraction: number; markdown?: string }
+  | { status: "done"; title: string; markdown: string }
+  | { status: "error"; message: string };
 
 type ChapterLink = { href: string; title: string };
 type ChapterItem = { href: string; title: string; active?: boolean };
@@ -32,7 +39,7 @@ const markdownComponents: Components = { h1: ({children}) => <h2>{children}</h2>
 
 export default function ReaderView(props: Props) {
   const { markdown, projectSlug, volumeSlug, chapterSlug, projectTitle, volumeTitle, chapterTitle, chapterNumber, chapterTotal, chapters, volumes = [], tags = [], authorNotes, previous, next } = props;
-  const { settings, update } = useReaderSettings();
+  const { settings, update, ready } = useReaderSettings();
   const [tocOpen, setTocOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -46,6 +53,42 @@ export default function ReaderView(props: Props) {
   const { progress: savedProgress } = useReaderState();
   const saved = chapterProgressOf(savedProgress, chapterKey);
   const bookmark = saved.bookmark;
+  // Thai translation: on by default when the setting is on, and switchable per chapter with the ไทย button.
+  const [translateSupported, setTranslateSupported] = useState(false);
+  const [thai, setThai] = useState(false);
+  const [translation, setTranslation] = useState<Translation>({ status: "idle" });
+  const [translateAttempt, setTranslateAttempt] = useState(0);
+  const [, setCacheVersion] = useState(0);
+  useEffect(() => { setTranslateSupported(thaiTranslationSupported()); }, []);
+  useEffect(() => { if (ready) setThai(settings.translateThai); }, [ready, settings.translateThai, chapterKey]);
+  useEffect(() => {
+    if (!thai || !translateSupported) { setTranslation({ status: "idle" }); return; }
+    const cached = cachedTranslation(chapterKey);
+    if (cached) { setTranslation({ status: "done", ...cached }); return; }
+    const controller = new AbortController();
+    const signal = controller.signal;
+    (async () => {
+      setTranslation({ status: "translating", fraction: 0 });
+      const source = await detectLanguage(chapterTitle + "\n" + markdown);
+      if (source === "th") { setTranslation({ status: "already-thai" }); return; }
+      const translator = await getThaiTranslator(source, fraction => { if (!signal.aborted) setTranslation({ status: "downloading", fraction }); });
+      signal.throwIfAborted();
+      setTranslation({ status: "translating", fraction: 0 });
+      const title = await translateText(chapterTitle, translator, signal);
+      const translated = await translateMarkdown(markdown, translator, signal, (partial, fraction) => { if (!signal.aborted) setTranslation({ status: "translating", fraction, markdown: partial }); });
+      cacheTranslation(chapterKey, { title, markdown: translated });
+      if (!signal.aborted) setTranslation({ status: "done", title, markdown: translated });
+    })().catch(error => {
+      if (signal.aborted) return;
+      if (error instanceof NeedsUserGesture) setTranslation({ status: "needs-download" });
+      else setTranslation({ status: "error", message: error instanceof Error && error.message ? error.message : "Could not translate this chapter." });
+    });
+    return () => controller.abort();
+  }, [thai, translateSupported, chapterKey, markdown, chapterTitle, translateAttempt]);
+  const shownMarkdown = thai && (translation.status === "done" || translation.status === "translating") && translation.markdown ? translation.markdown : markdown;
+  const shownTitle = thai && translation.status === "done" ? translation.title : chapterTitle;
+  const translateBusy = translation.status === "downloading" || translation.status === "translating";
+
   const wordCount = useMemo(() => markdown.replace(/[#>*_~\[\]()!|-]/g, " ").trim().split(/\s+/).filter(Boolean).length, [markdown]);
 
   useEffect(() => {
@@ -178,7 +221,8 @@ export default function ReaderView(props: Props) {
     fontSize: settings.fontSize,
     lineHeight: settings.lineHeight,
     "--reader-paragraph-gap": `${settings.paragraphSpace}em`,
-    fontFamily: settings.font === "serif" ? "var(--font-newsreader), Georgia, serif" : "var(--font-geist), Arial, sans-serif"
+    // Kanit comes after the Latin face so Thai characters (translations, Thai titles) use it instead of a system fallback.
+    fontFamily: settings.font === "serif" ? "var(--font-newsreader), var(--font-kanit), Georgia, serif" : "var(--font-geist), var(--font-kanit), Arial, sans-serif"
   } as CSSProperties & { "--reader-paragraph-gap": string };
 
   return <div className={"fic-reader theme-" + settings.theme} style={canvasStyle}>
@@ -190,6 +234,7 @@ export default function ReaderView(props: Props) {
       </div>
       <Link href={storyHref} className="reader-topbar-title" title="Back to story details" aria-label={"Back to " + projectTitle + " story details"}>{projectTitle}</Link>
       <div className="reader-topbar-actions">
+        {translateSupported && <Button type="button" variant="ghost" size="sm" className={"reader-icon-button reader-translate-toggle" + (thai ? " is-active" : "")} onClick={() => setThai(value => !value)} aria-pressed={thai} aria-label={thai ? "Show the original text" : "Translate this chapter to Thai"} title={thai ? "Showing Thai · tap for the original" : "Translate to Thai"}><Languages size={16}/><span>{thai ? "ไทย" : "TH"}</span></Button>}
         <Button type="button" variant="ghost" size="icon" className="reader-icon-button" onClick={toggleBookmark} aria-pressed={bookmark} aria-label={bookmark ? "Remove bookmark" : "Bookmark this chapter"}>{bookmark ? <BookmarkCheck size={17}/> : <Bookmark size={17}/>}</Button>
         <Popover open={settingsOpen} onOpenChange={setSettingsOpen}>
           <PopoverTrigger asChild><Button type="button" variant="ghost" size="icon" className="reader-icon-button" aria-label="Reader settings"><Settings2 size={17}/></Button></PopoverTrigger>
@@ -202,6 +247,9 @@ export default function ReaderView(props: Props) {
             <fieldset><legend>Line width</legend><ToggleGroup type="single" value={settings.width} onValueChange={value => { if (value) update("width", value as ReaderWidth); }} variant="outline" size="sm" className="reader-segmented w-full">{([{value:"narrow",label:"Narrow"},{value:"standard",label:"Standard"},{value:"wide",label:"Wide"}] as {value:ReaderWidth;label:string}[]).map(item => <ToggleGroupItem key={item.value} value={item.value}>{item.label}</ToggleGroupItem>)}</ToggleGroup></fieldset>
             <label className="reader-popover-select-label">Line spacing<Select value={String(settings.lineHeight)} onChange={event => update("lineHeight", Number(event.target.value))} className="reader-popover-select"><option value="1.55">Compact</option><option value="1.7">Close</option><option value="1.85">Comfortable</option><option value="2">Relaxed</option><option value="2.1">Wide</option></Select></label>
             <label className="reader-popover-select-label">Paragraph spacing<Select value={String(settings.paragraphSpace)} onChange={event => update("paragraphSpace", Number(event.target.value))} className="reader-popover-select"><option value="1">Compact</option><option value="1.25">Close</option><option value="1.45">Comfortable</option><option value="1.7">Relaxed</option><option value="2">Wide</option></Select></label>
+            <fieldset className="mt-4"><legend>Auto translate to Thai</legend><ToggleGroup type="single" value={settings.translateThai ? "on" : "off"} onValueChange={value => { if (value) update("translateThai", value === "on"); }} variant="outline" size="sm" className="reader-segmented w-full"><ToggleGroupItem value="off">Disabled</ToggleGroupItem><ToggleGroupItem value="on">Enabled</ToggleGroupItem></ToggleGroup></fieldset>
+            {translateSupported && <div className="reader-translate-cache"><span>{cachedTranslationCount() ? `${cachedTranslationCount()} translated ${cachedTranslationCount() === 1 ? "chapter" : "chapters"} kept in memory (up to ${MAX_CACHED_CHAPTERS})` : "No translations kept in memory"}</span><button type="button" disabled={!cachedTranslationCount() || translateBusy} onClick={() => { clearTranslations(); setCacheVersion(value => value + 1); }} title={translateBusy ? "Wait for the current translation to finish" : undefined}>Clear</button></div>}
+            {!translateSupported && settings.translateThai && <p className="reader-autoscroll-hint">This browser can’t translate on the device. Use desktop Chrome 138 or newer.</p>}
             <fieldset className="mt-4"><legend>Auto scroll</legend><ToggleGroup type="single" value={settings.autoScroll ? "on" : "off"} onValueChange={value => { if (value) update("autoScroll", value === "on"); }} variant="outline" size="sm" className="reader-segmented w-full"><ToggleGroupItem value="off">Disabled</ToggleGroupItem><ToggleGroupItem value="on">Enabled</ToggleGroupItem></ToggleGroup></fieldset>
             {settings.autoScroll && <>
               <div className="reader-slider-label"><span>Scroll speed</span><span>{settings.autoScrollSpeed}</span></div>
@@ -266,13 +314,21 @@ export default function ReaderView(props: Props) {
 
     <header className="reader-story-heading">
       <p className="reader-eyebrow">{volumeTitle} · CHAPTER {chapterNumber}</p>
-      <h1>{chapterTitle}</h1>
+      <h1 lang={shownTitle !== chapterTitle ? "th" : undefined}>{shownTitle}</h1>
       <div className="reader-story-meta"><span>{wordCount.toLocaleString()} words</span><span>·</span><span>{Math.max(1, Math.ceil(wordCount / 230))} min read</span></div>
       <div className="reader-heading-rule"/>
+      {thai && translation.status !== "idle" && translation.status !== "already-thai" && <div className={"reader-translate-status" + (translation.status === "error" ? " is-error" : "")} role="status" aria-live="polite">
+        {translation.status === "downloading" && <span>Downloading the Thai language model… {Math.round(translation.fraction * 100)}%</span>}
+        {translation.status === "translating" && <span>กำลังแปล · Translating to Thai… {Math.round(translation.fraction * 100)}%</span>}
+        {translation.status === "done" && <span>แปลอัตโนมัติ · Machine translated on this device</span>}
+        {translation.status === "needs-download" && <><span>Thai needs a one-time language download.</span><button type="button" onClick={() => setTranslateAttempt(value => value + 1)}>Download</button></>}
+        {translation.status === "error" && <><span>{translation.message}</span><button type="button" onClick={() => setTranslateAttempt(value => value + 1)}>Retry</button></>}
+        <button type="button" onClick={() => setThai(false)}>{translateBusy ? "Cancel" : "Show original"}</button>
+      </div>}
     </header>
     {authorNotes && <Accordion type="single" collapsible className="reader-author-note"><AccordionItem value="author-note"><AccordionTrigger className="reader-author-note-trigger">Author’s note</AccordionTrigger><AccordionContent className="reader-author-note-content">{authorNotes}</AccordionContent></AccordionItem></Accordion>}
-    <article className={"reader-prose " + (settings.font === "sans" ? "reader-prose-sans" : "")} style={canvasStyle}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{markdown}</ReactMarkdown>
+    <article className={"reader-prose " + (settings.font === "sans" ? "reader-prose-sans" : "")} style={canvasStyle} lang={shownMarkdown !== markdown ? "th" : undefined}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{shownMarkdown}</ReactMarkdown>
     </article>
     {authorNotes && <Accordion type="single" collapsible className="reader-author-note reader-author-note-bottom"><AccordionItem value="author-note"><AccordionTrigger className="reader-author-note-trigger">Author’s note · End of chapter</AccordionTrigger><AccordionContent className="reader-author-note-content">{authorNotes}</AccordionContent></AccordionItem></Accordion>}
     <footer className="reader-bottom">
