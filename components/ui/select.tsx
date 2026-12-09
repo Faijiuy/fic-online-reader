@@ -4,6 +4,7 @@ import * as React from "react";
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 import { Check, ChevronDown, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { normalizeSearch as normalize } from "@/lib/search-tree";
 
 // A custom dropdown that looks the same on every OS and browser (no native picker).
 // It keeps the <select> API: pass <option> children, value/defaultValue, onChange, name, required, disabled.
@@ -25,7 +26,6 @@ function collectOptions(children: React.ReactNode, out: Option[] = []): Option[]
   return out;
 }
 
-const normalize = (value: string) => value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 const THEME_VARS = ["--reader-popover-bg", "--reader-popover-fg", "--reader-popover-border", "--reader-popover-muted"];
 
