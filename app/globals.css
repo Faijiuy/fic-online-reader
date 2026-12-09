@@ -1189,3 +1189,12 @@ html[data-theme="dark"][data-accent="vibrantblue"] { --app-accent: #5a9bff; --pr
 
 /* "Select all" checkbox: a dash when only some items are selected */
 .select-all-row input:indeterminate { border-color: hsl(var(--primary)); background: hsl(var(--primary)) linear-gradient(hsl(var(--primary-foreground)), hsl(var(--primary-foreground))) center / 8px 2px no-repeat; }
+/* Thai switch: in the top bar on wider screens, in the floating pill on phones (the bar has no room there). */
+.reader-autoscroll .reader-translate-in-float { display: none; }
+.reader-autoscroll button.reader-translate-in-float { font: 600 12px var(--font-kanit), sans-serif; }
+.reader-autoscroll button.reader-translate-in-float.is-active { color: var(--app-accent); }
+@media (max-width: 640px) {
+  .reader-topbar .reader-translate-in-bar { display: none; }
+  .reader-autoscroll button.reader-translate-in-float { display: grid; }
+  .reader-autoscroll span.reader-translate-in-float { display: block; }
+}

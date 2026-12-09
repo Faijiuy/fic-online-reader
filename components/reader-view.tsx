@@ -234,7 +234,7 @@ export default function ReaderView(props: Props) {
       </div>
       <Link href={storyHref} className="reader-topbar-title" title="Back to story details" aria-label={"Back to " + projectTitle + " story details"}>{projectTitle}</Link>
       <div className="reader-topbar-actions">
-        {translateSupported && <Button type="button" variant="ghost" size="sm" className={"reader-icon-button reader-translate-toggle" + (thai ? " is-active" : "")} onClick={() => setThai(value => !value)} aria-pressed={thai} aria-label={thai ? "Show the original text" : "Translate this chapter to Thai"} title={thai ? "Showing Thai · tap for the original" : "Translate to Thai"}><Languages size={16}/><span>{thai ? "ไทย" : "TH"}</span></Button>}
+        {translateSupported && <Button type="button" variant="ghost" size="sm" className={"reader-icon-button reader-translate-toggle reader-translate-in-bar" + (thai ? " is-active" : "")} onClick={() => setThai(value => !value)} aria-pressed={thai} aria-label={thai ? "Show the original text" : "Translate this chapter to Thai"} title={thai ? "Showing Thai · tap for the original" : "Translate to Thai"}><Languages size={16}/><span>{thai ? "ไทย" : "TH"}</span></Button>}
         <Button type="button" variant="ghost" size="icon" className="reader-icon-button" onClick={toggleBookmark} aria-pressed={bookmark} aria-label={bookmark ? "Remove bookmark" : "Bookmark this chapter"}>{bookmark ? <BookmarkCheck size={17}/> : <Bookmark size={17}/>}</Button>
         <Popover open={settingsOpen} onOpenChange={setSettingsOpen}>
           <PopoverTrigger asChild><Button type="button" variant="ghost" size="icon" className="reader-icon-button" aria-label="Reader settings"><Settings2 size={17}/></Button></PopoverTrigger>
@@ -249,7 +249,7 @@ export default function ReaderView(props: Props) {
             <label className="reader-popover-select-label">Paragraph spacing<Select value={String(settings.paragraphSpace)} onChange={event => update("paragraphSpace", Number(event.target.value))} className="reader-popover-select"><option value="1">Compact</option><option value="1.25">Close</option><option value="1.45">Comfortable</option><option value="1.7">Relaxed</option><option value="2">Wide</option></Select></label>
             <fieldset className="mt-4"><legend>Auto translate to Thai</legend><ToggleGroup type="single" value={settings.translateThai ? "on" : "off"} onValueChange={value => { if (value) update("translateThai", value === "on"); }} variant="outline" size="sm" className="reader-segmented w-full"><ToggleGroupItem value="off">Disabled</ToggleGroupItem><ToggleGroupItem value="on">Enabled</ToggleGroupItem></ToggleGroup></fieldset>
             {translateSupported && <div className="reader-translate-cache"><span>{cachedTranslationCount() ? `${cachedTranslationCount()} translated ${cachedTranslationCount() === 1 ? "chapter" : "chapters"} kept in memory (up to ${MAX_CACHED_CHAPTERS})` : "No translations kept in memory"}</span><button type="button" disabled={!cachedTranslationCount() || translateBusy} onClick={() => { clearTranslations(); setCacheVersion(value => value + 1); }} title={translateBusy ? "Wait for the current translation to finish" : undefined}>Clear</button></div>}
-            {!translateSupported && settings.translateThai && <p className="reader-autoscroll-hint">This browser can’t translate on the device. Use desktop Chrome 138 or newer.</p>}
+            {!translateSupported && <p className="reader-autoscroll-hint">This browser can’t translate on the device (needs desktop Chrome 138+). On iPhone, use Safari’s <strong>aA</strong> menu → <strong>Translate to Thai</strong>.</p>}
             <fieldset className="mt-4"><legend>Auto scroll</legend><ToggleGroup type="single" value={settings.autoScroll ? "on" : "off"} onValueChange={value => { if (value) update("autoScroll", value === "on"); }} variant="outline" size="sm" className="reader-segmented w-full"><ToggleGroupItem value="off">Disabled</ToggleGroupItem><ToggleGroupItem value="on">Enabled</ToggleGroupItem></ToggleGroup></fieldset>
             {settings.autoScroll && <>
               <div className="reader-slider-label"><span>Scroll speed</span><span>{settings.autoScrollSpeed}</span></div>
@@ -266,6 +266,11 @@ export default function ReaderView(props: Props) {
 
     {/* One vertical pill, bottom right: page up/down, then (when enabled) auto scroll with its speed. */}
     <div className={"reader-float-controls reader-autoscroll" + (autoScrolling ? " is-active" : "")}>
+      {translateSupported && <>
+        {/* Phones: the top bar has no room, so the Thai switch lives here instead. */}
+        <button type="button" className={"reader-translate-in-float" + (thai ? " is-active" : "")} onClick={() => setThai(value => !value)} aria-pressed={thai} aria-label={thai ? "Show the original text" : "Translate this chapter to Thai"} title={thai ? "Showing Thai · tap for the original" : "Translate to Thai"}>{thai ? "ไทย" : "TH"}</button>
+        <span className="reader-float-separator reader-translate-in-float" aria-hidden="true"/>
+      </>}
       <button type="button" className="reader-page-scroll-button" {...pageScrollButton(-1)} disabled={progress <= 0} aria-label="Scroll up one screen (hold to keep scrolling)" title="Scroll up · hold to keep scrolling"><ArrowUp size={16}/></button>
       <button type="button" className="reader-page-scroll-button" {...pageScrollButton(1)} disabled={progress >= 100} aria-label="Scroll down one screen (hold to keep scrolling)" title="Scroll down · hold to keep scrolling"><ArrowDown size={16}/></button>
       {settings.autoScroll && <>
