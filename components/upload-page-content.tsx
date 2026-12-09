@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { SelectAllCheckbox } from "@/components/select-all-checkbox";
 import { PROJECT_STATUSES } from "@/lib/project-status";
 import { chapterHeadingOf } from "@/lib/docx-chapters";
 import { ChapterFilePicker } from "@/components/chapter-file-picker";
@@ -144,6 +145,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
   const [deleteSelections, setDeleteSelections] = useState<string[]>([]);
   const [visibilitySelections, setVisibilitySelections] = useState<string[]>([]);
   const [moveSelections, setMoveSelections] = useState<string[]>([]);
+  const toggleVisibilityGroup = (keys: string[], checked: boolean) => setVisibilitySelections(current => checked ? [...new Set([...current, ...keys])] : current.filter(key => !keys.includes(key)));
   const [moveTargetVolumeSlug, setMoveTargetVolumeSlug] = useState("");
   // The target volume's order after the move, as preview keys ("t:" own chapters, "m:" chapters being moved).
   // null = not arranged yet: moved chapters go after the target's own chapters.
@@ -501,6 +503,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
         <div className="flex items-start gap-3 rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4"><div className="rounded-md bg-primary/10 p-2 text-primary"><Eye size={17}/></div><div><p className="text-sm font-semibold text-[var(--app-fg)]">Hide or show content</p><p className="mt-1 text-xs leading-5 text-[var(--app-muted)]">Hidden projects, volumes and chapters disappear from the public library and reading pages. They remain in MongoDB and can be shown again here.</p></div></div>
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/30 p-4"><p className="text-sm font-medium">{visibilitySelections.length} selected</p><Button type="button" variant="outline" size="sm" onClick={()=>setVisibilitySelections([])} disabled={!visibilitySelections.length}>Clear selection</Button></div>
         <div className="max-h-[38rem] space-y-3 overflow-y-auto rounded-xl border bg-background p-3 sm:p-4">
+          <SelectAllCheckbox noun="projects" keys={projects.map(project=>`project|${project.slug}`)} selected={visibilitySelections} onChange={checked=>toggleVisibilityGroup(projects.map(project=>`project|${project.slug}`),checked)} className="px-1"/>
           {projects.map(project=>{
             const projectKey=`project|${project.slug}`;
             return <div key={project.slug} className="rounded-lg border p-3">
@@ -508,13 +511,17 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
                 <Checkbox checked={visibilitySelections.includes(projectKey)} aria-label={`Select project ${project.title}`} onChange={e=>setVisibilitySelections(current=>e.target.checked?[...new Set([...current,projectKey])]:current.filter(key=>key!==projectKey))}/>
                 <details className="delete-tree-group min-w-0 flex-1">
                   <summary className="flex cursor-pointer items-center gap-2 text-sm font-medium text-[var(--app-fg)]"><span className="min-w-0 flex-1 truncate">{project.title}</span><span className={`rounded-full px-2 py-0.5 text-[10px] ${project.disabled?"bg-amber-500/15 text-amber-700":"bg-emerald-500/10 text-emerald-700"}`}>{project.disabled?"Disabled":"Visible"}</span><ChevronDown className="delete-tree-chevron h-4 w-4 shrink-0 text-muted-foreground"/></summary>
-                  <div className="mt-3 space-y-2 border-l pl-3">{project.volumes.map(volume=>{
+                  <div className="mt-3 space-y-2 border-l pl-3">
+                  <SelectAllCheckbox noun="volumes" keys={project.volumes.map(volume=>`volume|${project.slug}|${volume.slug}`)} selected={visibilitySelections} onChange={checked=>toggleVisibilityGroup(project.volumes.map(volume=>`volume|${project.slug}|${volume.slug}`),checked)}/>
+                  {project.volumes.map(volume=>{
                 const volumeKey=`volume|${project.slug}|${volume.slug}`;
                 return <div key={volume.slug} className="flex items-start gap-3">
                   <Checkbox checked={visibilitySelections.includes(volumeKey)} aria-label={`Select volume ${volume.title}`} onChange={e=>setVisibilitySelections(current=>e.target.checked?[...new Set([...current,volumeKey])]:current.filter(key=>key!==volumeKey))}/>
                   <details className="delete-tree-group min-w-0 flex-1">
                     <summary className="flex cursor-pointer items-center gap-2 py-0.5 text-sm text-[var(--app-fg)]"><span className="min-w-0 flex-1 truncate">{volume.title}</span><span className="text-[10px] text-[var(--app-muted)]">{volume.disabled?"Disabled":"Visible"}</span><ChevronDown className="delete-tree-chevron h-4 w-4 shrink-0 text-muted-foreground"/></summary>
-                    <div className="ml-2 mt-1 space-y-1 border-l pl-3">{(volume.chapters??[]).map(chapter=>{
+                    <div className="ml-2 mt-1 space-y-1 border-l pl-3">
+                    <SelectAllCheckbox noun="chapters" keys={(volume.chapters??[]).map(chapter=>`chapter|${project.slug}|${volume.slug}|${chapter.slug}`)} selected={visibilitySelections} onChange={checked=>toggleVisibilityGroup((volume.chapters??[]).map(chapter=>`chapter|${project.slug}|${volume.slug}|${chapter.slug}`),checked)}/>
+                    {(volume.chapters??[]).map(chapter=>{
                     const chapterKey=`chapter|${project.slug}|${volume.slug}|${chapter.slug}`;
                     return <label key={chapter.slug} className="flex cursor-pointer items-center gap-3 rounded py-1 text-xs text-[var(--app-muted)] hover:bg-muted/50"><Checkbox checked={visibilitySelections.includes(chapterKey)} onChange={e=>setVisibilitySelections(current=>e.target.checked?[...new Set([...current,chapterKey])]:current.filter(key=>key!==chapterKey))}/><span className="min-w-0 flex-1 truncate">{chapter.title}</span><span className="text-[10px]">{chapter.disabled?"Disabled":"Visible"}</span></label>;
                   })}</div>
@@ -535,6 +542,8 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
           <Button type="button" variant="outline" size="sm" onClick={() => { setDeleteSelections([]); setDeleteConfirmation(""); }} disabled={!deleteSelections.length} className="w-full sm:w-auto">Clear selection</Button>
         </div>
         <div className="max-h-[36rem] space-y-3 overflow-y-auto rounded-lg border bg-background p-3 sm:p-4">
+          <SelectAllCheckbox noun="projects" keys={projects.map(project => `project|${project.slug}`)} selected={deleteSelections} className="px-1"
+            onChange={checked => setDeleteSelections(current => checked ? projects.map(project => `project|${project.slug}`) : current.filter(key => !key.startsWith("project|")))}/>
           {projects.map(project => {
             const projectKey = `project|${project.slug}`;
             const projectSelected = deleteSelections.includes(projectKey);
@@ -544,7 +553,10 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
                 <FolderKanban className="mt-0.5 h-4 w-4 shrink-0 text-primary"/>
                 <details className="delete-tree-group min-w-0 flex-1">
                   <summary className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-foreground"><span className="min-w-0 flex-1 truncate">{project.title}</span><span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">Project</span><ChevronDown className="delete-tree-chevron h-4 w-4 shrink-0 text-muted-foreground"/></summary>
-                  {!projectSelected && <div className="mt-3 space-y-2 border-l pl-3 sm:pl-4">{project.volumes.map(volume => {
+                  {!projectSelected && <div className="mt-3 space-y-2 border-l pl-3 sm:pl-4">
+                    <SelectAllCheckbox noun="volumes" keys={project.volumes.map(volume => `volume|${project.slug}|${volume.slug}`)} selected={deleteSelections}
+                      onChange={checked => { const volumeKeys = project.volumes.map(volume => `volume|${project.slug}|${volume.slug}`); setDeleteSelections(current => checked ? [...current.filter(key => !volumeKeys.includes(key) && !key.startsWith(`chapter|${project.slug}|`)), ...volumeKeys] : current.filter(key => !volumeKeys.includes(key))); }}/>
+                    {project.volumes.map(volume => {
                     const volumeKey = `volume|${project.slug}|${volume.slug}`;
                     const volumeSelected = deleteSelections.includes(volumeKey);
                     return <div key={volume.slug} className="flex items-start gap-2">
@@ -552,7 +564,10 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
                       <Layers3 className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"/>
                       <details className="delete-tree-group min-w-0 flex-1">
                         <summary className="flex cursor-pointer items-center gap-2 text-sm text-foreground"><span className="min-w-0 flex-1 truncate">{volume.title}</span><span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">Volume</span><ChevronDown className="delete-tree-chevron h-4 w-4 shrink-0 text-muted-foreground"/></summary>
-                        {!volumeSelected && <div className="mt-2 space-y-1 border-l pl-3">{(volume.chapters ?? []).map(chapter => {
+                        {!volumeSelected && <div className="mt-2 space-y-1 border-l pl-3">
+                          <SelectAllCheckbox noun="chapters" keys={(volume.chapters ?? []).map(chapter => `chapter|${project.slug}|${volume.slug}|${chapter.slug}`)} selected={deleteSelections}
+                            onChange={checked => { const chapterKeys = (volume.chapters ?? []).map(chapter => `chapter|${project.slug}|${volume.slug}|${chapter.slug}`); setDeleteSelections(current => checked ? [...new Set([...current, ...chapterKeys])] : current.filter(key => !chapterKeys.includes(key))); }}/>
+                          {(volume.chapters ?? []).map(chapter => {
                           const chapterKey = `chapter|${project.slug}|${volume.slug}|${chapter.slug}`;
                           return <label key={chapter.slug} className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md py-1.5 text-sm text-muted-foreground hover:bg-muted/60 hover:text-foreground">
                             <Checkbox checked={deleteSelections.includes(chapterKey)} onChange={e => setDeleteSelections(current => e.target.checked ? [...current, chapterKey] : current.filter(key => key !== chapterKey))}/>
