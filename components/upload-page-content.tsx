@@ -1,7 +1,8 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
-import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, ChevronDown, Eye, EyeOff, FileUp, GripVertical, FolderKanban, Layers3, Trash2, UploadCloud, XCircle } from "lucide-react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, ChevronDown, Eye, EyeOff, FileUp, GripVertical, FolderKanban, Layers3, Search, Trash2, UploadCloud, X, XCircle } from "lucide-react";
+import { filterContentTree } from "@/lib/search-tree";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select } from "@/components/ui/select";
@@ -145,6 +146,8 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
   const [deleteSelections, setDeleteSelections] = useState<string[]>([]);
   const [visibilitySelections, setVisibilitySelections] = useState<string[]>([]);
   const [moveSelections, setMoveSelections] = useState<string[]>([]);
+  const [visibilityQuery, setVisibilityQuery] = useState("");
+  const visibilityTree = useMemo(() => filterContentTree(projects, visibilityQuery), [projects, visibilityQuery]);
   const toggleVisibilityGroup = (keys: string[], checked: boolean) => setVisibilitySelections(current => checked ? [...new Set([...current, ...keys])] : current.filter(key => !keys.includes(key)));
   const [moveTargetVolumeSlug, setMoveTargetVolumeSlug] = useState("");
   // The target volume's order after the move, as preview keys ("t:" own chapters, "m:" chapters being moved).
@@ -501,15 +504,21 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
       </>}
       {mode === "visibility" && <>
         <div className="flex items-start gap-3 rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4"><div className="rounded-md bg-primary/10 p-2 text-primary"><Eye size={17}/></div><div><p className="text-sm font-semibold text-[var(--app-fg)]">Hide or show content</p><p className="mt-1 text-xs leading-5 text-[var(--app-muted)]">Hidden projects, volumes and chapters disappear from the public library and reading pages. They remain in MongoDB and can be shown again here.</p></div></div>
+        <div className="manage-search relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--app-muted)]" aria-hidden="true"/>
+          <Input type="search" value={visibilityQuery} onChange={e=>setVisibilityQuery(e.target.value)} onKeyDown={e=>{ if (e.key==="Enter") e.preventDefault(); if (e.key==="Escape") setVisibilityQuery(""); }} placeholder="Search projects, volumes and chapters" aria-label="Search projects, volumes and chapters" className={field+" pl-9 pr-9"}/>
+          {visibilityQuery && <button type="button" onClick={()=>setVisibilityQuery("")} className="absolute right-2 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-md text-[var(--app-muted)] hover:text-[var(--app-fg)]" aria-label="Clear search"><X size={15}/></button>}
+        </div>
+        {visibilityQuery.trim() && <p className="-mt-1 text-xs text-[var(--app-muted)]" aria-live="polite">{visibilityTree.matches ? `${visibilityTree.matches} ${visibilityTree.matches===1?"match":"matches"}. Selections outside the results are kept.` : "No matches."}</p>}
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/30 p-4"><p className="text-sm font-medium">{visibilitySelections.length} selected</p><Button type="button" variant="outline" size="sm" onClick={()=>setVisibilitySelections([])} disabled={!visibilitySelections.length}>Clear selection</Button></div>
         <div className="max-h-[38rem] space-y-3 overflow-y-auto rounded-xl border bg-background p-3 sm:p-4">
-          <SelectAllCheckbox noun="projects" keys={projects.map(project=>`project|${project.slug}`)} selected={visibilitySelections} onChange={checked=>toggleVisibilityGroup(projects.map(project=>`project|${project.slug}`),checked)} className="px-1"/>
-          {projects.map(project=>{
+          <SelectAllCheckbox noun={visibilityQuery.trim()?"matching projects":"projects"} keys={visibilityTree.projects.map(project=>`project|${project.slug}`)} selected={visibilitySelections} onChange={checked=>toggleVisibilityGroup(visibilityTree.projects.map(project=>`project|${project.slug}`),checked)} className="px-1"/>
+          {visibilityTree.projects.map(project=>{
             const projectKey=`project|${project.slug}`;
             return <div key={project.slug} className="rounded-lg border p-3">
               <div className="flex items-center gap-3">
                 <Checkbox checked={visibilitySelections.includes(projectKey)} aria-label={`Select project ${project.title}`} onChange={e=>setVisibilitySelections(current=>e.target.checked?[...new Set([...current,projectKey])]:current.filter(key=>key!==projectKey))}/>
-                <details className="delete-tree-group min-w-0 flex-1">
+                <details className="delete-tree-group min-w-0 flex-1" open={visibilityTree.open.has(project.slug)||undefined}>
                   <summary className="flex cursor-pointer items-center gap-2 text-sm font-medium text-[var(--app-fg)]"><span className="min-w-0 flex-1 truncate">{project.title}</span><span className={`rounded-full px-2 py-0.5 text-[10px] ${project.disabled?"bg-amber-500/15 text-amber-700":"bg-emerald-500/10 text-emerald-700"}`}>{project.disabled?"Disabled":"Visible"}</span><ChevronDown className="delete-tree-chevron h-4 w-4 shrink-0 text-muted-foreground"/></summary>
                   <div className="mt-3 space-y-2 border-l pl-3">
                   <SelectAllCheckbox noun="volumes" keys={project.volumes.map(volume=>`volume|${project.slug}|${volume.slug}`)} selected={visibilitySelections} onChange={checked=>toggleVisibilityGroup(project.volumes.map(volume=>`volume|${project.slug}|${volume.slug}`),checked)}/>
@@ -517,7 +526,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
                 const volumeKey=`volume|${project.slug}|${volume.slug}`;
                 return <div key={volume.slug} className="flex items-start gap-3">
                   <Checkbox checked={visibilitySelections.includes(volumeKey)} aria-label={`Select volume ${volume.title}`} onChange={e=>setVisibilitySelections(current=>e.target.checked?[...new Set([...current,volumeKey])]:current.filter(key=>key!==volumeKey))}/>
-                  <details className="delete-tree-group min-w-0 flex-1">
+                  <details className="delete-tree-group min-w-0 flex-1" open={visibilityTree.open.has(project.slug+"|"+volume.slug)||undefined}>
                     <summary className="flex cursor-pointer items-center gap-2 py-0.5 text-sm text-[var(--app-fg)]"><span className="min-w-0 flex-1 truncate">{volume.title}</span><span className="text-[10px] text-[var(--app-muted)]">{volume.disabled?"Disabled":"Visible"}</span><ChevronDown className="delete-tree-chevron h-4 w-4 shrink-0 text-muted-foreground"/></summary>
                     <div className="ml-2 mt-1 space-y-1 border-l pl-3">
                     <SelectAllCheckbox noun="chapters" keys={(volume.chapters??[]).map(chapter=>`chapter|${project.slug}|${volume.slug}|${chapter.slug}`)} selected={visibilitySelections} onChange={checked=>toggleVisibilityGroup((volume.chapters??[]).map(chapter=>`chapter|${project.slug}|${volume.slug}|${chapter.slug}`),checked)}/>
@@ -533,6 +542,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
             </div>;
           })}
           {!projects.length&&<p className="text-sm text-[var(--app-muted)]">No projects found.</p>}
+          {projects.length>0&&!visibilityTree.projects.length&&<p className="text-sm text-[var(--app-muted)]">Nothing matches “{visibilityQuery.trim()}”.</p>}
         </div>
         <div className="grid gap-3 sm:grid-cols-2"><Button type="submit" name="visibilityAction" value="hide" disabled={busy||!secret||!visibilitySelections.length} variant="outline" className="h-11">Hide selected</Button><Button type="submit" name="visibilityAction" value="show" disabled={busy||!secret||!visibilitySelections.length} className="h-11">Show selected</Button></div>
       </>}
