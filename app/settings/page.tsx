@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Check, Monitor, Moon, Palette, Sun } from "lucide-react";
 import { useAppearance } from "@/components/theme-provider";
-import { AUTO_SCROLL_MAX_SPEED, AUTO_SCROLL_MIN_SPEED, READER_THEMES } from "@/lib/reader-preferences";
+import { AUTO_SCROLL_MAX_SPEED, AUTO_SCROLL_MIN_SPEED, READER_THEMES, THAI_FONTS, thaiFontCss, type ThaiFont } from "@/lib/reader-preferences";
 import { useReaderSettings, type ReaderFont, type ReaderTheme } from "@/hooks/use-reader-settings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -89,6 +89,7 @@ export default function SettingsPage() {
       <p className="mt-2 text-sm text-[var(--app-muted)]">These settings are shared with the controls inside every chapter.</p>
       <div className="mt-6 grid gap-5 sm:grid-cols-2">
         <Label className="reader-setting-label">Reading typeface<Select value={reader.font} onChange={event => updateReader("font", event.target.value as ReaderFont)} className="reader-select mt-2"><option value="serif">Literary serif</option><option value="sans">Prompt sans</option></Select></Label>
+        <label className="reader-setting-label">Thai font<Select value={reader.thaiFont} onChange={event => updateReader("thaiFont", event.target.value as ThaiFont)} className="reader-select mt-2">{THAI_FONTS.map(font => <option key={font.value} value={font.value}>{font.label} — {font.note}</option>)}</Select><span className="thai-font-preview" style={{ fontFamily: thaiFontCss(reader.thaiFont) + ", sans-serif" }} lang="th">จงอินวางชามซุปสาหร่ายลงบนโต๊ะได้ทันก่อนแม่จะเห็น “อายุสามสิบสองก็ยังใส่รองเท้าในบ้านได้นะลูก”</span></label>
         <label className="reader-setting-label">Font size · {reader.fontSize}px<Slider min={12} max={28} step={1} value={[reader.fontSize]} onValueChange={value => updateReader("fontSize", value[0] ?? reader.fontSize)} className="mt-3"/></label>
         <label className="reader-setting-label">Line spacing<Select value={String(reader.lineHeight)} onChange={event => updateReader("lineHeight", Number(event.target.value))} className="reader-select mt-2"><option value="1.55">Compact</option><option value="1.7">Close</option><option value="1.85">Comfortable</option><option value="2">Relaxed</option><option value="2.1">Wide</option></Select></label>
         <label className="reader-setting-label">Paragraph spacing<Select value={String(reader.paragraphSpace)} onChange={event => updateReader("paragraphSpace", Number(event.target.value))} className="reader-select mt-2"><option value="1">Compact</option><option value="1.25">Close</option><option value="1.45">Comfortable</option><option value="1.7">Relaxed</option><option value="2">Wide</option></Select></label>

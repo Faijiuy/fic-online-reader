@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SelectAllCheckbox } from "@/components/select-all-checkbox";
 import { PROJECT_STATUSES } from "@/lib/project-status";
-import { chapterHeadingOf } from "@/lib/docx-chapters";
+import { capitalize, chapterHeadingOf, specialHeadingOf, thaiChapterSlug, thaiDigits, thaiVolumeSlug } from "@/lib/docx-chapters";
 import { ChapterFilePicker } from "@/components/chapter-file-picker";
 import { SortableList } from "@/components/sortable-list";
 import { toast } from "@/lib/toast";
@@ -55,6 +55,9 @@ function detectChapterTitle(content: string, fileName: string): string {
     // Chapter / Ch / CH / c followed by a number (digits, or spelled out after "Chapter"), with or without a space, "-", "_" or ".".
     const heading = chapterHeadingOf(text);
     if (heading) return "Chapter " + heading.number + (heading.title.trim() ? " — " + heading.title.trim() : "");
+    // PROLOGUE, บทนำ, ตอนพิเศษ 2 … → "Prologue", "Special 2" (+ " — title").
+    const special = specialHeadingOf(text);
+    if (special) return capitalize(special.word) + (special.number ? " " + special.number : "") + (special.title.trim() ? " — " + special.title.trim() : "");
   }
   const fallback = fileName.replace(/\.(md|txt|html?)$/i, "").replace(/[_-]+/g, " ").trim();
   return fallback;
@@ -81,12 +84,21 @@ function generateNumberedSlug(value: string, prefix: string): string {
   return number ? `${prefix}-${number}` : "";
 }
 
+// "Chapter 5 …" / "บทที่ 5 …" → chapter-5, "บทนำ" → prologue; otherwise a slug of the title (empty for a Thai-only title).
+function generateChapterSlug(title: string): string {
+  return generateNumberedSlug(title, "chapter") || thaiChapterSlug(title) || generateSlug(title);
+}
+const HAS_THAI = /[\u0E00-\u0E7F]/;
+const THAI_SLUG_HINT = "Thai titles can’t be turned into a web address automatically. Type one in English letters, e.g. my-story-th.";
+
 const SPECIAL_VOLUME_TITLE = /^\s*(prologue|epilogue|interlude|intermission|afterword|preface|foreword)s?(?![a-z0-9])[\s:—–._-]*(?:([0-9]+|[ivxlcdm]+)(?![a-z0-9]))?(.*)$/i;
 
 // "Volume II" -> volume-2. Special sections keep their subtitle and singular word:
 // "Interlude II — Rain" -> interlude-2-rain, "Interlude: Before" -> interlude-before, "Interludes" -> interlude.
 // Anything else -> plain slug of the title.
 function generateVolumeSlug(title: string): string {
+  const thai = thaiVolumeSlug(title); // เล่มที่ 2 → volume-2, บทส่งท้าย → epilogue
+  if (thai) return thai;
   const numbered = generateNumberedSlug(title, "volume");
   if (numbered) return numbered;
   const special = title.match(SPECIAL_VOLUME_TITLE);
@@ -117,6 +129,8 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
   const [projectSlug, setProjectSlug] = useState("");
   const [volumeSlug, setVolumeSlug] = useState("");
   const [chapterSlug, setChapterSlug] = useState("");
+  const [projectTitleThai, setProjectTitleThai] = useState(false);
+  const [volumeTitleThai, setVolumeTitleThai] = useState(false);
   const [chapterTitle, setChapterTitle] = useState("");
   const [creditOriginalWork, setCreditOriginalWork] = useState(false);
   const [originalWorkAuthor, setOriginalWorkAuthor] = useState("");
@@ -331,7 +345,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
     if (mode === "chapter" && !docxFiles.length) {
       const fallbackTitle = chapterTitle.trim() || detectChapterTitle(markdown, fileName) || "Untitled Chapter";
       payload.title = fallbackTitle.slice(0, 240);
-      payload.slug = chapterSlug.trim() || generateNumberedSlug(fallbackTitle, "chapter") || generateSlug(fallbackTitle) || `chapter-${Date.now()}`;
+      payload.slug = chapterSlug.trim() || generateChapterSlug(fallbackTitle) || `chapter-${Date.now()}`;
       payload.fileName = fileName;
     }
     try {
@@ -412,7 +426,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
       if(oversized){setError(`${oversized.name} exceeds the 2 MB per-file limit.`);return;}
       const encoded:DocxFile[]=docx.map(file=>({name:file.name,size:file.size,file}));
       // Upload in natural filename order ("Ch 2" before "Ch 10"): volumes created during upload are ordered by creation.
-      setDocxFiles(current=>[...current,...encoded].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:"base"})));setFileName("");setMarkdown("");
+      setDocxFiles(current=>[...current,...encoded].sort((a,b)=>thaiDigits(a.name).localeCompare(thaiDigits(b.name),"th",{numeric:true,sensitivity:"base"})));setFileName("");setMarkdown("");
     }else{
       if(incoming.length!==1){setError("Choose one Markdown, text, or HTML file at a time.");return;}
       if(incoming[0].size>1_000_000){setError("Markdown, text, and HTML files must be smaller than 1 MB.");return;}
@@ -421,7 +435,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
       setMarkdown(text);setDocxFiles([]);setFileName(incoming[0].name);
       const detectedTitle = detectChapterTitle(text, incoming[0].name);
       setChapterTitle(detectedTitle);
-      const detectedSlug = generateNumberedSlug(detectedTitle, "chapter") || generateSlug(detectedTitle);
+      const detectedSlug = generateChapterSlug(detectedTitle);
       setChapterSlug(detectedSlug);setChapterSlugEdited(false);
     }
     setError("");setUploadResult(null);
@@ -459,8 +473,8 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
 
     <form key={mode} onSubmit={submit} className="upload-form mt-4 space-y-6 rounded-xl border bg-card p-5 shadow-sm sm:p-7">
       {mode === "project" && <>
-        <div><label className={label}>Project title</label><Input name="title" required maxLength={180} className={field} placeholder="e.g. The World After Umbrella" onChange={e=>{if(!projectSlugEdited)setProjectSlug(generateSlug(e.target.value));}}/></div>
-        <div><label className={label}>Project slug</label><Input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={projectSlug} onChange={e=>{setProjectSlug(e.target.value);setProjectSlugEdited(true);}} className={field} placeholder="auto-generated-from-title"/><p className="mt-1 text-xs text-zinc-500">Lowercase letters, numbers, and hyphens only.</p></div>
+        <div><label className={label}>Project title</label><Input name="title" required maxLength={180} className={field} placeholder="e.g. The World After Umbrella" onChange={e=>{setProjectTitleThai(HAS_THAI.test(e.target.value));if(!projectSlugEdited)setProjectSlug(generateSlug(e.target.value));}}/></div>
+        <div><label className={label}>Project slug</label><Input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={projectSlug} onChange={e=>{setProjectSlug(e.target.value);setProjectSlugEdited(true);}} className={field} placeholder="auto-generated-from-title"/><p className="mt-1 text-xs text-zinc-500">{projectTitleThai&&!projectSlug?THAI_SLUG_HINT:"Lowercase letters, numbers, and hyphens only."}</p></div>
         <div><label className={label}>Description</label><Textarea name="description" required maxLength={2000} rows={3} className={field} placeholder="A short description of this project."/></div>
         <div><label className={label}>Universe / fandoms (optional)</label><Input name="universe" className={field} placeholder="Resident Evil, Avengers"/></div>
         <div><label className={label}>Project status</label><Select searchable name="status" defaultValue="To read" className={field}>{PROJECT_STATUSES.map(status=><option key={status} value={status}>{status}</option>)}</Select><p className="mt-1 text-xs text-[var(--app-muted)]">Choose the story’s current progress. You can change it later in Edit story.</p></div>
@@ -469,8 +483,8 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
       </>}
       {mode === "volume" && <>
         <div><label className={label}>Project</label><Select searchable name="projectSlug" required className={field} value={selectedProjectSlug} onChange={e=>{setSelectedProjectSlug(e.target.value);setSelectedVolumeSlug("");}}><option value="">Choose a project</option>{publishProjects.map(p=><option key={p.slug} value={p.slug}>{p.title}</option>)}</Select><label className="mt-2 flex w-fit cursor-pointer items-center gap-2 text-xs text-[var(--app-muted)]"><Checkbox checked={hideCompleted} onChange={e=>setHideCompleted(e.target.checked)}/>Hide completed projects{hiddenCompletedCount>0&&<span>({hiddenCompletedCount} hidden)</span>}</label><p className="mt-1 text-xs text-zinc-500">Project list refreshes automatically after creation.</p></div>
-        <div><label className={label}>Volume title</label><Input name="title" required maxLength={180} className={field} placeholder="e.g. Volume I — The Beginning" onChange={e=>{if(!volumeSlugEdited)setVolumeSlug(generateVolumeSlug(e.target.value));}}/></div>
-        <div><label className={label}>Volume slug</label><Input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={volumeSlug} onChange={e=>{setVolumeSlug(e.target.value);setVolumeSlugEdited(true);}} className={field} placeholder="auto-generated-from-title"/></div>
+        <div><label className={label}>Volume title</label><Input name="title" required maxLength={180} className={field} placeholder="e.g. Volume I — The Beginning" onChange={e=>{setVolumeTitleThai(HAS_THAI.test(e.target.value));if(!volumeSlugEdited)setVolumeSlug(generateVolumeSlug(e.target.value));}}/></div>
+        <div><label className={label}>Volume slug</label><Input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={volumeSlug} onChange={e=>{setVolumeSlug(e.target.value);setVolumeSlugEdited(true);}} className={field} placeholder="auto-generated-from-title"/>{volumeTitleThai&&!volumeSlug&&<p className="mt-1 text-xs text-zinc-500">{THAI_SLUG_HINT}</p>}</div>
       </>}
 
       {mode === "settings" && <>
@@ -683,7 +697,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
         <div><label className={label}>Project</label><Select searchable name="projectSlug" required className={field} value={selectedProjectSlug} onChange={e=>{setSelectedProjectSlug(e.target.value);setSelectedVolumeSlug("");}}><option value="">Choose a project</option>{publishProjects.map(p=><option key={p.slug} value={p.slug}>{p.title}</option>)}</Select><label className="mt-2 flex w-fit cursor-pointer items-center gap-2 text-xs text-[var(--app-muted)]"><Checkbox checked={hideCompleted} onChange={e=>setHideCompleted(e.target.checked)}/>Hide completed projects{hiddenCompletedCount>0&&<span>({hiddenCompletedCount} hidden)</span>}</label></div>
         <div><label className={label}>Volume</label><Select searchable name="volumeSlug" className={field} value={selectedVolumeSlug} onChange={e=>setSelectedVolumeSlug(e.target.value)} disabled={!selectedProjectSlug}><option value="">Choose a fallback volume (optional if detected)</option>{volumes.map(v=><option key={v.slug} value={v.slug}>{v.title}</option>)}</Select><p className="mt-1 text-xs text-zinc-500">Optional when the DOCX filename or VOLUME heading identifies an existing volume. Otherwise, chapters use this fallback.</p>{selectedProjectSlug && volumes.length===0 && <p className="mt-1 text-xs text-zinc-500">This project has no volumes yet. Add a volume first, or upload a DOCX with a detected volume and allow missing-volume creation.</p>}</div>
         {!docxFiles.length && <>
-        <div><label className={label}>Chapter title</label><Input name="title" maxLength={240} value={chapterTitle} className={field} placeholder="Chapter 1 — A New Beginning" onChange={e=>{setChapterTitle(e.target.value);if(!chapterSlugEdited)setChapterSlug(generateNumberedSlug(e.target.value, "chapter") || generateSlug(e.target.value));}}/><p className="mt-1 text-xs text-zinc-500">Detected from the uploaded Markdown/text heading or filename. You can edit it.</p></div>
+        <div><label className={label}>Chapter title</label><Input name="title" maxLength={240} value={chapterTitle} className={field} placeholder="Chapter 1 — A New Beginning" onChange={e=>{setChapterTitle(e.target.value);if(!chapterSlugEdited)setChapterSlug(generateChapterSlug(e.target.value));}}/><p className="mt-1 text-xs text-zinc-500">Detected from the uploaded Markdown/text heading or filename. You can edit it.</p></div>
         <div><label className={label}>Chapter slug</label><Input name="slug" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={chapterSlug} onChange={e=>{setChapterSlug(e.target.value);setChapterSlugEdited(true);}} className={field} placeholder="auto-generated-from-title"/><p className="mt-1 text-xs text-zinc-500">Generated from the detected chapter number/title. You can type a custom slug.</p></div>
         </>}
         <div><label className={label}>Chapter file</label>

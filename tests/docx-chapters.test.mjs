@@ -213,3 +213,114 @@ test("mixed: chapter-first for one chapter, volume-first for the next", () => {
   const groups = splitDocxIntoVolumeGroups(["Chapter 5 — A", "VOLUME I", "text five", "VOLUME II", "Chapter 6 — B", "text six"], "");
   assert.deepEqual(summary(groups), [{ volume: "Volume I", number: 1, chapters: ["chapter-5"] }, { volume: "Volume II", number: 2, chapters: ["chapter-6"] }]);
 });
+
+test("Thai chapter headings: บทที่ / บท / ตอนที่ / ตอน, Arabic or Thai digits", () => {
+  assert.deepEqual(chapterHeadingOf("บทที่ 1: วันเกิด"), { number: 1, title: "วันเกิด" });
+  assert.deepEqual(chapterHeadingOf("บทที่ ๑๒ — บ้านสองหลัง"), { number: 12, title: "บ้านสองหลัง" });
+  assert.deepEqual(chapterHeadingOf("ตอนที่ 3 บันทึกที่ได้คืน"), { number: 3, title: "บันทึกที่ได้คืน" });
+  assert.deepEqual(chapterHeadingOf("บท 4"), { number: 4, title: "" });
+  assert.deepEqual(chapterHeadingOf("ตอน 5"), { number: 5, title: "" });
+});
+
+test("Thai prose that starts like a heading is not a heading", () => {
+  assert.equal(chapterHeadingOf("ตอนหกขวบ พี่เขาอยากชิมทุกอย่างที่อยู่ในถ้วยพ่อ"), null);
+  assert.equal(chapterHeadingOf("“ตอนถ่ายรูปพ่อซ่อมแล้ว” ซองโฮท้วงจากเก้าอี้"), null);
+  assert.equal(chapterHeadingOf("ตอน 3 โมง เขาก็มา"), null); // ตอน + number + text with only a space is not a heading
+  assert.equal(chapterHeadingOf("บทที่ 1 " + "ก".repeat(120)), null); // too long to be a title line
+});
+
+test("Thai volume headings: เล่มที่ / เล่ม / ภาคที่, with Roman, Arabic or Thai digits", () => {
+  assert.deepEqual(volumeHeadingOf("เล่มที่ I: เจ้าชายที่ถูกลืม"), { number: 1, label: "I", title: "เจ้าชายที่ถูกลืม" });
+  assert.deepEqual(volumeHeadingOf("เล่ม 2"), { number: 2, label: "2", title: "" });
+  assert.deepEqual(volumeHeadingOf("ภาคที่ ๓ - ฝน"), { number: 3, label: "3", title: "ฝน" });
+});
+
+test("a Thai DOCX splits into its volume and chapters; lines before the first chapter are left out", () => {
+  const groups = splitDocxIntoVolumeGroups([
+    "THE CROWN HE NEVER KNEW", "The Officer Who Survived (R3)", "เล่มที่ I: เจ้าชายที่ถูกลืม", "Batch 01  /  ฉบับทดลองภาษาไทย",
+    "บทที่ 1: วันเกิด", "ย่อหน้าแรก", "“ตอนถ่ายรูปพ่อซ่อมแล้ว” ซองโฮท้วง",
+    "บทที่ 2: บ้านสองหลัง", "ย่อหน้าที่สอง"
+  ], "volume-1", "TCHNK_R3_V1_B01_Ch01-03_TFV.docx");
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].volumeTitle, "Volume I — เจ้าชายที่ถูกลืม");
+  assert.equal(groups[0].volumeNumber, 1);
+  assert.deepEqual(groups[0].chapters.map(chapter => [chapter.slug, chapter.displayTitle]), [["chapter-1", "Chapter 1 — วันเกิด"], ["chapter-2", "Chapter 2 — บ้านสองหลัง"]]);
+  assert.equal(groups[0].chapters[0].markdown, "# Chapter 1 — วันเกิด\n\nย่อหน้าแรก\n\n“ตอนถ่ายรูปพ่อซ่อมแล้ว” ซองโฮท้วง\n");
+});
+
+// ---- more Thai cases ----
+import { normalizeThaiText, parseThaiNumber, specialHeadingOf, thaiChapterSlug, thaiVolumeSlug, paragraphsFromDocumentXml as thaiXml } from "../lib/docx-chapters.ts";
+
+test("Thai numbers written as words", () => {
+  assert.equal(parseThaiNumber("หนึ่ง"), 1);
+  assert.equal(parseThaiNumber("สิบ"), 10);
+  assert.equal(parseThaiNumber("สิบเอ็ด"), 11);
+  assert.equal(parseThaiNumber("ยี่สิบเอ็ด"), 21);
+  assert.equal(parseThaiNumber("สามสิบสอง"), 32);
+  assert.equal(parseThaiNumber("หนึ่งร้อยห้า"), 105);
+  assert.equal(parseThaiNumber("๑๒"), 12);
+  assert.equal(parseThaiNumber("ทุ่ม"), null);
+  assert.deepEqual(chapterHeadingOf("บทที่สิบสอง: ฝน"), { number: 12, title: "ฝน" });
+  assert.deepEqual(chapterHeadingOf("ตอนที่หนึ่ง"), { number: 1, title: "" });
+  assert.deepEqual(volumeHeadingOf("เล่มที่สอง — ฤดูฝน"), { number: 2, label: "2", title: "ฤดูฝน" });
+  assert.deepEqual(volumeHeadingOf("ภาคที่ 3 เมืองใหม่"), { number: 3, label: "3", title: "เมืองใหม่" });
+  assert.equal(chapterHeadingOf("ตอนสามทุ่มเขาก็กลับมา"), null);
+  assert.equal(chapterHeadingOf("ตอนที่สองคนเดินเข้ามา"), null);
+  assert.equal(volumeHeadingOf("ภาคเหนือหนาวมาก"), null);
+});
+
+test("Thai special sections map to prologue / epilogue / interlude / preface / special", () => {
+  assert.deepEqual(specialHeadingOf("บทนำ"), { word: "prologue", number: null, title: "" });
+  assert.deepEqual(specialHeadingOf("ปฐมบท: จุดเริ่มต้น"), { word: "prologue", number: null, title: "จุดเริ่มต้น" });
+  assert.deepEqual(specialHeadingOf("บทส่งท้าย"), { word: "epilogue", number: null, title: "" });
+  assert.deepEqual(specialHeadingOf("บทแทรก ๒ — ฝน"), { word: "interlude", number: 2, title: "ฝน" });
+  assert.deepEqual(specialHeadingOf("ตอนพิเศษ 1 วันหยุด"), { word: "special", number: 1, title: "วันหยุด" });
+  assert.deepEqual(specialHeadingOf("EPILOGUE: After"), { word: "epilogue", number: null, title: "After" });
+  assert.equal(specialHeadingOf("บทนำของเรื่องนี้ยาวมากและเป็นประโยคธรรมดาที่ไม่ใช่หัวข้อแต่อย่างใดเลยจริง ๆ นะ ยาวเกินหกสิบตัวอักษร"), null);
+});
+
+test("Thai DOCX with special sections, numbered specials and a title on its own line", () => {
+  const groups = splitDocxIntoVolumeGroups([
+    "บทนำ", "ก่อนเรื่องจะเริ่ม", "ย่อหน้าบทนำ",
+    "บทที่ 1", "วันเกิด", "วันพุธที่ 14 มกราคม 2026 | เช้า | บ้านครอบครัวคิม", "ย่อหน้าแรก",
+    "บทที่ 2", "“พี่มาแล้วเหรอ” เขาถาม", "ย่อหน้าที่สอง",
+    "ตอนพิเศษ 1", "เช้าวันหยุดนั้นฝนตกตั้งแต่ตีห้า จงอินตื่นมาเพราะเสียงน้ำหยดจากรางบนหลังคาบ้าน", "ตอนพิเศษ 2: ฝน", "อีกย่อหน้า",
+    "บทส่งท้าย", "หลายปีต่อมา เขายังจำเช้าวันนั้นได้ดีกว่าวันเกิดครั้งไหน ๆ ที่ผ่านมา"
+  ], "volume-1", "story.docx");
+  assert.deepEqual(groups[0].chapters.map(chapter => [chapter.slug, chapter.displayTitle]), [
+    ["prologue", "Prologue — ก่อนเรื่องจะเริ่ม"],
+    ["chapter-1", "Chapter 1 — วันเกิด"],
+    ["chapter-2", "Chapter 2"], // a line of dialogue is not taken as the title
+    ["special-1", "Special 1"],
+    ["special-2", "Special 2 — ฝน"],
+    ["epilogue", "Epilogue"]
+  ]);
+  assert.match(groups[0].chapters[1].markdown, /^# Chapter 1 — วันเกิด\n\nวันพุธที่ 14/); // the dated line stays in the text
+});
+
+test("a Thai table of contents (สารบัญ) before the chapters is not a duplicate", () => {
+  const paragraphs = ["สารบัญ", "บทที่ 1: วันเกิด ........ 3", "บทที่ 2: บ้านสองหลัง ........ 15", "บทที่ 1: วันเกิด", "ข้อความ", "บทที่ 2: บ้านสองหลัง", "ข้อความสอง"];
+  assert.deepEqual(splitDocxIntoChapters(paragraphs).map(chapter => chapter.displayTitle), ["Chapter 1 — วันเกิด", "Chapter 2 — บ้านสองหลัง"]);
+  assert.deepEqual(splitDocxIntoVolumeGroups(paragraphs, "volume-1").map(group => group.chapters.map(chapter => chapter.slug)), [["chapter-1", "chapter-2"]]);
+});
+
+test("Word quirks in Thai text are cleaned: split sara am, double sara e, zero-width spaces", () => {
+  assert.equal(normalizeThaiText("บทนํา"), "บทนำ");
+  assert.equal(normalizeThaiText("นํ้า"), "น้ำ");
+  assert.equal(normalizeThaiText("เเม่"), "แม่");
+  assert.equal(normalizeThaiText("บท​ที่﻿ 1"), "บทที่ 1");
+  const [heading] = thaiXml('<w:p><w:r><w:t>บทนํา</w:t></w:r></w:p>');
+  assert.deepEqual(specialHeadingOf(heading), { word: "prologue", number: null, title: "" });
+});
+
+test("Thai file names and titles give volume and chapter slugs", () => {
+  assert.equal(volumeNumber("นิยาย_เล่ม2_บท1-3.docx"), 2);
+  assert.equal(volumeNumber("เล่มที่สาม.docx"), 3);
+  assert.equal(thaiVolumeSlug("เล่มที่ 2: ฤดูฝน"), "volume-2");
+  assert.equal(thaiVolumeSlug("ภาค IV"), "volume-4");
+  assert.equal(thaiVolumeSlug("บทส่งท้าย"), "epilogue");
+  assert.equal(thaiVolumeSlug("เจ้าชายที่ถูกลืม"), "");
+  assert.equal(thaiChapterSlug("บทที่ ๕ วันเกิด"), "chapter-5");
+  assert.equal(thaiChapterSlug("ตอนพิเศษ 2"), "special-2");
+  assert.equal(thaiChapterSlug("บทนำ"), "prologue");
+});
