@@ -23,12 +23,17 @@ const hit = (item: Named, term: string) => normalizeSearch(item.title).includes(
  * - a matching project is kept whole;
  * - otherwise a matching volume is kept whole, inside its project;
  * - otherwise only the matching chapters are kept, inside their volume and project.
- * An empty query returns the tree unchanged.
+ * An empty query returns the tree unchanged. With `projectsOnly`, only project titles and slugs are searched.
  */
-export function filterContentTree<P extends TreeProject>(projects: P[], query: string): FilteredTree<P> {
+export function filterContentTree<P extends TreeProject>(projects: P[], query: string, options: { projectsOnly?: boolean } = {}): FilteredTree<P> {
   const term = normalizeSearch(query.trim());
   const open = new Set<string>();
   if (!term) return { projects, open, matches: 0 };
+  // Projects only: match project titles/slugs and keep each matching project whole (closed).
+  if (options.projectsOnly) {
+    const matched = projects.filter(project => hit(project, term));
+    return { projects: matched, open, matches: matched.length };
+  }
   let matches = 0;
   const result: P[] = [];
   for (const project of projects) {

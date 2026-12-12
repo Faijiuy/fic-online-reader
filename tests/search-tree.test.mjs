@@ -46,3 +46,12 @@ test("ignores accents and case", () => {
 test("no matches gives an empty list", () => {
   assert.deepEqual(filterContentTree(projects, "zzz").projects, []);
 });
+
+test("projectsOnly matches project titles and slugs only, keeping each project whole", () => {
+  const byTitle = filterContentTree(projects, "crown", { projectsOnly: true });
+  assert.deepEqual(byTitle.projects, [projects[0]]);
+  assert.equal(byTitle.matches, 1);
+  assert.equal(byTitle.open.size, 0);
+  assert.deepEqual(filterContentTree(projects, "other", { projectsOnly: true }).projects, [projects[1]]);
+  assert.deepEqual(filterContentTree(projects, "rain", { projectsOnly: true }).projects, []); // chapter titles are not searched
+});
