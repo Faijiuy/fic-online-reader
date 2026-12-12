@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, ChevronDown, Eye, EyeOff, FileUp, GripVertical, FolderKanban, Layers3, Search, Trash2, UploadCloud, X, XCircle } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, ChevronDown, Eye, EyeOff, FileUp, GripVertical, FolderKanban, Layers3, Trash2, UploadCloud, XCircle } from "lucide-react";
 import { filterContentTree } from "@/lib/search-tree";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -9,6 +9,7 @@ import { Select } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SelectAllCheckbox } from "@/components/select-all-checkbox";
+import { TreeSearch } from "@/components/tree-search";
 import { PROJECT_STATUSES } from "@/lib/project-status";
 import { capitalize, chapterHeadingOf, specialHeadingOf, thaiChapterSlug, thaiDigits, thaiVolumeSlug } from "@/lib/docx-chapters";
 import { ChapterFilePicker } from "@/components/chapter-file-picker";
@@ -161,7 +162,9 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
   const [visibilitySelections, setVisibilitySelections] = useState<string[]>([]);
   const [moveSelections, setMoveSelections] = useState<string[]>([]);
   const [visibilityQuery, setVisibilityQuery] = useState("");
-  const visibilityTree = useMemo(() => filterContentTree(projects, visibilityQuery), [projects, visibilityQuery]);
+  const visibilityTree = useMemo(() => filterContentTree(projects, visibilityQuery, { projectsOnly: true }), [projects, visibilityQuery]);
+  const [deleteQuery, setDeleteQuery] = useState("");
+  const deleteTree = useMemo(() => filterContentTree(projects, deleteQuery, { projectsOnly: true }), [projects, deleteQuery]);
   const toggleVisibilityGroup = (keys: string[], checked: boolean) => setVisibilitySelections(current => checked ? [...new Set([...current, ...keys])] : current.filter(key => !keys.includes(key)));
   const [moveTargetVolumeSlug, setMoveTargetVolumeSlug] = useState("");
   // The target volume's order after the move, as preview keys ("t:" own chapters, "m:" chapters being moved).
@@ -518,12 +521,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
       </>}
       {mode === "visibility" && <>
         <div className="flex items-start gap-3 rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4"><div className="rounded-md bg-primary/10 p-2 text-primary"><Eye size={17}/></div><div><p className="text-sm font-semibold text-[var(--app-fg)]">Hide or show content</p><p className="mt-1 text-xs leading-5 text-[var(--app-muted)]">Hidden projects, volumes and chapters disappear from the public library and reading pages. They remain in MongoDB and can be shown again here.</p></div></div>
-        <div className="manage-search relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--app-muted)]" aria-hidden="true"/>
-          <Input type="search" value={visibilityQuery} onChange={e=>setVisibilityQuery(e.target.value)} onKeyDown={e=>{ if (e.key==="Enter") e.preventDefault(); if (e.key==="Escape") setVisibilityQuery(""); }} placeholder="Search projects, volumes and chapters" aria-label="Search projects, volumes and chapters" className={field+" pl-9 pr-9"}/>
-          {visibilityQuery && <button type="button" onClick={()=>setVisibilityQuery("")} className="absolute right-2 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-md text-[var(--app-muted)] hover:text-[var(--app-fg)]" aria-label="Clear search"><X size={15}/></button>}
-        </div>
-        {visibilityQuery.trim() && <p className="-mt-1 text-xs text-[var(--app-muted)]" aria-live="polite">{visibilityTree.matches ? `${visibilityTree.matches} ${visibilityTree.matches===1?"match":"matches"}. Selections outside the results are kept.` : "No matches."}</p>}
+        <TreeSearch query={visibilityQuery} onQueryChange={setVisibilityQuery} matches={visibilityTree.matches} className={field} placeholder="Search projects" noun={["matching project", "matching projects"]}/>
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/30 p-4"><p className="text-sm font-medium">{visibilitySelections.length} selected</p><Button type="button" variant="outline" size="sm" onClick={()=>setVisibilitySelections([])} disabled={!visibilitySelections.length}>Clear selection</Button></div>
         <div className="max-h-[38rem] space-y-3 overflow-y-auto rounded-xl border bg-background p-3 sm:p-4">
           <SelectAllCheckbox noun={visibilityQuery.trim()?"matching projects":"projects"} keys={visibilityTree.projects.map(project=>`project|${project.slug}`)} selected={visibilitySelections} onChange={checked=>toggleVisibilityGroup(visibilityTree.projects.map(project=>`project|${project.slug}`),checked)} className="px-1"/>
@@ -565,17 +563,18 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
         <div className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-4 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-center gap-3"><div className="rounded-md bg-primary/10 p-2 text-primary"><Trash2 className="h-4 w-4"/></div><div><p className="text-sm font-semibold">{deleteSelections.length} item(s) selected</p><p className="text-xs text-muted-foreground">Select content below to prepare a bulk deletion.</p></div></div>
           <Button type="button" variant="outline" size="sm" onClick={() => { setDeleteSelections([]); setDeleteConfirmation(""); }} disabled={!deleteSelections.length} className="w-full sm:w-auto">Clear selection</Button>
         </div>
+        <TreeSearch query={deleteQuery} onQueryChange={setDeleteQuery} matches={deleteTree.matches} className={field} placeholder="Search projects" noun={["matching project", "matching projects"]}/>
         <div className="max-h-[36rem] space-y-3 overflow-y-auto rounded-lg border bg-background p-3 sm:p-4">
-          <SelectAllCheckbox noun="projects" keys={projects.map(project => `project|${project.slug}`)} selected={deleteSelections} className="px-1"
-            onChange={checked => setDeleteSelections(current => checked ? projects.map(project => `project|${project.slug}`) : current.filter(key => !key.startsWith("project|")))}/>
-          {projects.map(project => {
+          <SelectAllCheckbox noun={deleteQuery.trim() ? "matching projects" : "projects"} keys={deleteTree.projects.map(project => `project|${project.slug}`)} selected={deleteSelections} className="px-1"
+            onChange={checked => { const keys = deleteTree.projects.map(project => `project|${project.slug}`); const slugs = deleteTree.projects.map(project => project.slug); setDeleteSelections(current => checked ? [...current.filter(key => !keys.includes(key) && !slugs.some(slug => key.startsWith(`volume|${slug}|`) || key.startsWith(`chapter|${slug}|`))), ...keys] : current.filter(key => !keys.includes(key))); }}/>
+          {deleteTree.projects.map(project => {
             const projectKey = `project|${project.slug}`;
             const projectSelected = deleteSelections.includes(projectKey);
             return <div key={project.slug} className="rounded-lg border bg-card p-3 sm:p-4">
               <div className="flex items-start gap-3">
                 <Checkbox checked={projectSelected} aria-label={`Select project ${project.title}`} onChange={e => setDeleteSelections(current => e.target.checked ? [...current.filter(key => key !== projectKey && !key.startsWith(`volume|${project.slug}|`) && !key.startsWith(`chapter|${project.slug}|`)), projectKey] : current.filter(key => key !== projectKey))}/>
                 <FolderKanban className="mt-0.5 h-4 w-4 shrink-0 text-primary"/>
-                <details className="delete-tree-group min-w-0 flex-1">
+                <details className="delete-tree-group min-w-0 flex-1" open={deleteTree.open.has(project.slug) || undefined}>
                   <summary className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-foreground"><span className="min-w-0 flex-1 truncate">{project.title}</span><span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">Project</span><ChevronDown className="delete-tree-chevron h-4 w-4 shrink-0 text-muted-foreground"/></summary>
                   {!projectSelected && <div className="mt-3 space-y-2 border-l pl-3 sm:pl-4">
                     <SelectAllCheckbox noun="volumes" keys={project.volumes.map(volume => `volume|${project.slug}|${volume.slug}`)} selected={deleteSelections}
@@ -586,7 +585,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
                     return <div key={volume.slug} className="flex items-start gap-2">
                       <Checkbox checked={volumeSelected} aria-label={`Select volume ${volume.title}`} onChange={e => setDeleteSelections(current => e.target.checked ? [...current.filter(key => !(key.startsWith(`chapter|${project.slug}|${volume.slug}|`) || key === projectKey)), volumeKey] : current.filter(key => key !== volumeKey))}/>
                       <Layers3 className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"/>
-                      <details className="delete-tree-group min-w-0 flex-1">
+                      <details className="delete-tree-group min-w-0 flex-1" open={deleteTree.open.has(project.slug + "|" + volume.slug) || undefined}>
                         <summary className="flex cursor-pointer items-center gap-2 text-sm text-foreground"><span className="min-w-0 flex-1 truncate">{volume.title}</span><span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">Volume</span><ChevronDown className="delete-tree-chevron h-4 w-4 shrink-0 text-muted-foreground"/></summary>
                         {!volumeSelected && <div className="mt-2 space-y-1 border-l pl-3">
                           <SelectAllCheckbox noun="chapters" keys={(volume.chapters ?? []).map(chapter => `chapter|${project.slug}|${volume.slug}|${chapter.slug}`)} selected={deleteSelections}
@@ -606,6 +605,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
             </div>;
           })}
           {!projects.length && <p className="text-sm text-[var(--app-muted)]">No projects found.</p>}
+          {projects.length > 0 && !deleteTree.projects.length && <p className="text-sm text-[var(--app-muted)]">Nothing matches “{deleteQuery.trim()}”.</p>}
         </div>
         {deleteSelections.length > 0 && <div>
           <label className="text-sm font-medium leading-none">Type DELETE to confirm removal of {deleteSelections.length} selected item(s).</label>
