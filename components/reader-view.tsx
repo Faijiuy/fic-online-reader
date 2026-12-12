@@ -16,8 +16,9 @@ import { Slider } from "@/components/ui/slider";
 import { Separator } from "@/components/ui/separator";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Select } from "@/components/ui/select";
-import { AUTO_SCROLL_MAX_SPEED, AUTO_SCROLL_MIN_SPEED, READER_THEMES } from "@/lib/reader-preferences";
+import { AUTO_SCROLL_MAX_SPEED, AUTO_SCROLL_MIN_SPEED, READER_THEMES, THAI_FONTS, thaiFontCss, type ThaiFont } from "@/lib/reader-preferences";
 import { links as mainLinks } from "@/lib/nav-links";
+import { countWords } from "@/lib/word-count";
 import { MAX_CACHED_CHAPTERS, cachedTranslation, cachedTranslationCount, cacheTranslation, clearTranslations, detectLanguage, getThaiTranslator, NeedsUserGesture, thaiTranslationSupported, translateMarkdown, translateText } from "@/lib/thai-translation";
 
 type Translation =
@@ -89,7 +90,7 @@ export default function ReaderView(props: Props) {
   const shownTitle = thai && translation.status === "done" ? translation.title : chapterTitle;
   const translateBusy = translation.status === "downloading" || translation.status === "translating";
 
-  const wordCount = useMemo(() => markdown.replace(/[#>*_~\[\]()!|-]/g, " ").trim().split(/\s+/).filter(Boolean).length, [markdown]);
+  const wordCount = useMemo(() => countWords(markdown.replace(/[#>*_~\[\]()!|-]/g, " ")), [markdown]);
 
   useEffect(() => {
     let timeout = 0;
@@ -222,8 +223,11 @@ export default function ReaderView(props: Props) {
     lineHeight: settings.lineHeight,
     "--reader-paragraph-gap": `${settings.paragraphSpace}em`,
     // Kanit comes after the Latin face so Thai characters (translations, Thai titles) use it instead of a system fallback.
-    fontFamily: settings.font === "serif" ? "var(--font-newsreader), var(--font-kanit), Georgia, serif" : "var(--font-geist), var(--font-kanit), Arial, sans-serif"
-  } as CSSProperties & { "--reader-paragraph-gap": string };
+    "--reader-thai-font": thaiFontCss(settings.thaiFont),
+    // The Thai font comes first: it only covers Thai characters, so Latin text still falls through to Newsreader / Prompt.
+    // (Prompt has Thai glyphs of its own, so listing it first would hide the chosen Thai font in sans mode.)
+    fontFamily: settings.font === "serif" ? "var(--reader-thai-font), var(--font-newsreader), Georgia, serif" : "var(--reader-thai-font), var(--font-geist), Arial, sans-serif"
+  } as CSSProperties & { "--reader-paragraph-gap": string; "--reader-thai-font": string };
 
   return <div className={"fic-reader theme-" + settings.theme} style={canvasStyle}>
     <div className="reader-progress-track"><div className="reader-progress-value" style={{ width: progress + "%" }} /></div>
@@ -242,6 +246,7 @@ export default function ReaderView(props: Props) {
             <div className="reader-settings-heading"><strong>Reading settings</strong></div>
             <fieldset><legend>Theme</legend><ToggleGroup type="single" value={settings.theme} onValueChange={value => { if (value) update("theme", value as ReaderTheme); }} variant="outline" size="sm" className="reader-segmented reader-theme-segmented w-full">{READER_THEMES.map(value => <ToggleGroupItem key={value} value={value} aria-label={value}>{value[0].toUpperCase()+value.slice(1)}</ToggleGroupItem>)}</ToggleGroup></fieldset>
             <fieldset><legend>Typeface</legend><ToggleGroup type="single" value={settings.font} onValueChange={value => { if (value) update("font", value as ReaderFont); }} variant="outline" size="sm" className="reader-segmented w-full">{(["serif","sans"] as ReaderFont[]).map(value => <ToggleGroupItem key={value} value={value}>{value === "serif" ? "Serif" : "Sans"}</ToggleGroupItem>)}</ToggleGroup></fieldset>
+            <label className="reader-popover-select-label">Thai font<Select value={settings.thaiFont} onChange={event => update("thaiFont", event.target.value as ThaiFont)} className="reader-popover-select">{THAI_FONTS.map(font => <option key={font.value} value={font.value}>{font.label} — {font.note}</option>)}</Select></label>
             <div className="reader-slider-label"><span>Font size</span><span>{settings.fontSize}px</span></div>
             <Slider min={12} max={28} step={1} value={[settings.fontSize]} onValueChange={value => update("fontSize", value[0] ?? settings.fontSize)} aria-label="Font size" className="my-3"/>
             <fieldset><legend>Line width</legend><ToggleGroup type="single" value={settings.width} onValueChange={value => { if (value) update("width", value as ReaderWidth); }} variant="outline" size="sm" className="reader-segmented w-full">{([{value:"narrow",label:"Narrow"},{value:"standard",label:"Standard"},{value:"wide",label:"Wide"}] as {value:ReaderWidth;label:string}[]).map(item => <ToggleGroupItem key={item.value} value={item.value}>{item.label}</ToggleGroupItem>)}</ToggleGroup></fieldset>

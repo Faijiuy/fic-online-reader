@@ -2,7 +2,8 @@ import { inflateRawSync } from "node:zlib";
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
-import { capitalize, paragraphsFromDocumentXml, type ParsedChapter, specialWord, splitDocxIntoChapters, splitDocxIntoVolumeGroups, volumeNumber } from "@/lib/docx-chapters";
+import { countWords } from "@/lib/word-count";
+import { capitalize, normalizeThaiText, paragraphsFromDocumentXml, type ParsedChapter, specialWord, splitDocxIntoChapters, splitDocxIntoVolumeGroups, volumeNumber } from "@/lib/docx-chapters";
 import { getProjectWithVolumes, getProjectsWithVolumes, getVolume } from "@/lib/content-store";
 
 export const runtime = "nodejs";
@@ -19,9 +20,7 @@ function requiredText(value: unknown, label: string, max = 3000): string {
   if (typeof value !== "string" || !value.trim() || value.length > max) throw new Error("Please provide a valid " + label + ".");
   return value.trim();
 }
-function wordCount(value: string) {
-  return value.trim().split(/\s+/).filter(Boolean).length;
-}
+const wordCount = countWords;
 function chapterNumber(chapter: { chapterSlug?: string; title?: string }): number | null {
   const match = (chapter.chapterSlug ?? "").match(/^chapter-(\d+)$/i)
     ?? (chapter.title ?? "").match(/^(?:chapter|ch|c)\.?[\s_-]*(\d+)\b/i);
@@ -120,7 +119,7 @@ export async function POST(request: NextRequest) {
       if (await chapters.findOne({ volumeId: volume._id, chapterSlug: slug })) {
         return NextResponse.json({ error: "A chapter with this slug already exists in this volume." }, { status: 409 });
       }
-      const markdown = body.markdown as string;
+      const markdown = normalizeThaiText(body.markdown as string);
       const count = wordCount(markdown);
       const sortOrder = await chapters.countDocuments({ volumeId: volume._id }) + 1;
       await chapters.insertOne({ volumeId: volume._id, chapterSlug: slug, title, markdown, wordCount: count, sortOrder, published: true, tags: [], authorNotes: "", createdAt: new Date(), updatedAt: new Date() });
@@ -158,10 +157,11 @@ export async function POST(request: NextRequest) {
         if (await chapters.findOne({ volumeId: volume._id, chapterSlug: slug })) {
           return NextResponse.json({ error: "Chapter slug already exists: " + slug + ". No chapters were published." }, { status: 409 });
         }
-        const count = wordCount(raw.markdown);
+        const markdown = normalizeThaiText(raw.markdown);
+        const count = wordCount(markdown);
         const sortOrder = await chapters.countDocuments({ volumeId: volume._id }) + chapterMetadata.length + 1;
         docs.push({
-          volumeId: volume._id, chapterSlug: slug, title, markdown: raw.markdown,
+          volumeId: volume._id, chapterSlug: slug, title, markdown,
           wordCount: count, sortOrder, published: true, tags: [], authorNotes: "",
           batchId, createdAt: new Date(), updatedAt: new Date()
         });
