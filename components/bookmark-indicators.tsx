@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Bookmark, BookmarkCheck, ChevronDown } from "lucide-react";
+import { Bookmark, BookmarkCheck, Check, ChevronDown } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useReaderState } from "@/lib/reader-state-store";
 
@@ -14,6 +14,13 @@ export function ChapterBookmarkMarker({ chapterKey }: { chapterKey: string }) {
   const { progress } = useReaderState();
   if (!progress[chapterKey]?.bookmark) return null;
   return <span className="chapter-bookmark" title="Bookmarked" role="img" aria-label="Bookmarked"><BookmarkCheck size={15}/></span>;
+}
+
+/** ✓ for a chapter read to the end (95% or more). */
+export function ChapterReadMarker({ chapterKey }: { chapterKey: string }) {
+  const { progress } = useReaderState();
+  if ((progress[chapterKey]?.percent ?? 0) < 95) return null;
+  return <span className="chapter-read-mark" title="Read" role="img" aria-label="Read"><Check size={14}/></span>;
 }
 
 export function VolumeBookmarkCount({ chapterKeys }: { chapterKeys: string[] }) {

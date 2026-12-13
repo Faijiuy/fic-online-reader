@@ -4,7 +4,12 @@ import { useRef, useState } from "react";
 import { CheckCircle2, ChevronDown, FileCode2, FileText, FolderPlus, LoaderCircle, UploadCloud, X } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 
-type QueuedDocx = { name: string; size: number };
+/** What a queued DOCX will become, worked out in the browser with the same parser the server uses. */
+export type DocxPreviewView =
+  | { state: "reading" }
+  | { state: "error"; message: string }
+  | { state: "ready"; summary: string; warning?: string; volumes: { title: string; note?: string; chapters: { title: string; words: number; status: "new" | "replace" | "blocked" }[] }[] };
+type QueuedDocx = { name: string; size: number; view?: DocxPreviewView };
 
 type Props = {
   docxFiles: QueuedDocx[];
@@ -14,6 +19,8 @@ type Props = {
   busy: boolean;
   uploadProgress: string;
   createMissingVolumes: boolean;
+  replaceExisting: boolean;
+  onReplaceExistingChange: (value: boolean) => void;
   onFiles: (files: FileList | null) => void;
   onRemoveDocx: (index: number) => void;
   onClearDocx: () => void;
@@ -33,19 +40,35 @@ function kindOf(name: string): { label: string; icon: typeof FileText } {
   return { label: "Text", icon: FileText };
 }
 
-function FileCard({ name, detail, onRemove, disabled }: { name: string; detail: string; onRemove: () => void; disabled?: boolean }) {
+const STATUS_LABEL = { new: "new", replace: "replaces existing", blocked: "already exists" } as const;
+
+function PreviewDetails({ view }: { view?: DocxPreviewView }) {
+  if (!view) return null;
+  if (view.state === "reading") return <span className="file-card-preview is-muted">Reading chapters…</span>;
+  if (view.state === "error") return <span className="file-card-preview is-error">Won’t upload: {view.message}</span>;
+  return <details className="file-card-preview">
+    <summary>{view.summary}{view.warning && <span className="is-error"> · {view.warning}</span>}</summary>
+    {view.volumes.map((volume, index) => <div key={index} className="file-card-preview-volume">
+      <p>{volume.title}{volume.note && <span> · {volume.note}</span>}</p>
+      <ol>{volume.chapters.map((chapter, chapterIndex) => <li key={chapterIndex} data-status={chapter.status}><span>{chapter.title}</span><span>{chapter.words.toLocaleString()} words{chapter.status !== "new" && " · " + STATUS_LABEL[chapter.status]}</span></li>)}</ol>
+    </div>)}
+  </details>;
+}
+
+function FileCard({ name, detail, onRemove, disabled, view }: { name: string; detail: string; onRemove: () => void; disabled?: boolean; view?: DocxPreviewView }) {
   const { label, icon: Icon } = kindOf(name);
   return <li className="file-card">
     <span className="file-card-icon" aria-hidden="true"><Icon size={18}/></span>
     <span className="min-w-0 flex-1">
       <span className="file-card-name" title={name}>{name}</span>
       <span className="file-card-meta"><span className="file-card-kind">{label}</span>{detail}</span>
+      <PreviewDetails view={view}/>
     </span>
     <button type="button" onClick={onRemove} disabled={disabled} className="file-card-remove" aria-label={`Remove ${name}`} title="Remove"><X size={15}/></button>
   </li>;
 }
 
-export function ChapterFilePicker({ docxFiles, maxFiles, textFileName, busy, uploadProgress, createMissingVolumes, onFiles, onRemoveDocx, onClearDocx, onClearTextFile, onCreateMissingVolumesChange }: Props) {
+export function ChapterFilePicker({ docxFiles, maxFiles, textFileName, busy, uploadProgress, createMissingVolumes, replaceExisting, onReplaceExistingChange, onFiles, onRemoveDocx, onClearDocx, onClearTextFile, onCreateMissingVolumesChange }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [showAll, setShowAll] = useState(false);
@@ -80,7 +103,7 @@ export function ChapterFilePicker({ docxFiles, maxFiles, textFileName, busy, upl
         {docxFiles.length > 0 && <span className="inline-flex items-center gap-2">{docxFiles.length}/{maxFiles} files · {formatSize(totalSize)}{docxFiles.length > 1 && <button type="button" className="file-queue-clear" disabled={busy} onClick={() => { onClearDocx(); setShowAll(false); resetInput(); }}>Clear all</button>}</span>}
       </div>
       <ul className="file-queue-list">
-        {visibleDocx.map((file, index) => <FileCard key={file.name + index} name={file.name} detail={formatSize(file.size)} disabled={busy}
+        {visibleDocx.map((file, index) => <FileCard key={file.name + index} name={file.name} detail={formatSize(file.size)} disabled={busy} view={file.view}
           onRemove={() => { onRemoveDocx(index); if (docxFiles.length === 1) resetInput(); }}/>)}
         {textFileName && <FileCard name={textFileName} detail="Chapter title and slug detected below" disabled={busy}
           onRemove={() => { onClearTextFile(); resetInput(); }}/>}
@@ -88,6 +111,7 @@ export function ChapterFilePicker({ docxFiles, maxFiles, textFileName, busy, upl
       {(hiddenCount > 0 || (showAll && docxFiles.length > COLLAPSED_COUNT)) && <button type="button" className="file-queue-more" onClick={() => setShowAll(value => !value)}>
         <ChevronDown size={14} className={showAll ? "rotate-180" : ""} aria-hidden="true"/>{showAll ? "Show fewer" : `Show all ${docxFiles.length} files (${hiddenCount} more)`}
       </button>}
+      {hasFiles && <label className="file-queue-option"><Checkbox checked={replaceExisting} onChange={event => onReplaceExistingChange(event.target.checked)} className="mt-0.5"/><span>Replace chapters that already exist. They get the new title and text but keep their link, position, reading progress and bookmarks. Off: an existing chapter stops the upload.</span></label>}
       {docxFiles.length > 0 && <>
         <label className="file-queue-option"><Checkbox checked={createMissingVolumes} onChange={event => onCreateMissingVolumesChange(event.target.checked)} className="mt-0.5"/><span>Create a volume only if the detected volume does not already exist.</span></label>
         <details className="file-queue-help">

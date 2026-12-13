@@ -10,19 +10,88 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SelectAllCheckbox } from "@/components/select-all-checkbox";
 import { TreeSearch } from "@/components/tree-search";
+import { formatCharacterLines, parseCharacterLines } from "@/lib/glossary";
+import { ChapterTextEditor } from "@/components/chapter-text-editor";
+import { FindReplacePanel } from "@/components/find-replace-panel";
 import { PROJECT_STATUSES } from "@/lib/project-status";
-import { capitalize, chapterHeadingOf, specialHeadingOf, thaiChapterSlug, thaiDigits, thaiVolumeSlug } from "@/lib/docx-chapters";
-import { ChapterFilePicker } from "@/components/chapter-file-picker";
+import { capitalize, chapterHeadingOf, paragraphsFromDocumentXml, specialHeadingOf, specialWord, splitDocxIntoVolumeGroups, thaiChapterSlug, thaiDigits, thaiVolumeSlug, volumeNumber } from "@/lib/docx-chapters";
+import { ChapterFilePicker, type DocxPreviewView } from "@/components/chapter-file-picker";
+import { documentXmlFromDocx } from "@/lib/docx-zip";
+import { romanizeThai } from "@/lib/thai-romanize";
+import { countWords } from "@/lib/word-count";
 import { SortableList } from "@/components/sortable-list";
 import { toast } from "@/lib/toast";
 import { readJson } from "@/lib/read-json";
 
-type Mode = "project" | "volume" | "chapter" | "settings" | "delete" | "order" | "visibility";
+type Mode = "project" | "volume" | "chapter" | "settings" | "delete" | "order" | "visibility" | "text" | "replace";
 type Chapter = { slug: string; title: string; sortOrder?: number; disabled?: boolean };
 type Volume = { slug: string; title: string; description?: string; disabled?: boolean; chapters?: Chapter[] };
-type Project = { slug: string; title: string; description?: string; universe?: string[]; status?: string; disabled?: boolean; aiGenerated?: boolean; originalWorkAuthor?: string; originalWorkLink?: string; originalWorkThroughChapter?: string; volumes: Volume[] };
+type Project = { slug: string; title: string; description?: string; universe?: string[]; coverVersion?: number; characterNames?: string[]; characterNotes?: { name: string; note: string }[]; status?: string; disabled?: boolean; aiGenerated?: boolean; originalWorkAuthor?: string; originalWorkLink?: string; originalWorkThroughChapter?: string; volumes: Volume[] };
 // The picked file itself is kept; it is read and encoded only when it is sent, so a large queue uses little memory.
-type DocxFile = { name: string; size: number; file: File };
+// Parsed in the browser right after the file is picked (see previewDocx), so problems show before uploading.
+type DocxPreview =
+  | { status: "reading" }
+  | { status: "error"; message: string }
+  | { status: "ready"; groups: { volumeTitle: string; volumeNumber: number | null; chapters: { slug: string; title: string; words: number }[] }[] };
+type DocxFile = { name: string; size: number; file: File; preview?: DocxPreview };
+
+// Covers are shrunk in the browser (at most 800 × 1200, JPEG) so uploads stay small and pages load fast.
+async function resizeCover(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 800 / bitmap.width, 1200 / bitmap.height);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  return canvas.toDataURL("image/jpeg", 0.85);
+}
+
+// Placeholder volume for chapters with no VOLUME heading; the real one is resolved per project (docxPreviewView).
+const PREVIEW_FALLBACK = "selected-volume";
+async function previewDocx(file: File): Promise<DocxPreview> {
+  try {
+    const groups = splitDocxIntoVolumeGroups(paragraphsFromDocumentXml(await documentXmlFromDocx(file)), PREVIEW_FALLBACK, file.name);
+    return { status: "ready", groups: groups.map(group => ({
+      volumeTitle: group.volumeTitle === PREVIEW_FALLBACK ? "" : group.volumeTitle,
+      volumeNumber: group.volumeNumber,
+      chapters: group.chapters.map(chapter => ({ slug: chapter.slug, title: chapter.displayTitle, words: countWords(chapter.markdown) }))
+    })) };
+  } catch (error) {
+    return { status: "error", message: error instanceof Error ? error.message : "Could not read this file." };
+  }
+}
+
+// Where each part of a previewed DOCX will go, following the server's rules (app/api/upload/route.ts, upload-docx-smart):
+// a VOLUME heading or the file name's volume number picks an existing volume by number, otherwise the selected volume.
+function docxPreviewView(preview: DocxPreview | undefined, fileName: string, project: Project | undefined, fallbackSlug: string, createMissing: boolean, replace: boolean): DocxPreviewView | undefined {
+  if (!preview) return undefined;
+  if (preview.status === "reading") return { state: "reading" };
+  if (preview.status === "error") return { state: "error", message: preview.message };
+  const byNumber = (number: number) => project?.volumes.find(volume => volumeNumber(volume.slug) === number || volumeNumber(volume.title) === number);
+  const fileNumber = volumeNumber(fileName);
+  const fileWord = fileNumber === null ? specialWord(fileName) : null;
+  let total = 0, words = 0, existing = 0, missingVolume = false;
+  const volumes = preview.groups.map(group => {
+    const number = group.volumeNumber ?? fileNumber;
+    const target = number !== null ? byNumber(number)
+      : fileWord && !fallbackSlug ? project?.volumes.find(volume => volume.slug.includes(fileWord) || volume.title.toLowerCase().includes(fileWord))
+      : project?.volumes.find(volume => volume.slug === fallbackSlug);
+    const title = target?.title ?? (group.volumeTitle || (number !== null ? "Volume " + number : fileWord ? capitalize(fileWord) : "No volume selected"));
+    const note = target ? undefined : number !== null || fileWord ? (createMissing ? "new volume" : "volume does not exist") : "choose a fallback volume";
+    if (!target && !(createMissing && (number !== null || fileWord))) missingVolume = true;
+    const known = new Set((target?.chapters ?? []).map(chapter => chapter.slug));
+    const chapters = group.chapters.map(chapter => {
+      total++; words += chapter.words;
+      const exists = known.has(chapter.slug);
+      if (exists) existing++;
+      return { title: chapter.title, words: chapter.words, status: (exists ? (replace ? "replace" : "blocked") : "new") as "new" | "replace" | "blocked" };
+    });
+    return { title, note, chapters };
+  });
+  const summary = `${total} ${total === 1 ? "chapter" : "chapters"} · ${words.toLocaleString()} words → ${volumes.map(volume => volume.title).join(", ")}`;
+  const warning = missingVolume ? "volume not found" : existing && !replace ? `${existing} already ${existing === 1 ? "exists" : "exist"}: tick Replace or the file will fail` : existing ? `${existing} will be replaced` : undefined;
+  return { state: "ready", summary, warning, volumes };
+}
 type UploadOutcome = { fileName: string; success: boolean; detail: string };
 const MAX_DOCX_SIZE = 2_000_000;
 const MAX_DOCX_FILES = 50;
@@ -37,6 +106,8 @@ async function fileToBase64(file: File): Promise<string> {
 }
 
 function generateSlug(value: string): string {
+  // Thai titles are romanised first: "บ้านสองหลัง" → "ban-song-lang".
+  if (/[\u0E00-\u0E7F]/.test(value)) value = romanizeThai(value);
   return value
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -90,7 +161,7 @@ function generateChapterSlug(title: string): string {
   return generateNumberedSlug(title, "chapter") || thaiChapterSlug(title) || generateSlug(title);
 }
 const HAS_THAI = /[\u0E00-\u0E7F]/;
-const THAI_SLUG_HINT = "Thai titles can’t be turned into a web address automatically. Type one in English letters, e.g. my-story-th.";
+const THAI_SLUG_HINT = "Thai titles are turned into Latin letters automatically (approximate). Edit the slug if you prefer another spelling.";
 
 const SPECIAL_VOLUME_TITLE = /^\s*(prologue|epilogue|interlude|intermission|afterword|preface|foreword)s?(?![a-z0-9])[\s:—–._-]*(?:([0-9]+|[ivxlcdm]+)(?![a-z0-9]))?(.*)$/i;
 
@@ -122,6 +193,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
   const [fileName, setFileName] = useState("");
   const [docxFiles, setDocxFiles] = useState<DocxFile[]>([]);
   const [createMissingVolumes, setCreateMissingVolumes] = useState(true);
+  const [replaceExisting, setReplaceExisting] = useState(false);
   const [uploadProgress, setUploadProgress] = useState("");
   const [uploadResult, setUploadResult] = useState<{ succeeded: number; total: number; outcomes: UploadOutcome[] } | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -140,6 +212,9 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
   const [editTitle, setEditTitle] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [editUniverse, setEditUniverse] = useState("");
+  const [editCharacterNames, setEditCharacterNames] = useState("");
+  // New cover as a resized data URL, "remove", or "" (unchanged).
+  const [editCoverImage, setEditCoverImage] = useState("");
   const [editStatus, setEditStatus] = useState("To read");
   const [editCreditOriginalWork, setEditCreditOriginalWork] = useState(false);
   const [editAiGenerated, setEditAiGenerated] = useState(false);
@@ -224,6 +299,8 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
     setEditTitle(project.title ?? "");
     setEditDescription(project.description ?? "");
     setEditUniverse(project.universe?.join(", ") ?? "");
+    setEditCoverImage("");
+    setEditCharacterNames(formatCharacterLines((project.characterNames ?? []).map(name => ({ name, note: project.characterNotes?.find(entry => entry.name === name)?.note ?? "" }))));
     setEditStatus(project.disabled ? "Disabled" : project.status ?? "To read");
     setEditAiGenerated(Boolean(project.aiGenerated));
     setEditCreditOriginalWork(Boolean(project.originalWorkAuthor));
@@ -350,6 +427,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
       payload.title = fallbackTitle.slice(0, 240);
       payload.slug = chapterSlug.trim() || generateChapterSlug(fallbackTitle) || `chapter-${Date.now()}`;
       payload.fileName = fileName;
+      payload.replaceExisting = replaceExisting ? "true" : "false";
     }
     try {
       if (mode === "chapter" && docxFiles.length) {
@@ -361,7 +439,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
           try { docxBase64 = await fileToBase64(file.file); }
           catch { failedFiles.push(file); outcomes.push({fileName:file.name,success:false,detail:"This file could not be read from the device. Choose it again and retry."}); continue; }
           try {
-            const response=await fetch("/api/upload",{method:"POST",headers:{"Content-Type":"application/json","x-upload-secret":secret},body:JSON.stringify({...payload,action:"upload-docx-smart",docxBase64,docxFileName:file.name,createMissingVolumes})});
+            const response=await fetch("/api/upload",{method:"POST",headers:{"Content-Type":"application/json","x-upload-secret":secret},body:JSON.stringify({...payload,action:"upload-docx-smart",docxBase64,docxFileName:file.name,createMissingVolumes,replaceExisting})});
             const result=await readJson(response);
             if(response.ok){succeeded++;outcomes.push({fileName:file.name,success:true,detail:result.message||"Uploaded and published."});}
             else { failedFiles.push(file); outcomes.push({fileName:file.name,success:false,detail:result.error||"Upload failed."}); }
@@ -427,7 +505,9 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
       if(docx.length+docxFiles.length>MAX_DOCX_FILES){setError(`You can queue up to ${MAX_DOCX_FILES} DOCX files per session.`);return;}
       const oversized=docx.find(file=>file.size>MAX_DOCX_SIZE);
       if(oversized){setError(`${oversized.name} exceeds the 2 MB per-file limit.`);return;}
-      const encoded:DocxFile[]=docx.map(file=>({name:file.name,size:file.size,file}));
+      const encoded:DocxFile[]=docx.map(file=>({name:file.name,size:file.size,file,preview:{status:"reading"}}));
+      // Read each file in the background and show what it contains (chapters, volumes, problems) before uploading.
+      void (async()=>{ for(const item of encoded){ const preview=await previewDocx(item.file); setDocxFiles(current=>current.map(entry=>entry.file===item.file?{...entry,preview}:entry)); } })();
       // Upload in natural filename order ("Ch 2" before "Ch 10"): volumes created during upload are ordered by creation.
       setDocxFiles(current=>[...current,...encoded].sort((a,b)=>thaiDigits(a.name).localeCompare(thaiDigits(b.name),"th",{numeric:true,sensitivity:"base"})));setFileName("");setMarkdown("");
     }else{
@@ -471,13 +551,13 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
     </section>
 
     <div className="upload-tabs mt-8 inline-flex w-full flex-wrap gap-1 rounded-lg border bg-muted/50 p-1 sm:w-auto" role="tablist" aria-label={managementOnly ? "Management tools" : "Upload type"}>
-      {(managementOnly ? [{id:"settings" as const,title:"Edit story"},{id:"visibility" as const,title:"Hide / show"},{id:"order" as const,title:"Reorder"},{id:"delete" as const,title:"Delete"}] : [{id:"project" as const,title:"Project"},{id:"volume" as const,title:"Volume"},{id:"chapter" as const,title:"Chapter"}]).map(item=><Button key={item.id} type="button" variant="outline" role="tab" aria-selected={mode===item.id} onClick={()=>{setMode(item.id);setMessage("");setError("");setUploadResult(null);}} className={`h-10 min-w-32 justify-center border-0 px-4 text-sm ${mode===item.id?"bg-background text-foreground shadow-sm":"bg-transparent text-muted-foreground hover:bg-background/70 hover:text-foreground"}`}>{item.title}</Button>)}
+      {(managementOnly ? [{id:"settings" as const,title:"Edit story"},{id:"text" as const,title:"Edit text"},{id:"replace" as const,title:"Find & replace"},{id:"visibility" as const,title:"Hide / show"},{id:"order" as const,title:"Reorder"},{id:"delete" as const,title:"Delete"}] : [{id:"project" as const,title:"Project"},{id:"volume" as const,title:"Volume"},{id:"chapter" as const,title:"Chapter"}]).map(item=><Button key={item.id} type="button" variant="outline" role="tab" aria-selected={mode===item.id} onClick={()=>{setMode(item.id);setMessage("");setError("");setUploadResult(null);}} className={`h-10 min-w-32 justify-center border-0 px-4 text-sm ${mode===item.id?"bg-background text-foreground shadow-sm":"bg-transparent text-muted-foreground hover:bg-background/70 hover:text-foreground"}`}>{item.title}</Button>)}
     </div>
 
     <form key={mode} onSubmit={submit} className="upload-form mt-4 space-y-6 rounded-xl border bg-card p-5 shadow-sm sm:p-7">
       {mode === "project" && <>
         <div><label className={label}>Project title</label><Input name="title" required maxLength={180} className={field} placeholder="e.g. The World After Umbrella" onChange={e=>{setProjectTitleThai(HAS_THAI.test(e.target.value));if(!projectSlugEdited)setProjectSlug(generateSlug(e.target.value));}}/></div>
-        <div><label className={label}>Project slug</label><Input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={projectSlug} onChange={e=>{setProjectSlug(e.target.value);setProjectSlugEdited(true);}} className={field} placeholder="auto-generated-from-title"/><p className="mt-1 text-xs text-zinc-500">{projectTitleThai&&!projectSlug?THAI_SLUG_HINT:"Lowercase letters, numbers, and hyphens only."}</p></div>
+        <div><label className={label}>Project slug</label><Input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={projectSlug} onChange={e=>{setProjectSlug(e.target.value);setProjectSlugEdited(true);}} className={field} placeholder="auto-generated-from-title"/><p className="mt-1 text-xs text-zinc-500">{projectTitleThai?THAI_SLUG_HINT:"Lowercase letters, numbers, and hyphens only."}</p></div>
         <div><label className={label}>Description</label><Textarea name="description" required maxLength={2000} rows={3} className={field} placeholder="A short description of this project."/></div>
         <div><label className={label}>Universe / fandoms (optional)</label><Input name="universe" className={field} placeholder="Resident Evil, Avengers"/></div>
         <div><label className={label}>Project status</label><Select searchable name="status" defaultValue="To read" className={field}>{PROJECT_STATUSES.map(status=><option key={status} value={status}>{status}</option>)}</Select><p className="mt-1 text-xs text-[var(--app-muted)]">Choose the story’s current progress. You can change it later in Edit story.</p></div>
@@ -487,7 +567,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
       {mode === "volume" && <>
         <div><label className={label}>Project</label><Select searchable name="projectSlug" required className={field} value={selectedProjectSlug} onChange={e=>{setSelectedProjectSlug(e.target.value);setSelectedVolumeSlug("");}}><option value="">Choose a project</option>{publishProjects.map(p=><option key={p.slug} value={p.slug}>{p.title}</option>)}</Select><label className="mt-2 flex w-fit cursor-pointer items-center gap-2 text-xs text-[var(--app-muted)]"><Checkbox checked={hideCompleted} onChange={e=>setHideCompleted(e.target.checked)}/>Hide completed projects{hiddenCompletedCount>0&&<span>({hiddenCompletedCount} hidden)</span>}</label><p className="mt-1 text-xs text-zinc-500">Project list refreshes automatically after creation.</p></div>
         <div><label className={label}>Volume title</label><Input name="title" required maxLength={180} className={field} placeholder="e.g. Volume I — The Beginning" onChange={e=>{setVolumeTitleThai(HAS_THAI.test(e.target.value));if(!volumeSlugEdited)setVolumeSlug(generateVolumeSlug(e.target.value));}}/></div>
-        <div><label className={label}>Volume slug</label><Input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={volumeSlug} onChange={e=>{setVolumeSlug(e.target.value);setVolumeSlugEdited(true);}} className={field} placeholder="auto-generated-from-title"/>{volumeTitleThai&&!volumeSlug&&<p className="mt-1 text-xs text-zinc-500">{THAI_SLUG_HINT}</p>}</div>
+        <div><label className={label}>Volume slug</label><Input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={volumeSlug} onChange={e=>{setVolumeSlug(e.target.value);setVolumeSlugEdited(true);}} className={field} placeholder="auto-generated-from-title"/>{volumeTitleThai&&<p className="mt-1 text-xs text-zinc-500">{THAI_SLUG_HINT}</p>}</div>
       </>}
 
       {mode === "settings" && <>
@@ -497,6 +577,22 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
           <div><label className={label}>Project title</label><Input name="title" required maxLength={180} value={editTitle} onChange={e=>setEditTitle(e.target.value)} className={field} disabled={!selectedProjectSlug}/></div>
           <div><label className={label}>Description</label><Textarea name="description" required maxLength={2000} rows={5} value={editDescription} onChange={e=>setEditDescription(e.target.value)} className={field} disabled={!selectedProjectSlug}/></div>
           <div><label className={label}>Universe / fandoms</label><Input name="universe" value={editUniverse} onChange={e=>setEditUniverse(e.target.value)} className={field} placeholder="Comma-separated fandoms" disabled={!selectedProjectSlug}/></div>
+          <div><label className={label}>Cover image</label>
+            <input type="hidden" name="coverImage" value={editCoverImage}/>
+            <div className="mt-2 flex items-center gap-4">
+              <div className="cover-field-preview">{editCoverImage && editCoverImage !== "remove" ? <img src={editCoverImage} alt="New cover"/> : selectedProject?.coverVersion && editCoverImage !== "remove" ? <img src={`/api/covers/${selectedProject.slug}?v=${selectedProject.coverVersion}`} alt="Current cover"/> : <span>Generated cover</span>}</div>
+              <div className="grid gap-2 text-xs text-zinc-500">
+                <label className="inline-flex w-fit cursor-pointer items-center rounded-md border border-[var(--app-border)] px-3 py-2 text-sm text-[var(--app-fg)] hover:border-[var(--app-accent)]">Choose image<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={!selectedProjectSlug} onChange={async e=>{const file=e.target.files?.[0];e.target.value="";if(!file)return;try{setEditCoverImage(await resizeCover(file));}catch{setError("Could not read that image.");}}}/></label>
+                {(selectedProject?.coverVersion || (editCoverImage && editCoverImage !== "remove")) && editCoverImage !== "remove" && <button type="button" className="w-fit text-left text-[var(--app-accent)] underline" onClick={()=>setEditCoverImage(selectedProject?.coverVersion ? "remove" : "")}>Remove cover</button>}
+                <span>{editCoverImage === "remove" ? "The generated cover will be used after saving." : editCoverImage ? "New cover — saved when you save the story." : "JPEG, PNG or WebP. Shrunk to 800 × 1200 before upload."}</span>
+              </div>
+            </div>
+          </div>
+          {/* Rarely needed, so folded away; fields inside a closed <details> are still submitted with the form. */}
+          <details className="delete-tree-group">
+            <summary className={label+" flex cursor-pointer select-none items-center gap-2"}><span>Character names (Thai)</span><span className="font-normal opacity-75">· {(()=>{const count=parseCharacterLines(editCharacterNames).length;return count?`${count} saved`:"optional";})()}</span><ChevronDown className="delete-tree-chevron h-3.5 w-3.5 shrink-0"/></summary>
+            <div><Textarea name="characterNames" value={editCharacterNames} onChange={e=>setEditCharacterNames(e.target.value)} rows={3} className={field} placeholder={"ฮยอนโจ — นักสืบในโซล\nซอรยอง — แม่ของจงอิน\nจงอิน, ดาอิน"} disabled={!selectedProjectSlug}/><p className="mt-1 text-xs text-zinc-500">One per line, or several on one line separated by commas. Add a note after a dash (Name — who they are) and the name becomes tappable in chapters, showing the note. The reader never breaks a line in the middle of these names.</p></div>
+          </details>
           <div><label className={label}>Status</label><Select searchable name="status" value={editStatus} onChange={e=>setEditStatus(e.target.value)} className={field} disabled={!selectedProjectSlug}>{Array.from(new Set([...PROJECT_STATUSES, ...(editStatus && !PROJECT_STATUSES.includes(editStatus as typeof PROJECT_STATUSES[number]) ? [editStatus] : [])])).map(status=><option key={status} value={status}>{status}</option>)}</Select><p className="mt-1 text-xs text-[var(--app-muted)]">Existing custom status values remain available.</p></div>
           <label className="flex items-start gap-3 rounded-lg border border-[var(--app-border)] p-4 text-sm text-[var(--app-fg)]"><Checkbox name="aiGenerated" checked={editAiGenerated} disabled={!selectedProjectSlug} onChange={e=>setEditAiGenerated(e.target.checked)} className="mt-0.5"/><span>Mark this project as using AI-generated content<span className="mt-1 block text-xs text-[var(--app-muted)]">Shows an “AI-generated” remark on the project card and page.</span></span></label>
           <div className="space-y-3 rounded-lg border border-[var(--app-border)] p-4"><label className="flex items-start gap-3 text-sm text-[var(--app-fg)]"><Checkbox name="creditOriginalWork" checked={editCreditOriginalWork} disabled={!selectedProjectSlug} onChange={e=>{setEditCreditOriginalWork(e.target.checked);if(!e.target.checked){setEditOriginalWorkAuthor("");setEditOriginalWorkLink("");setEditOriginalWorkThroughChapter("");}}}/><span>Credit the original work’s author</span></label>{editCreditOriginalWork&&<><div><label className={label}>Original author name</label><Input name="originalWorkAuthor" required maxLength={180} value={editOriginalWorkAuthor} onChange={e=>setEditOriginalWorkAuthor(e.target.value)} className={field} disabled={!selectedProjectSlug} placeholder="Enter the original author’s name"/></div><div><label className={label}>Link to original work (optional)</label><Input name="originalWorkLink" type="url" maxLength={2048} value={editOriginalWorkLink} onChange={e=>setEditOriginalWorkLink(e.target.value)} className={field} disabled={!selectedProjectSlug} placeholder="https://…"/></div><div><label className={label}>Original work used through</label><Input name="originalWorkThroughChapter" maxLength={180} value={editOriginalWorkThroughChapter} onChange={e=>setEditOriginalWorkThroughChapter(e.target.value)} className={field} disabled={!selectedProjectSlug} placeholder="e.g. Chapter 12"/></div></>}<p className="text-xs text-[var(--app-muted)]">This credit, link and source boundary appear on the project page.</p></div>
@@ -612,6 +708,8 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
           <Input value={deleteConfirmation} onChange={e=>setDeleteConfirmation(e.target.value)} className="mt-2 h-11 bg-background" placeholder="Type DELETE" autoComplete="off"/>
         </div>}
       </>}
+      {mode === "text" && <ChapterTextEditor projects={projects} secret={secret}/>}
+      {mode === "replace" && <FindReplacePanel projects={projects} secret={secret}/>}
       {mode === "order" && <>
         <div><label className={label}>Project</label><Select searchable required className={field} value={selectedProjectSlug} onChange={e=>{setSelectedProjectSlug(e.target.value);setSelectedVolumeSlug("");}}><option value="">Choose a project</option>{projects.map(project=><option key={project.slug} value={project.slug}>{project.title}</option>)}</Select></div>
         {selectedProjectSlug && <div className="rounded-lg border p-3">
@@ -701,7 +799,8 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
         <div><label className={label}>Chapter slug</label><Input name="slug" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={chapterSlug} onChange={e=>{setChapterSlug(e.target.value);setChapterSlugEdited(true);}} className={field} placeholder="auto-generated-from-title"/><p className="mt-1 text-xs text-zinc-500">Generated from the detected chapter number/title. You can type a custom slug.</p></div>
         </>}
         <div><label className={label}>Chapter file</label>
-          <ChapterFilePicker docxFiles={docxFiles} maxFiles={MAX_DOCX_FILES} textFileName={fileName} busy={busy} uploadProgress={uploadProgress} createMissingVolumes={createMissingVolumes}
+          <ChapterFilePicker docxFiles={docxFiles.map(file=>({...file,view:docxPreviewView(file.preview,file.name,selectedProject,selectedVolumeSlug,createMissingVolumes,replaceExisting)}))} maxFiles={MAX_DOCX_FILES} textFileName={fileName} busy={busy} uploadProgress={uploadProgress} createMissingVolumes={createMissingVolumes}
+            replaceExisting={replaceExisting} onReplaceExistingChange={setReplaceExisting}
             onFiles={loadFiles}
             onRemoveDocx={index=>setDocxFiles(current=>current.filter((_,i)=>i!==index))}
             onClearDocx={()=>setDocxFiles([])}
@@ -726,7 +825,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
         </li>)}</ul>
       </details>}
       {message&&<div role="status" className="flex items-start gap-3 rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-4 text-sm text-[var(--app-accent)]"><CheckCircle2 size={18} className="mt-0.5 shrink-0"/><p>{message}</p></div>}
-      {mode !== "order" && mode !== "visibility" && <div className={mode==="chapter"&&(docxFiles.length||markdown.trim())?"upload-submit-bar":undefined}><Button type="submit" disabled={busy||!secret||(mode==="chapter"&&!markdown.trim()&&!docxFiles.length)||(mode==="settings"&&!selectedProjectSlug)||(mode==="delete"&&(!deleteSelections.length||deleteConfirmation!=="DELETE"))} variant={mode==="delete"?"destructive":"default"} className="h-11 w-full text-sm font-semibold">{busy?"Saving…":mode==="project"?"Create project":mode==="volume"?"Add volume":mode==="settings"?"Save settings":mode==="delete"?"Delete selected permanently":docxFiles.length?`Upload and split ${docxFiles.length} DOCX ${docxFiles.length===1?"file":"files"}`:"Upload and publish chapter"}</Button></div>}
+      {mode !== "order" && mode !== "visibility" && mode !== "text" && mode !== "replace" && <div className={mode==="chapter"&&(docxFiles.length||markdown.trim())?"upload-submit-bar":undefined}><Button type="submit" disabled={busy||!secret||(mode==="chapter"&&!markdown.trim()&&!docxFiles.length)||(mode==="settings"&&!selectedProjectSlug)||(mode==="delete"&&(!deleteSelections.length||deleteConfirmation!=="DELETE"))} variant={mode==="delete"?"destructive":"default"} className="h-11 w-full text-sm font-semibold">{busy?"Saving…":mode==="project"?"Create project":mode==="volume"?"Add volume":mode==="settings"?"Save settings":mode==="delete"?"Delete selected permanently":docxFiles.length?`Upload and split ${docxFiles.length} DOCX ${docxFiles.length===1?"file":"files"}`:"Upload and publish chapter"}</Button></div>}
     </form>
     <p className="mt-5 text-xs leading-5 text-zinc-500">DOCX uploads allow up to {MAX_DOCX_FILES} files per batch, 2 MB each; each file is sent separately, in filename order. Project and chapter changes are saved in MongoDB and appear in the library immediately.</p>
   </main>;

@@ -1,0 +1,137 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { Eye, History, PencilLine, RotateCcw, Save } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { readJson } from "@/lib/read-json";
+import { toast } from "@/lib/toast";
+import { countWords } from "@/lib/word-count";
+
+type Chapter = { slug: string; title: string };
+type Volume = { slug: string; title: string; chapters?: Chapter[] };
+type Project = { slug: string; title: string; volumes: Volume[] };
+type Version = { id: string; title: string; wordCount: number; reason: string; savedAt: string };
+
+const fieldClass = "mt-2 min-h-11 w-full border border-[var(--app-border)] bg-[var(--app-bg)] px-3 py-2.5 text-sm text-[var(--app-fg)]";
+const labelClass = "block text-xs font-medium text-[var(--app-muted)]";
+
+/** Manage → Edit text: fix a chapter's text in the browser, preview it, and restore earlier versions. */
+export function ChapterTextEditor({ projects, secret }: { projects: Project[]; secret: string }) {
+  const [projectSlug, setProjectSlug] = useState("");
+  const [volumeSlug, setVolumeSlug] = useState("");
+  const [chapterSlug, setChapterSlug] = useState("");
+  const [saved, setSaved] = useState<string | null>(null); // text as stored
+  const [draft, setDraft] = useState("");
+  const [versions, setVersions] = useState<Version[]>([]);
+  const [view, setView] = useState<"edit" | "preview">("edit");
+  const [versionPreview, setVersionPreview] = useState<{ id: string; markdown: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const project = projects.find(item => item.slug === projectSlug);
+  const volume = project?.volumes.find(item => item.slug === volumeSlug);
+  const changed = saved !== null && draft !== saved;
+  const headers = useMemo(() => ({ "Content-Type": "application/json", "x-upload-secret": secret }), [secret]);
+  const base = `/api/projects/${encodeURIComponent(projectSlug)}/chapters/text`;
+
+  useEffect(() => {
+    setSaved(null); setDraft(""); setVersions([]); setVersionPreview(null);
+    if (!projectSlug || !volumeSlug || !chapterSlug || !secret) return;
+    let cancelled = false;
+    setBusy(true);
+    fetch(`${base}?volume=${encodeURIComponent(volumeSlug)}&chapter=${encodeURIComponent(chapterSlug)}`, { headers, cache: "no-store" })
+      .then(async response => { const data = await readJson(response); if (!response.ok) throw new Error(data.error || "Could not load the chapter."); return data; })
+      .then(data => { if (!cancelled) { setSaved(data.markdown); setDraft(data.markdown); setVersions(data.versions ?? []); } })
+      .catch(error => { if (!cancelled) toast.error(error.message); })
+      .finally(() => { if (!cancelled) setBusy(false); });
+    return () => { cancelled = true; };
+  }, [projectSlug, volumeSlug, chapterSlug, secret, base, headers]);
+
+  // Leaving the page with unsaved edits asks first.
+  useEffect(() => {
+    if (!changed) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [changed]);
+
+  function pick(setter: () => void) {
+    if (changed && !window.confirm("Discard your unsaved changes to this chapter?")) return;
+    setter();
+  }
+
+  async function save() {
+    setBusy(true);
+    try {
+      const response = await fetch(base, { method: "PUT", headers, body: JSON.stringify({ volumeSlug, chapterSlug, markdown: draft }) });
+      const data = await readJson(response);
+      if (!response.ok) throw new Error(data.error || "Could not save.");
+      setSaved(draft); if (data.versions) setVersions(data.versions);
+      toast.success(data.message || "Saved.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not save."); }
+    finally { setBusy(false); }
+  }
+
+  async function previewVersion(id: string) {
+    if (versionPreview?.id === id) { setVersionPreview(null); return; }
+    const response = await fetch(`${base}?volume=${encodeURIComponent(volumeSlug)}&chapter=${encodeURIComponent(chapterSlug)}&version=${id}`, { headers, cache: "no-store" });
+    const data = await readJson(response);
+    if (!response.ok) { toast.error(data.error || "Could not load that version."); return; }
+    setVersionPreview({ id, markdown: data.markdown });
+  }
+
+  async function restore(id: string) {
+    if (!window.confirm(changed ? "Restore this version? Your unsaved changes will be lost; the current saved text is kept in the history." : "Restore this version? The current text is kept in the history.")) return;
+    setBusy(true);
+    try {
+      const response = await fetch(base, { method: "POST", headers, body: JSON.stringify({ volumeSlug, chapterSlug, restoreVersionId: id }) });
+      const data = await readJson(response);
+      if (!response.ok) throw new Error(data.error || "Could not restore.");
+      setSaved(data.markdown); setDraft(data.markdown); setVersions(data.versions ?? []); setVersionPreview(null);
+      toast.success(data.message || "Restored.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not restore."); }
+    finally { setBusy(false); }
+  }
+
+  return <div className="space-y-5">
+    <div className="flex items-start gap-3 rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4"><div className="rounded-md bg-primary/10 p-2 text-primary"><PencilLine size={17}/></div><div><p className="text-sm font-semibold text-[var(--app-fg)]">Edit chapter text</p><p className="mt-1 text-xs leading-5 text-[var(--app-muted)]">Fix typos without re-uploading. Every save keeps the previous text in the chapter’s version history (last 20), so you can always go back.</p></div></div>
+    <div className="grid gap-4 sm:grid-cols-3">
+      <div><label className={labelClass}>Project</label><Select searchable className={fieldClass} value={projectSlug} onChange={e => { const value = e.target.value; pick(() => { setProjectSlug(value); setVolumeSlug(""); setChapterSlug(""); }); }}><option value="">Choose a project</option>{projects.map(item => <option key={item.slug} value={item.slug}>{item.title}</option>)}</Select></div>
+      <div><label className={labelClass}>Volume</label><Select searchable className={fieldClass} value={volumeSlug} disabled={!project} onChange={e => { const value = e.target.value; pick(() => { setVolumeSlug(value); setChapterSlug(""); }); }}><option value="">Choose a volume</option>{project?.volumes.map(item => <option key={item.slug} value={item.slug}>{item.title}</option>)}</Select></div>
+      <div><label className={labelClass}>Chapter</label><Select searchable className={fieldClass} value={chapterSlug} disabled={!volume} onChange={e => { const value = e.target.value; pick(() => setChapterSlug(value)); }}><option value="">Choose a chapter</option>{volume?.chapters?.map(item => <option key={item.slug} value={item.slug}>{item.title}</option>)}</Select></div>
+    </div>
+    {!secret && <p className="text-xs text-[var(--app-muted)]">Enter the upload key above to load chapters.</p>}
+    {saved !== null && <>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex rounded-lg border border-[var(--app-border)] p-0.5" role="tablist">
+          <button type="button" role="tab" aria-selected={view === "edit"} onClick={() => setView("edit")} className={"rounded-md px-3 py-1.5 text-xs " + (view === "edit" ? "bg-primary/10 font-semibold text-primary" : "text-[var(--app-muted)]")}><PencilLine size={13} className="mr-1 inline"/>Edit</button>
+          <button type="button" role="tab" aria-selected={view === "preview"} onClick={() => setView("preview")} className={"rounded-md px-3 py-1.5 text-xs " + (view === "preview" ? "bg-primary/10 font-semibold text-primary" : "text-[var(--app-muted)]")}><Eye size={13} className="mr-1 inline"/>Preview</button>
+        </div>
+        <span className="text-xs text-[var(--app-muted)]">{countWords(draft).toLocaleString()} words{changed ? " · unsaved changes" : " · saved"}</span>
+      </div>
+      {view === "edit"
+        ? <Textarea value={draft} onChange={e => setDraft(e.target.value)} rows={22} spellCheck className={fieldClass + " font-mono text-sm leading-6"}/>
+        : <div className="chapter-editor-preview reader-prose">{<ReactMarkdown remarkPlugins={[remarkGfm]}>{draft}</ReactMarkdown>}</div>}
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" onClick={() => void save()} disabled={busy || !changed || !draft.trim()}><Save size={15}/> Save changes</Button>
+        <Button type="button" variant="outline" onClick={() => setDraft(saved)} disabled={busy || !changed}>Undo all changes</Button>
+      </div>
+      <section className="rounded-xl border border-[var(--app-border)] p-4">
+        <p className="flex items-center gap-2 text-sm font-semibold text-[var(--app-fg)]"><History size={15}/> Version history</p>
+        {versions.length ? <ul className="mt-3 grid gap-2">{versions.map(version => <li key={version.id} className="rounded-lg border border-[var(--app-border)] p-3 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-medium text-[var(--app-fg)]">{new Date(version.savedAt).toLocaleString()}</span>
+            <span className="text-[var(--app-muted)]">· {version.reason} · {version.wordCount.toLocaleString()} words</span>
+            <span className="ml-auto flex gap-1.5">
+              <Button type="button" size="sm" variant="ghost" onClick={() => void previewVersion(version.id)}><Eye size={13}/>{versionPreview?.id === version.id ? "Hide" : "View"}</Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => void restore(version.id)} disabled={busy}><RotateCcw size={13}/>Restore</Button>
+            </span>
+          </div>
+          {versionPreview?.id === version.id && <div className="chapter-editor-preview reader-prose mt-3 max-h-80 overflow-y-auto"><ReactMarkdown remarkPlugins={[remarkGfm]}>{versionPreview.markdown}</ReactMarkdown></div>}
+        </li>)}</ul> : <p className="mt-2 text-xs text-[var(--app-muted)]">No earlier versions yet. One is saved every time this chapter is edited, replaced by an upload, changed by find &amp; replace, or restored.</p>}
+      </section>
+    </>}
+  </div>;
+}

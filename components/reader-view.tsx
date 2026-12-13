@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
-import { ArrowDown, ArrowLeft, ArrowUp, Bookmark, BookmarkCheck, BookOpen, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Languages, Layers, List, Menu, Pause, Play, Settings2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowDown, ArrowLeft, ArrowUp, Bookmark, BookmarkCheck, BookOpen, ChevronDown, ChevronLeft, ChevronRight, Check, ChevronUp, Highlighter, Languages, Layers, List, Menu, NotebookPen, Pause, Play, Settings2, Trash2 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Components } from "react-markdown";
@@ -16,9 +17,13 @@ import { Slider } from "@/components/ui/slider";
 import { Separator } from "@/components/ui/separator";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Select } from "@/components/ui/select";
-import { AUTO_SCROLL_MAX_SPEED, AUTO_SCROLL_MIN_SPEED, READER_THEMES, THAI_FONTS, thaiFontCss, type ThaiFont } from "@/lib/reader-preferences";
+import { AUTO_SCROLL_MAX_SPEED, AUTO_SCROLL_MIN_SPEED, READER_FONTS, READER_THEMES, readerFontCss } from "@/lib/reader-preferences";
 import { links as mainLinks } from "@/lib/nav-links";
 import { countWords } from "@/lib/word-count";
+import { withoutRepeatedTitle } from "@/lib/chapter-text";
+import { rangeForHighlight, rangeForSearch, selectionInside, useHighlights, type Highlight as SavedHighlight } from "@/hooks/use-highlights";
+import { keepThaiNamesTogether } from "@/lib/thai-line-breaks";
+import { rehypeGlossary } from "@/lib/glossary";
 import { MAX_CACHED_CHAPTERS, cachedTranslation, cachedTranslationCount, cacheTranslation, clearTranslations, detectLanguage, getThaiTranslator, NeedsUserGesture, thaiTranslationSupported, translateMarkdown, translateText } from "@/lib/thai-translation";
 
 type Translation =
@@ -35,11 +40,19 @@ type Props = {
   projectTitle: string; volumeTitle: string; chapterTitle: string; chapterNumber: number; chapterTotal: number;
   chapters: ChapterItem[]; volumes?: VolumeItem[]; tags?: string[]; authorNotes?: string;
   previous?: ChapterLink; next?: ChapterLink;
+  /** Thai character names never broken across lines (Manage → Edit story). */
+  characterNames?: string[];
+  /** Names with a short note, shown when the name is tapped in the text. */
+  characterNotes?: { name: string; note: string }[];
+  /** Words in the chapters after this one in the same volume, for "time left in this volume". */
+  laterWordsInVolume?: number;
 };
 const markdownComponents: Components = { h1: ({children}) => <h2>{children}</h2>, h2: ({children}) => <h2>{children}</h2>, h3: ({children}) => <h3>{children}</h3> };
 
 export default function ReaderView(props: Props) {
-  const { markdown, projectSlug, volumeSlug, chapterSlug, projectTitle, volumeTitle, chapterTitle, chapterNumber, chapterTotal, chapters, volumes = [], tags = [], authorNotes, previous, next } = props;
+  const { markdown: rawMarkdown, projectSlug, volumeSlug, chapterSlug, projectTitle, volumeTitle, chapterTitle, chapterNumber, chapterTotal, chapters, volumes = [], tags = [], authorNotes, previous, next } = props;
+  // The page title already shows the chapter title; drop the same heading at the top of the text (DOCX uploads have it).
+  const markdown = useMemo(() => withoutRepeatedTitle(rawMarkdown, props.chapterTitle), [rawMarkdown, props.chapterTitle]);
   const { settings, update, ready } = useReaderSettings();
   const [tocOpen, setTocOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -51,9 +64,16 @@ export default function ReaderView(props: Props) {
   const storyHref = "/projects/" + projectSlug;
   const [progress, setProgress] = useState(0);
   const chapterKey = projectSlug + ":" + volumeSlug + ":" + chapterSlug;
+  const articleRef = useRef<HTMLElement>(null);
+  const { highlights, add: addHighlight, saveNote, remove: removeHighlight } = useHighlights(chapterKey);
+  // Text selected in the chapter, shown with a small Highlight / Add note bar underneath.
+  const [selectionTool, setSelectionTool] = useState<{ text: string; occurrence: number; top: number; left: number } | null>(null);
+  const [noteDraft, setNoteDraft] = useState<string | null>(null);
   const { progress: savedProgress } = useReaderState();
   const saved = chapterProgressOf(savedProgress, chapterKey);
   const bookmark = saved.bookmark;
+  // ✓ in the chapter list for chapters read to the end ("/read/p/v/c" → key "p:v:c").
+  const isRead = (href: string) => (savedProgress[href.replace(/^\/read\//, "").split(/[?#]/)[0].split("/").join(":")]?.percent ?? 0) >= 95;
   // Thai translation: on by default when the setting is on, and switchable per chapter with the ไทย button.
   const [translateSupported, setTranslateSupported] = useState(false);
   const [thai, setThai] = useState(false);
@@ -87,10 +107,80 @@ export default function ReaderView(props: Props) {
     return () => controller.abort();
   }, [thai, translateSupported, chapterKey, markdown, chapterTitle, translateAttempt]);
   const shownMarkdown = thai && (translation.status === "done" || translation.status === "translating") && translation.markdown ? translation.markdown : markdown;
+  // Thai: stop lines breaking inside names the browser's word dictionary does not know (display only).
+  const characterNames = props.characterNames;
+  const characterNotes = props.characterNotes;
+  const rehypePlugins = useMemo(() => characterNotes?.length ? [[rehypeGlossary, { entries: characterNotes }]] as any : [], [characterNotes]);
+  const [glossaryPopup, setGlossaryPopup] = useState<{ name: string; note: string; top: number; left: number } | null>(null);
+  useEffect(() => { setGlossaryPopup(null); }, [chapterKey]);
+  const displayMarkdown = useMemo(() => keepThaiNamesTogether(shownMarkdown, characterNames), [shownMarkdown, characterNames]);
+  const translatedView = shownMarkdown !== markdown;
+
+  // Paint saved highlights with the CSS Custom Highlight API (no change to the chapter's DOM). Not on a translation,
+  // whose words differ from the saved ones.
+  useEffect(() => {
+    const article = articleRef.current;
+    if (!article || typeof CSS === "undefined" || !("highlights" in CSS) || translatedView) return;
+    const plain: Range[] = [], noted: Range[] = [];
+    for (const highlight of highlights) {
+      const range = rangeForHighlight(article, highlight);
+      if (range) (highlight.note ? noted : plain).push(range);
+    }
+    CSS.highlights.set("reader-highlight", new Highlight(...plain));
+    CSS.highlights.set("reader-note", new Highlight(...noted));
+    return () => { CSS.highlights.delete("reader-highlight"); CSS.highlights.delete("reader-note"); };
+  }, [highlights, displayMarkdown, translatedView]);
+
+  useEffect(() => {
+    let timer = 0;
+    const onChange = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const article = articleRef.current;
+        const picked = article && !translatedView ? selectionInside(article) : null;
+        if (!picked) { setSelectionTool(current => noteDraft !== null ? current : null); return; }
+        setNoteDraft(null);
+        setSelectionTool({ text: picked.text, occurrence: picked.occurrence, top: Math.min(window.innerHeight - 60, picked.rect.bottom + 10), left: Math.min(window.innerWidth - 120, Math.max(120, picked.rect.left + picked.rect.width / 2)) });
+      }, 250);
+    };
+    document.addEventListener("selectionchange", onChange);
+    return () => { document.removeEventListener("selectionchange", onChange); window.clearTimeout(timer); };
+  }, [translatedView, noteDraft]);
+  useEffect(() => { setSelectionTool(null); setNoteDraft(null); }, [chapterKey]);
+
+  // Opened from the Search page (?find=words): scroll to the first match and mark it.
+  useEffect(() => {
+    const find = new URLSearchParams(window.location.search).get("find");
+    const article = articleRef.current;
+    if (!find || !article || translatedView) return;
+    const range = rangeForSearch(article, find);
+    if (!range) return;
+    if (typeof CSS !== "undefined" && "highlights" in CSS) CSS.highlights.set("reader-find", new Highlight(range));
+    const timer = window.setTimeout(() => window.scrollTo({ top: window.scrollY + range.getBoundingClientRect().top - window.innerHeight / 3, behavior: "smooth" }), 150);
+    return () => { window.clearTimeout(timer); if (typeof CSS !== "undefined" && "highlights" in CSS) CSS.highlights.delete("reader-find"); };
+  }, [displayMarkdown, translatedView]);
+
+  async function saveSelection(note?: string) {
+    if (!selectionTool) return;
+    if (await addHighlight(selectionTool.text, selectionTool.occurrence, note)) {
+      window.getSelection()?.removeAllRanges();
+      setSelectionTool(null); setNoteDraft(null);
+    }
+  }
+  function jumpTo(highlight: SavedHighlight) {
+    const range = articleRef.current ? rangeForHighlight(articleRef.current, highlight) : null;
+    setTocOpen(false);
+    if (range) window.setTimeout(() => window.scrollBy({ top: range.getBoundingClientRect().top - window.innerHeight / 3, behavior: "smooth" }), 250);
+  }
   const shownTitle = thai && translation.status === "done" ? translation.title : chapterTitle;
   const translateBusy = translation.status === "downloading" || translation.status === "translating";
 
   const wordCount = useMemo(() => countWords(markdown.replace(/[#>*_~\[\]()!|-]/g, " ")), [markdown]);
+  // Time left at about 230 words a minute: in this chapter (from how far you have scrolled) and in the volume.
+  const formatMinutes = (minutes: number) => minutes < 1 ? "under a minute" : minutes < 60 ? `${Math.round(minutes)} min` : `${Math.floor(minutes / 60)} h${Math.round(minutes % 60) ? " " + Math.round(minutes % 60) + " min" : ""}`;
+  const minutesLeftInChapter = wordCount * (1 - progress / 100) / 230;
+  const laterWords = props.laterWordsInVolume ?? 0;
+  const timeLeft = `${formatMinutes(minutesLeftInChapter)} left in chapter` + (laterWords > 0 ? ` · ${formatMinutes(minutesLeftInChapter + laterWords / 230)} left in volume` : "");
 
   useEffect(() => {
     let timeout = 0;
@@ -145,6 +235,67 @@ export default function ReaderView(props: Props) {
     frame = window.requestAnimationFrame(step);
     return () => window.cancelAnimationFrame(frame);
   }, [autoScrolling, autoScrollPaused]);
+
+  // ← / → open the previous / next chapter (not while typing, or while a panel is open).
+  const router = useRouter();
+  const panelOpen = tocOpen || menuOpen || settingsOpen;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (panelOpen || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable='true'], [role='slider']")) return;
+      const link = event.key === "ArrowLeft" ? previous : next;
+      if (!link) return;
+      event.preventDefault();
+      router.push(link.href);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [panelOpen, previous, next, router]);
+
+  // The tap zones are invisible, so they light up for a moment when the setting is turned on.
+  const [tapZonesVisible, setTapZonesVisible] = useState(false);
+  const tapZonesTimer = useRef(0);
+  function flashTapZones() {
+    window.clearTimeout(tapZonesTimer.current);
+    setTapZonesVisible(true);
+    tapZonesTimer.current = window.setTimeout(() => setTapZonesVisible(false), 2200);
+  }
+  useEffect(() => () => window.clearTimeout(tapZonesTimer.current), []);
+
+  // Phones: a quick horizontal swipe on the text opens the previous (swipe right) / next (swipe left) chapter.
+  const swipeStart = useRef<{ x: number; y: number; time: number } | null>(null);
+  function onTouchStart(event: React.TouchEvent) {
+    swipeStart.current = settings.swipeChapters && event.touches.length === 1 ? { x: event.touches[0].clientX, y: event.touches[0].clientY, time: Date.now() } : null;
+  }
+  function onTouchEnd(event: React.TouchEvent) {
+    const start = swipeStart.current;
+    swipeStart.current = null;
+    if (!start || window.getSelection()?.toString()) return;
+    const dx = event.changedTouches[0].clientX - start.x, dy = event.changedTouches[0].clientY - start.y;
+    if (Date.now() - start.time > 600 || Math.abs(dx) < 90 || Math.abs(dy) > Math.abs(dx) * 0.5) return;
+    const link = dx > 0 ? previous : next;
+    if (link) router.push(link.href);
+  }
+
+  // Optional tap zones: tapping the left or right edge of the text scrolls one screen up / down.
+  function onTextClick(event: React.MouseEvent<HTMLElement>) {
+    // A character name with a note (see lib/glossary.ts): show the note instead of scrolling.
+    const term = (event.target as HTMLElement).closest<HTMLElement>(".glossary-term");
+    if (term && !window.getSelection()?.toString()) {
+      const rect = term.getBoundingClientRect();
+      setGlossaryPopup(current => current?.name === term.dataset.name ? null : { name: term.dataset.name ?? "", note: term.dataset.note ?? "", top: Math.min(window.innerHeight - 120, rect.bottom + 8), left: Math.min(window.innerWidth - 150, Math.max(150, rect.left + rect.width / 2)) });
+      return;
+    }
+    if (glossaryPopup) { setGlossaryPopup(null); return; }
+    if (!settings.tapToScroll || event.button !== 0) return;
+    if ((event.target as HTMLElement).closest("a, button, summary, input")) return;
+    if (window.getSelection()?.toString()) return; // selecting text, not tapping
+    const x = event.clientX / window.innerWidth;
+    if (x < 0.3) pageScroll(-1);
+    else if (x > 0.7) pageScroll(1);
+  }
 
   useEffect(() => {
     if (!settings.autoScroll) return;
@@ -223,11 +374,9 @@ export default function ReaderView(props: Props) {
     lineHeight: settings.lineHeight,
     "--reader-paragraph-gap": `${settings.paragraphSpace}em`,
     // Kanit comes after the Latin face so Thai characters (translations, Thai titles) use it instead of a system fallback.
-    "--reader-thai-font": thaiFontCss(settings.thaiFont),
-    // The Thai font comes first: it only covers Thai characters, so Latin text still falls through to Newsreader / Prompt.
-    // (Prompt has Thai glyphs of its own, so listing it first would hide the chosen Thai font in sans mode.)
-    fontFamily: settings.font === "serif" ? "var(--reader-thai-font), var(--font-newsreader), Georgia, serif" : "var(--reader-thai-font), var(--font-geist), Arial, sans-serif"
-  } as CSSProperties & { "--reader-paragraph-gap": string; "--reader-thai-font": string };
+    // One font for English and Thai (Reader settings → Font).
+    fontFamily: readerFontCss(settings.font)
+  } as CSSProperties & { "--reader-paragraph-gap": string };
 
   return <div className={"fic-reader theme-" + settings.theme} style={canvasStyle}>
     <div className="reader-progress-track"><div className="reader-progress-value" style={{ width: progress + "%" }} /></div>
@@ -245,8 +394,8 @@ export default function ReaderView(props: Props) {
           <PopoverContent align="end" sideOffset={8} className={`reader-settings-popover reader-settings-${settings.theme}`}>
             <div className="reader-settings-heading"><strong>Reading settings</strong></div>
             <fieldset><legend>Theme</legend><ToggleGroup type="single" value={settings.theme} onValueChange={value => { if (value) update("theme", value as ReaderTheme); }} variant="outline" size="sm" className="reader-segmented reader-theme-segmented w-full">{READER_THEMES.map(value => <ToggleGroupItem key={value} value={value} aria-label={value}>{value[0].toUpperCase()+value.slice(1)}</ToggleGroupItem>)}</ToggleGroup></fieldset>
-            <fieldset><legend>Typeface</legend><ToggleGroup type="single" value={settings.font} onValueChange={value => { if (value) update("font", value as ReaderFont); }} variant="outline" size="sm" className="reader-segmented w-full">{(["serif","sans"] as ReaderFont[]).map(value => <ToggleGroupItem key={value} value={value}>{value === "serif" ? "Serif" : "Sans"}</ToggleGroupItem>)}</ToggleGroup></fieldset>
-            <label className="reader-popover-select-label">Thai font<Select value={settings.thaiFont} onChange={event => update("thaiFont", event.target.value as ThaiFont)} className="reader-popover-select">{THAI_FONTS.map(font => <option key={font.value} value={font.value}>{font.label} — {font.note}</option>)}</Select></label>
+            <label className="reader-popover-select-label reader-font-select">Font <span className="reader-font-hint">· English and Thai · อังกฤษและไทย</span><Select value={settings.font} onChange={event => update("font", event.target.value as ReaderFont)} className="reader-popover-select">{READER_FONTS.map(font => <option key={font.value} value={font.value}>{font.label} ({font.note})</option>)}</Select></label>
+            <p className="reader-font-preview" style={{ fontFamily: canvasStyle.fontFamily }}>Aa Bb 123 · ภาษาไทยอ่านสบายตา</p>
             <div className="reader-slider-label"><span>Font size</span><span>{settings.fontSize}px</span></div>
             <Slider min={12} max={28} step={1} value={[settings.fontSize]} onValueChange={value => update("fontSize", value[0] ?? settings.fontSize)} aria-label="Font size" className="my-3"/>
             <fieldset><legend>Line width</legend><ToggleGroup type="single" value={settings.width} onValueChange={value => { if (value) update("width", value as ReaderWidth); }} variant="outline" size="sm" className="reader-segmented w-full">{([{value:"narrow",label:"Narrow"},{value:"standard",label:"Standard"},{value:"wide",label:"Wide"}] as {value:ReaderWidth;label:string}[]).map(item => <ToggleGroupItem key={item.value} value={item.value}>{item.label}</ToggleGroupItem>)}</ToggleGroup></fieldset>
@@ -255,6 +404,11 @@ export default function ReaderView(props: Props) {
             <fieldset className="mt-4"><legend>Auto translate to Thai</legend><ToggleGroup type="single" value={settings.translateThai ? "on" : "off"} onValueChange={value => { if (value) update("translateThai", value === "on"); }} variant="outline" size="sm" className="reader-segmented w-full"><ToggleGroupItem value="off">Disabled</ToggleGroupItem><ToggleGroupItem value="on">Enabled</ToggleGroupItem></ToggleGroup></fieldset>
             {translateSupported && <div className="reader-translate-cache"><span>{cachedTranslationCount() ? `${cachedTranslationCount()} translated ${cachedTranslationCount() === 1 ? "chapter" : "chapters"} kept in memory (up to ${MAX_CACHED_CHAPTERS})` : "No translations kept in memory"}</span><button type="button" disabled={!cachedTranslationCount() || translateBusy} onClick={() => { clearTranslations(); setCacheVersion(value => value + 1); }} title={translateBusy ? "Wait for the current translation to finish" : undefined}>Clear</button></div>}
             {!translateSupported && <p className="reader-autoscroll-hint">This browser can’t translate on the device (needs desktop Chrome 138+). On iPhone, use Safari’s <strong>aA</strong> menu → <strong>Translate to Thai</strong>.</p>}
+            <fieldset className="mt-4"><legend>Text alignment</legend><ToggleGroup type="single" value={settings.textAlign} onValueChange={value => { if (value) update("textAlign", value as "left" | "justify"); }} variant="outline" size="sm" className="reader-segmented w-full"><ToggleGroupItem value="left">Left</ToggleGroupItem><ToggleGroupItem value="justify">Justified</ToggleGroupItem></ToggleGroup></fieldset>
+            <fieldset className="mt-4"><legend>Swipe for chapters (phones)</legend><ToggleGroup type="single" value={settings.swipeChapters ? "on" : "off"} onValueChange={value => { if (value) update("swipeChapters", value === "on"); }} variant="outline" size="sm" className="reader-segmented w-full"><ToggleGroupItem value="off">Disabled</ToggleGroupItem><ToggleGroupItem value="on">Enabled</ToggleGroupItem></ToggleGroup></fieldset>
+            <p className="reader-autoscroll-hint">Swipe left on the text for the next chapter, right for the previous one.</p>
+            <fieldset className="mt-4"><legend>Tap page edges to scroll</legend><ToggleGroup type="single" value={settings.tapToScroll ? "on" : "off"} onValueChange={value => { if (value) { update("tapToScroll", value === "on"); if (value === "on") flashTapZones(); } }} variant="outline" size="sm" className="reader-segmented w-full"><ToggleGroupItem value="off">Disabled</ToggleGroupItem><ToggleGroupItem value="on">Enabled</ToggleGroupItem></ToggleGroup></fieldset>
+            <p className="reader-autoscroll-hint">{settings.tapToScroll ? <>Tap the left third of the text to go up a screen, the right third to go down. <button type="button" className="reader-hint-link" onClick={flashTapZones}>Show the zones</button><br/></> : ""}Keyboard: ← / → for the previous / next chapter.</p>
             <fieldset className="mt-4"><legend>Auto scroll</legend><ToggleGroup type="single" value={settings.autoScroll ? "on" : "off"} onValueChange={value => { if (value) update("autoScroll", value === "on"); }} variant="outline" size="sm" className="reader-segmented w-full"><ToggleGroupItem value="off">Disabled</ToggleGroupItem><ToggleGroupItem value="on">Enabled</ToggleGroupItem></ToggleGroup></fieldset>
             {settings.autoScroll && <>
               <div className="reader-slider-label"><span>Scroll speed</span><span>{settings.autoScrollSpeed}</span></div>
@@ -311,20 +465,32 @@ export default function ReaderView(props: Props) {
           <h3 className="reader-sheet-section-title"><Layers size={11} className="inline"/> VOLUMES &amp; CHAPTERS</h3>
           <div className="reader-volume-list">{volumes.map(item => <details key={item.title} open={item.active} className={"reader-volume" + (item.active ? " active" : "")}>
             <summary><span className="reader-volume-name">{item.title}</span><span className="reader-volume-count">{item.chapters.length}</span><ChevronDown size={14} className="reader-volume-chevron" aria-hidden="true"/></summary>
-            <nav aria-label={item.title + " chapters"} className="reader-sheet-chapters">{item.chapters.map(chapter => <Link key={chapter.href} href={chapter.href} onClick={() => setTocOpen(false)} aria-current={chapter.active ? "page" : undefined} className={chapter.active ? "active" : ""}><span>{chapter.title}</span>{chapter.active && <span>•</span>}</Link>)}</nav>
+            <nav aria-label={item.title + " chapters"} className="reader-sheet-chapters">{item.chapters.map(chapter => <Link key={chapter.href} href={chapter.href} onClick={() => setTocOpen(false)} aria-current={chapter.active ? "page" : undefined} className={chapter.active ? "active" : ""}><span>{chapter.title}</span>{chapter.active ? <span>•</span> : isRead(chapter.href) && <Check size={14} className="reader-chapter-read" aria-label="Read"/>}</Link>)}</nav>
           </details>)}</div>
         </> : <>
           <h3 className="reader-sheet-section-title">TABLE OF CONTENTS</h3>
           <nav className="reader-sheet-chapters">{chapters.map(item => <Link key={item.href} href={item.href} onClick={() => setTocOpen(false)} className={item.active ? "active" : ""}><span>{item.title}</span>{item.active && <span>•</span>}</Link>)}</nav>
         </>}
         {authorNotes && <section className="reader-sheet-notes"><h3>AUTHOR’S NOTE</h3><p>{authorNotes}</p></section>}
+        <section className="reader-highlights">
+          <h3 className="reader-sheet-section-title"><Highlighter size={11} className="inline"/> HIGHLIGHTS &amp; NOTES {highlights.length > 0 && `(${highlights.length})`}</h3>
+          {highlights.length ? <ul>{highlights.map(item => <li key={item.id}>
+            <button type="button" className="reader-highlight-quote" onClick={() => jumpTo(item)} title="Show in the chapter">“{item.text}”</button>
+            {item.note && <p className="reader-highlight-note">{item.note}</p>}
+            <div className="reader-highlight-actions">
+              <button type="button" onClick={() => { const note = window.prompt("Note for this highlight", item.note); if (note !== null) void saveNote(item.id, note); }}><NotebookPen size={13}/>{item.note ? "Edit note" : "Add note"}</button>
+              <button type="button" onClick={() => void removeHighlight(item.id)}><Trash2 size={13}/>Delete</button>
+            </div>
+          </li>)}</ul> : <p className="reader-highlight-empty">Select text in the chapter to highlight it or add a note.</p>}
+          <Link href="/highlights" className="reader-highlight-all" onClick={() => setTocOpen(false)}>All highlights &amp; notes →</Link>
+        </section>
         <Button type="button" variant="outline" className="reader-resume-button" onClick={() => { setTocOpen(false); resume(); }}><BookOpen size={15}/> Resume reading</Button>
       </SheetContent>
     </Sheet>
 
     <header className="reader-story-heading">
       <p className="reader-eyebrow">{volumeTitle} · CHAPTER {chapterNumber}</p>
-      <h1 lang={shownTitle !== chapterTitle ? "th" : undefined}>{shownTitle}</h1>
+      <h1>{shownTitle}</h1>
       <div className="reader-story-meta"><span>{wordCount.toLocaleString()} words</span><span>·</span><span>{Math.max(1, Math.ceil(wordCount / 230))} min read</span></div>
       <div className="reader-heading-rule"/>
       {thai && translation.status !== "idle" && translation.status !== "already-thai" && <div className={"reader-translate-status" + (translation.status === "error" ? " is-error" : "")} role="status" aria-live="polite">
@@ -337,12 +503,31 @@ export default function ReaderView(props: Props) {
       </div>}
     </header>
     {authorNotes && <Accordion type="single" collapsible className="reader-author-note"><AccordionItem value="author-note"><AccordionTrigger className="reader-author-note-trigger">Author’s note</AccordionTrigger><AccordionContent className="reader-author-note-content">{authorNotes}</AccordionContent></AccordionItem></Accordion>}
-    <article className={"reader-prose " + (settings.font === "sans" ? "reader-prose-sans" : "")} style={canvasStyle} lang={shownMarkdown !== markdown ? "th" : undefined}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{shownMarkdown}</ReactMarkdown>
+    <article ref={articleRef} className="reader-prose" style={{ ...canvasStyle, textAlign: settings.textAlign, hyphens: settings.textAlign === "justify" ? "auto" : "manual" }} onClick={onTextClick} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} lang={shownMarkdown !== markdown ? "th" : undefined} onCopy={event => {
+      const selected = window.getSelection()?.toString() ?? "";
+      if (!selected.includes("\u2060")) return;
+      event.preventDefault();
+      event.clipboardData.setData("text/plain", selected.replaceAll("\u2060", ""));
+    }}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={rehypePlugins} components={markdownComponents}>{displayMarkdown}</ReactMarkdown>
     </article>
     {authorNotes && <Accordion type="single" collapsible className="reader-author-note reader-author-note-bottom"><AccordionItem value="author-note"><AccordionTrigger className="reader-author-note-trigger">Author’s note · End of chapter</AccordionTrigger><AccordionContent className="reader-author-note-content">{authorNotes}</AccordionContent></AccordionItem></Accordion>}
+    {glossaryPopup && <div className="reader-glossary-popup" role="dialog" aria-label={glossaryPopup.name} style={{ top: glossaryPopup.top, left: glossaryPopup.left }}>
+      <strong>{glossaryPopup.name}</strong><p>{glossaryPopup.note}</p>
+      <button type="button" onClick={() => setGlossaryPopup(null)} aria-label="Close">×</button>
+    </div>}
+    {tapZonesVisible && <div className="reader-tap-zones" aria-hidden="true"><span><ArrowUp size={28}/>Tap: up a screen</span><span/><span><ArrowDown size={28}/>Tap: down a screen</span></div>}
+    {selectionTool && <div className="reader-selection-tool" style={{ top: selectionTool.top, left: selectionTool.left }} onMouseDown={event => { if (!(event.target as HTMLElement).closest("textarea")) event.preventDefault(); }}>
+      {noteDraft === null ? <>
+        <button type="button" onClick={() => void saveSelection()}><Highlighter size={14}/>Highlight</button>
+        <button type="button" onClick={() => setNoteDraft("")}><NotebookPen size={14}/>Add note</button>
+      </> : <form className="reader-selection-note" onSubmit={event => { event.preventDefault(); void saveSelection(noteDraft); }}>
+        <textarea autoFocus value={noteDraft} onChange={event => setNoteDraft(event.target.value)} maxLength={4000} rows={3} placeholder="Your note"/>
+        <div><button type="button" onClick={() => { setNoteDraft(null); setSelectionTool(null); }}>Cancel</button><button type="submit">Save note</button></div>
+      </form>}
+    </div>}
     <footer className="reader-bottom">
-      <div className="reader-bottom-progress"><span>{Math.round(progress)}% read</span><div><i style={{ width: progress + "%" }}/></div></div>
+      <div className="reader-bottom-progress"><span>{Math.round(progress)}% read · {timeLeft}</span><div><i style={{ width: progress + "%" }}/></div></div>
       <nav className="reader-chapter-nav" aria-label="Chapter navigation">
         {previous ? <Button asChild variant="ghost" className="reader-chapter-link"><Link href={previous.href}><ChevronLeft size={16}/><span><small>PREVIOUS</small><strong>{previous.title}</strong></span></Link></Button> : <span/>}
         {next ? <Button asChild variant="ghost" className="reader-chapter-link next"><Link href={next.href}><span><small>NEXT CHAPTER</small><strong>{next.title}</strong></span><ChevronRight size={16}/></Link></Button> : <Button asChild variant="ghost" className="reader-chapter-link next"><Link href={"/projects/" + projectSlug}><span><small>END OF VOLUME</small><strong>Back to story details</strong></span><ChevronRight size={16}/></Link></Button>}

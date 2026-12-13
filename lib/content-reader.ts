@@ -1,6 +1,7 @@
 import type { Db, ObjectId } from "mongodb";
 import { getDatabase } from "@/lib/mongodb";
 import { attachVolumes } from "@/lib/content-store";
+import { readingInfo } from "@/lib/reading-status";
 
 // Volumes and chapters a reader can open (hidden ones are left out), per project. Two queries in total.
 async function countVisibleContent(db: Db, projectIds: ObjectId[]) {
@@ -34,9 +35,11 @@ export async function readContentResource(filePath: string): Promise<string | nu
 
   if (filePath === "content/projects.json" || filePath === "content/library-projects.json") {
     const includeDisabled = filePath === "content/library-projects.json";
-    const projects = await db.collection("projects").find(includeDisabled ? {} : { disabled: { $ne: true } }, { projection: { slug: 1, title: 1, description: 1, universe: 1, status: 1, aiGenerated: 1, originalWorkAuthor: 1, originalWorkLink: 1, originalWorkThroughChapter: 1, createdAt: 1, disabled: 1 } }).sort({ _id: 1 }).toArray();
+    const projects = await db.collection("projects").find(includeDisabled ? {} : { disabled: { $ne: true } }, { projection: { slug: 1, title: 1, description: 1, universe: 1, status: 1, aiGenerated: 1, originalWorkAuthor: 1, originalWorkLink: 1, originalWorkThroughChapter: 1, createdAt: 1, disabled: 1, coverVersion: 1 } }).sort({ _id: 1 }).toArray();
     const counts = await countVisibleContent(db, projects.map(project => project._id));
-    return JSON.stringify({ projects: projects.map(({ _id, ...project }) => ({ ...project, ...(counts.get(String(_id)) ?? { volumeCount: 0, chapterCount: 0 }) })) });
+    // Reading status and "new chapters" are extras: the library still loads if they cannot be worked out.
+    const reading = await readingInfo(db, projects as any).catch(() => new Map());
+    return JSON.stringify({ projects: projects.map(({ _id, ...project }) => ({ ...project, ...(counts.get(String(_id)) ?? { volumeCount: 0, chapterCount: 0 }), ...(reading.get(project.slug) ?? {}) })) });
   }
 
   const projectMatch = filePath.match(/^content\/projects\/([a-z0-9-]+)\/project\.json$/);

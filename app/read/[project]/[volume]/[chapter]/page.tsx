@@ -7,7 +7,7 @@ import { readContentResource } from "@/lib/content-reader";
 export const dynamic = "force-dynamic";
 type Chapter = { slug: string; title: string; wordCount?: number; published?: boolean; disabled?: boolean; authorNotes?: string; tags?: string[] };
 type Volume = { slug: string; title: string; disabled?: boolean; chapters: Chapter[] };
-type Project = { title: string; volumes: Volume[] };
+type Project = { title: string; volumes: Volume[]; characterNames?: string[]; characterNotes?: { name: string; note: string }[] };
 
 export default async function Reader({ params }: { params: { project: string; volume: string; chapter: string } }) {
   const clean = (value: string) => value.replace(/[^a-z0-9-]/gi, "");
@@ -52,6 +52,8 @@ export default async function Reader({ params }: { params: { project: string; vo
       volumeSlug={volumeSlug}
       chapterSlug={chapterSlug}
       projectTitle={project.title}
+      characterNames={project.characterNames ?? []}
+      characterNotes={project.characterNotes ?? []}
       volumeTitle={volume.title}
       chapterTitle={chapter.title}
       chapterNumber={chapterNumber}
@@ -62,6 +64,7 @@ export default async function Reader({ params }: { params: { project: string; vo
       authorNotes={chapter.authorNotes}
       previous={previous}
       next={next}
+      laterWordsInVolume={volumeChapters.slice(chapterIndex + 1).reduce((sum, entry) => sum + (entry.wordCount ?? 0), 0)}
     />
     <div className="reader-return-link"><Link href={"/projects/" + projectSlug}><ArrowLeft size={14}/> Back to story details</Link></div>
   </main>;

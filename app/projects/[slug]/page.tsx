@@ -3,13 +3,14 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowUpRight, BookOpen, ChevronDown, ExternalLink, Settings2, Sparkles } from "lucide-react";
 import { readContentResource } from "@/lib/content-reader";
 import { ReadingProgress } from "@/components/reading-progress";
-import { ChapterBookmarkMarker, ProjectBookmarks, VolumeBookmarkCount } from "@/components/bookmark-indicators";
+import { ChapterBookmarkMarker, ChapterReadMarker, ProjectBookmarks, VolumeBookmarkCount } from "@/components/bookmark-indicators";
 import { StoryCover } from "@/components/story-cover";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { OriginalWorkDisclaimer } from "@/components/original-work-disclaimer";
 import { FavoriteButton } from "@/components/favorite-button";
+import { ShelfButton } from "@/components/shelf-button";
 import { MarkProjectCompleteButton } from "@/components/mark-project-complete-button";
 
 export const dynamic = "force-dynamic";
@@ -31,7 +32,7 @@ export default async function ProjectPage({ params }: { params: { slug: string }
   return <main className="detail-page">
     <Button asChild variant="ghost" size="sm" className="detail-back"><Link href="/projects"><ArrowLeft size={15}/> Back to library</Link></Button>
     <section className="detail-hero">
-      <div className="detail-cover-wrap"><StoryCover title={project.title} universe={project.universe} slug={slug}/></div>
+      <div className="detail-cover-wrap"><StoryCover title={project.title} universe={project.universe} slug={slug} coverVersion={(project as { coverVersion?: number }).coverVersion}/></div>
       <div className="detail-intro">
         <p className="section-eyebrow">STORY DETAILS</p>
         <h1>{project.title}</h1>
@@ -51,6 +52,7 @@ export default async function ProjectPage({ params }: { params: { slug: string }
         <div className="detail-stats"><span><strong>{project.volumes.length}</strong> volumes</span><span><strong>{published}</strong> chapters</span>{words > 0 && <span><strong>{words.toLocaleString()}</strong> words</span>}</div>
         <div className="detail-actions">
           <FavoriteButton slug={slug} className="h-11 w-11 border border-[var(--app-border)]"/>
+          <ShelfButton slug={slug}/>
           <MarkProjectCompleteButton slug={slug} initialStatus={project.status}/>
           {firstVolume && firstChapter && <Button asChild size="lg"><Link href={`/read/${slug}/${firstVolume.slug}/${firstChapter.slug}`}><BookOpen size={16}/> Start reading</Link></Button>}
           <Button asChild variant="outline" size="lg"><Link href={`/upload?mode=settings&project=${encodeURIComponent(slug)}`}><Settings2 size={16}/> Edit story</Link></Button>
@@ -69,7 +71,7 @@ export default async function ProjectPage({ params }: { params: { slug: string }
             <div className="px-5 pb-5 sm:px-6 sm:pb-6">
             {chapters.length ? <div className="chapter-list">{chapters.map((chapter, chapterIndex) => {
               const disabled = volume.disabled || chapter.disabled || !chapter.published;
-              const contents = <><span className="chapter-number">{String(chapterIndex + 1).padStart(2, "0")}</span><span className="chapter-label">{!disabled && <ChapterBookmarkMarker chapterKey={`${slug}:${volume.slug}:${chapter.slug}`}/>}<span className="chapter-title">{chapter.title}</span>{disabled && <span className="chapter-disabled-label">Disabled</span>}</span>{chapter.wordCount ? <span className="chapter-word-count">{chapter.wordCount.toLocaleString()} words</span> : null}{!disabled && <ArrowUpRight size={16} className="chapter-arrow"/>}</>;
+              const contents = <><span className="chapter-number">{String(chapterIndex + 1).padStart(2, "0")}</span><span className="chapter-label">{!disabled && <ChapterBookmarkMarker chapterKey={`${slug}:${volume.slug}:${chapter.slug}`}/>}{!disabled && <ChapterReadMarker chapterKey={`${slug}:${volume.slug}:${chapter.slug}`}/>}<span className="chapter-title">{chapter.title}</span>{disabled && <span className="chapter-disabled-label">Disabled</span>}</span>{chapter.wordCount ? <span className="chapter-word-count">{chapter.wordCount.toLocaleString()} words</span> : null}{!disabled && <ArrowUpRight size={16} className="chapter-arrow"/>}</>;
               return disabled ? <div key={chapter.slug} aria-disabled="true" className="chapter-row chapter-row-disabled">{contents}</div> : <Button key={chapter.slug} asChild variant="ghost" className="chapter-row group"><Link href={`/read/${slug}/${volume.slug}/${chapter.slug}`}>{contents}</Link></Button>;
             })}</div> : <p className="empty-volume">No published chapters in this volume yet.</p>}
             </div>
