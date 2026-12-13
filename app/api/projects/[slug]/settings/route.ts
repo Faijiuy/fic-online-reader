@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
 import { getVolume } from "@/lib/content-store";
 import { normalizeProjectStatus } from "@/lib/project-status";
+import { normalizeThaiText } from "@/lib/docx-chapters";
+import { parseCharacterLines } from "@/lib/glossary";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -51,6 +53,11 @@ export async function PATCH(request: NextRequest, { params }: { params: { slug: 
     const originalWorkLink = originalWorkAuthor ? optionalHttpUrl(body.originalWorkLink) : "";
     const originalWorkThroughChapter = originalWorkAuthor && typeof body.originalWorkThroughChapter === "string" ? body.originalWorkThroughChapter.trim().slice(0, 180) : "";
 
+    // Character names (one per line or comma-separated): the reader never breaks a line inside them.
+    // Lines are "Name — note" (shown when the name is tapped in the reader) or comma-separated names.
+    const characters = typeof body.characterNames === "string" ? parseCharacterLines(normalizeThaiText(body.characterNames)) : null;
+    const characterNames = characters ? characters.map(entry => entry.name) : null;
+    const characterNotes = characters ? characters.filter(entry => entry.note) : null;
     const aiGenerated = body.aiGenerated === "on" || body.aiGenerated === "true" || body.aiGenerated === true;
 
     project.title = title;
@@ -66,6 +73,20 @@ export async function PATCH(request: NextRequest, { params }: { params: { slug: 
     else delete project.originalWorkLink;
     if (originalWorkThroughChapter) project.originalWorkThroughChapter = originalWorkThroughChapter;
     else delete project.originalWorkThroughChapter;
+    if (characterNames !== null) { if (characterNames.length) project.characterNames = characterNames; else delete project.characterNames; }
+    // Cover image: a resized JPEG/PNG/WebP data URL from the form, or "remove".
+    if (body.coverImage === "remove") {
+      await db.collection<any>("covers").deleteOne({ projectId: project._id });
+      delete project.coverVersion;
+    } else if (typeof body.coverImage === "string" && body.coverImage) {
+      const match = body.coverImage.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/);
+      if (!match) throw new Error("The cover must be a JPEG, PNG or WebP image.");
+      const data = Buffer.from(match[2], "base64");
+      if (data.length > 1_500_000) throw new Error("The cover image is too large (1.5 MB at most).");
+      await db.collection<any>("covers").updateOne({ projectId: project._id }, { $set: { projectId: project._id, contentType: match[1], data, updatedAt: new Date() } }, { upsert: true });
+      project.coverVersion = Date.now();
+    }
+    if (characterNotes !== null) { if (characterNotes.length) project.characterNotes = characterNotes; else delete project.characterNotes; }
 
     let volumeMessage = "";
     if (typeof body.volumeSlug === "string" && body.volumeSlug.trim()) {

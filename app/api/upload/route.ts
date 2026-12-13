@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
 import { countWords } from "@/lib/word-count";
+import { saveVersions } from "@/lib/chapter-versions";
 import { capitalize, normalizeThaiText, paragraphsFromDocumentXml, type ParsedChapter, specialWord, splitDocxIntoChapters, splitDocxIntoVolumeGroups, volumeNumber } from "@/lib/docx-chapters";
 import { getProjectWithVolumes, getProjectsWithVolumes, getVolume } from "@/lib/content-store";
 
@@ -116,11 +117,16 @@ export async function POST(request: NextRequest) {
       if (!project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
       const volume = await getVolume(db, project._id, volumeSlug);
       if (!volume) return NextResponse.json({ error: "Volume not found. Create the volume first." }, { status: 404 });
-      if (await chapters.findOne({ volumeId: volume._id, chapterSlug: slug })) {
-        return NextResponse.json({ error: "A chapter with this slug already exists in this volume." }, { status: 409 });
-      }
       const markdown = normalizeThaiText(body.markdown as string);
       const count = wordCount(markdown);
+      const existing = await chapters.findOne({ volumeId: volume._id, chapterSlug: slug }, { projection: { _id: 1, title: 1, markdown: 1 } });
+      if (existing) {
+        if (body.replaceExisting !== true && body.replaceExisting !== "true") return NextResponse.json({ error: "A chapter with this slug already exists in this volume. Tick “Replace chapters that already exist” to update it." }, { status: 409 });
+        // Replace: new title and text; the slug, position, reading progress and bookmarks stay.
+        await saveVersions(db, [existing], "replaced by upload");
+        await chapters.updateOne({ _id: existing._id }, { $set: { title, markdown, wordCount: count, updatedAt: new Date() } });
+        return NextResponse.json({ message: "Chapter “" + title + "” replaced with the new text.", wordCount: count });
+      }
       const sortOrder = await chapters.countDocuments({ volumeId: volume._id }) + 1;
       await chapters.insertOne({ volumeId: volume._id, chapterSlug: slug, title, markdown, wordCount: count, sortOrder, published: true, tags: [], authorNotes: "", createdAt: new Date(), updatedAt: new Date() });
       await sortVolumeChapters(chapters, volume._id);
@@ -232,6 +238,35 @@ export async function POST(request: NextRequest) {
         }
       }
 
+      const replaceExisting = body.replaceExisting === true || body.replaceExisting === "true";
+      const replacements: any[] = [];
+      const replacedTitles: string[] = [];
+      const replacedChapters: any[] = [];
+      const destinations = new Set<string>();
+      // New chapters per plan; a volume to create has no _id until the checks below have all passed.
+      const docs: Array<{ plan: (typeof plans)[number]; doc: any }> = [];
+      for (const plan of plans) {
+        if (destinations.has(plan.volume.slug)) throw new Error("Multiple groups resolve to the same volume.");
+        destinations.add(plan.volume.slug);
+        const existingCount = plan.create ? 0 : await chapters.countDocuments({ volumeId: plan.volume._id });
+        let added = 0;
+        for (const chapter of plan.chapters) {
+          const slug = chapter.slug;
+          const existing = !plan.create ? await chapters.findOne({ volumeId: plan.volume._id, chapterSlug: slug }, { projection: { _id: 1, title: 1, markdown: 1 } }) : null;
+          if (existing) {
+            if (!replaceExisting) throw new Error(chapter.displayTitle + " already exists in " + plan.volume.title + ". No chapters were uploaded. Tick “Replace chapters that already exist” to update it.");
+            // Replace: new title and text; the slug, position, reading progress and bookmarks stay.
+            replacements.push({ updateOne: { filter: { _id: existing._id }, update: { $set: { title: chapter.displayTitle, markdown: chapter.markdown, wordCount: wordCount(chapter.markdown), updatedAt: new Date() } } } });
+            replacedTitles.push(chapter.displayTitle);
+            replacedChapters.push(existing);
+            continue;
+          }
+          const title = chapter.displayTitle;
+          const sortOrder = existingCount + ++added;
+          docs.push({ plan, doc: { chapterSlug: slug, title, markdown: chapter.markdown, wordCount: wordCount(chapter.markdown), sortOrder, published: true, tags: [], authorNotes: "", createdAt: new Date(), updatedAt: new Date() } });
+        }
+      }
+      // Every check passed: only now create missing volumes, so a failed upload leaves no empty volume behind.
       for (const plan of plans) {
         if (plan.create) {
           const sortOrder = await volumes.countDocuments({ projectId: project._id }) + 1;
@@ -239,33 +274,19 @@ export async function POST(request: NextRequest) {
           plan.volume._id = inserted.insertedId;
         }
       }
-      const destinations = new Set<string>();
-      const docs: any[] = [];
-      for (const plan of plans) {
-        if (destinations.has(plan.volume.slug)) throw new Error("Multiple groups resolve to the same volume.");
-        destinations.add(plan.volume.slug);
-        const known = new Set((plan.volume.chapters ?? []).map((chapter: any) => chapter.chapterSlug));
-        const existingCount = await chapters.countDocuments({ volumeId: plan.volume._id });
-        for (const chapter of plan.chapters) {
-          const slug = chapter.slug;
-          if (known.has(slug) || await chapters.findOne({ volumeId: plan.volume._id, chapterSlug: slug }, { projection: { _id: 1 } })) {
-            throw new Error(chapter.displayTitle + " already exists in " + plan.volume.title + ". No chapters were uploaded.");
-          }
-          const title = chapter.displayTitle;
-          const sortOrder = existingCount + plan.chapters.indexOf(chapter) + 1;
-          docs.push({ volumeId: plan.volume._id, chapterSlug: slug, title, markdown: chapter.markdown, wordCount: wordCount(chapter.markdown), sortOrder, published: true, tags: [], authorNotes: "", createdAt: new Date(), updatedAt: new Date() });
-        }
+      const newChapters = docs.map(({ plan, doc }) => ({ ...doc, volumeId: plan.volume._id }));
+      if (replacements.length) {
+        await saveVersions(db, replacedChapters, "replaced by upload");
+        await chapters.bulkWrite(replacements);
       }
-      if (docs.length) {
-        await chapters.insertMany(docs);
-        for (const volumeId of new Set(docs.map(doc => String(doc.volumeId)))) {
-          const document = docs.find(doc => String(doc.volumeId) === volumeId);
-          if (document) await sortVolumeChapters(chapters, document.volumeId);
-        }
+      if (newChapters.length) {
+        await chapters.insertMany(newChapters);
+        for (const plan of new Set(docs.map(({ plan }) => plan))) await sortVolumeChapters(chapters, plan.volume._id);
       }
       return NextResponse.json({
-        message: "Uploaded and published " + docs.length + " chapters to MongoDB.",
-        chapters: docs.map(doc => ({ title: doc.title, slug: doc.chapterSlug })),
+        message: [newChapters.length || !replacements.length ? "Uploaded and published " + newChapters.length + " " + (newChapters.length === 1 ? "chapter" : "chapters") : "", replacements.length ? "Replaced " + replacements.length + " existing " + (replacements.length === 1 ? "chapter" : "chapters") + " with the new text" : ""].filter(Boolean).join(". ") + ".",
+        chapters: newChapters.map(doc => ({ title: doc.title, slug: doc.chapterSlug })),
+        replaced: replacedTitles,
         groups: plans.map(plan => ({ volume: plan.volume.title, chapters: plan.chapters.map(chapter => chapter.number ?? chapter.slug), created: plan.create }))
       });
     }

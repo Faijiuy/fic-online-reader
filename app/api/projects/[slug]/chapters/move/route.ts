@@ -89,12 +89,14 @@ export async function PATCH(request: NextRequest, { params }: { params: { slug: 
   }
 }
 
-// Reading progress and bookmarks are stored per "project:volume:chapter" key (with _id "progress:" + key).
+// Reading progress, bookmarks, highlights and notes are stored per "project:volume:chapter" key (with _id "progress:" + key).
 // _id cannot be updated, so each record is copied to its new key and the old one removed.
 // A record that already exists under the new key is kept as it is.
 async function moveReaderState(db: Awaited<ReturnType<typeof getDatabase>>, projectSlug: string, fromVolumeSlug: string, toVolumeSlug: string, chapterSlugs: string[]) {
   const state = db.collection<any>("reader_state");
   const oldKeys = chapterSlugs.map(slug => `${projectSlug}:${fromVolumeSlug}:${slug}`);
+  // Highlights and notes have their own ids, so only their chapter key changes.
+  await Promise.all(chapterSlugs.map(slug => state.updateMany({ kind: "highlight", chapterKey: `${projectSlug}:${fromVolumeSlug}:${slug}` }, { $set: { chapterKey: `${projectSlug}:${toVolumeSlug}:${slug}` } })));
   const records = await state.find({ kind: "progress", chapterKey: { $in: oldKeys } }).toArray();
   if (!records.length) return;
   await state.bulkWrite(records.flatMap((record: any) => {
