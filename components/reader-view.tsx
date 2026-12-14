@@ -24,6 +24,8 @@ import { withoutRepeatedTitle } from "@/lib/chapter-text";
 import { rangeForHighlight, rangeForSearch, selectionInside, useHighlights, type Highlight as SavedHighlight } from "@/hooks/use-highlights";
 import { keepThaiNamesTogether } from "@/lib/thai-line-breaks";
 import { rehypeGlossary } from "@/lib/glossary";
+import { LanguageSwitch } from "@/components/language-switch";
+import type { LinkedProject } from "@/lib/linked-project";
 import { MAX_CACHED_CHAPTERS, cachedTranslation, cachedTranslationCount, cacheTranslation, clearTranslations, detectLanguage, getThaiTranslator, NeedsUserGesture, thaiTranslationSupported, translateMarkdown, translateText } from "@/lib/thai-translation";
 
 type Translation =
@@ -44,6 +46,8 @@ type Props = {
   characterNames?: string[];
   /** Names with a short note, shown when the name is tapped in the text. */
   characterNotes?: { name: string; note: string }[];
+  /** The same story in another language (a separate, linked project). */
+  linked?: LinkedProject | null;
   /** Words in the chapters after this one in the same volume, for "time left in this volume". */
   laterWordsInVolume?: number;
 };
@@ -459,6 +463,7 @@ export default function ReaderView(props: Props) {
         <SheetHeader className="reader-sheet-header"><div><span className="reader-eyebrow">STORY GUIDE</span><SheetTitle className="reader-sheet-title">{projectTitle}</SheetTitle></div></SheetHeader>
         <SheetDescription className="sr-only">Chapter list and story information for {projectTitle}.</SheetDescription>
         <div className="reader-sheet-info"><p>{volumeTitle}</p><span>{wordCount.toLocaleString()} words in this chapter</span>{tags.length > 0 && <div className="reader-tags">{tags.map(tag => <span key={tag}>{tag}</span>)}</div>}</div>
+        {props.linked && <LanguageSwitch linked={props.linked} className="reader-sheet-language" onNavigate={() => setTocOpen(false)}/>}
         <Button asChild variant="outline" className="reader-sheet-back"><Link href={storyHref} onClick={() => setTocOpen(false)}><ArrowLeft size={15}/> Back to story details</Link></Button>
         <Separator className="my-3"/>
         {volumes.length > 1 ? <>

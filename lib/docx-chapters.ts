@@ -44,26 +44,28 @@ const SEPARATOR = "[—–:._-]";
 // บทที่ 1 / บท 1 / ตอนที่ 1 / ตอน 1 (digits, Thai digits or words: บทที่ ๑, บทที่หนึ่ง), optional title after a dash, colon,
 // period or underscore (บทที่ 1: วันเกิด). After บทที่ / ตอนที่ a short title may also follow a plain space (บทที่ 1 วันเกิด);
 // ตอนที่ also means "when", so its spaced title must be shorter.
-const THAI_CHAPTER_HEADING = new RegExp("^\\s*(?:บทที่|บท|ตอนที่|ตอน)\\s*(" + THAI_NUMBER + ")\\s*(?:" + SEPARATOR + "\\s*(.*))?\\s*$");
+const THAI_CHAPTER_HEADING = new RegExp("^\\s*(บทที่|บท|ตอนที่|ตอน)\\s*(" + THAI_NUMBER + ")\\s*(?:" + SEPARATOR + "\\s*(.*))?\\s*$");
 const THAI_CHAPTER_SPACED_TITLE = new RegExp("^\\s*(บทที่|ตอนที่)\\s*(" + THAI_NUMBER + ")\\s+([^\\s—–:._-].*?)\\s*$");
-function thaiChapterHeadingOf(paragraph: string): { number: number; title: string } | null {
+// `label` is the Thai word as written (บทที่ / ตอนที่ / บท / ตอน), used in the saved title: "บทที่ 1 — วันเกิด".
+function thaiChapterHeadingOf(paragraph: string): { number: number; title: string; label: string } | null {
   const match = paragraph.match(THAI_CHAPTER_HEADING);
-  if (match) { const number = parseThaiNumber(match[1]); return number === null ? null : { number, title: (match[2] ?? "").trim() }; }
+  if (match) { const number = parseThaiNumber(match[2]); return number === null ? null : { number, title: (match[3] ?? "").trim(), label: match[1] }; }
   const spaced = paragraph.match(THAI_CHAPTER_SPACED_TITLE);
   if (!spaced || spaced[3].length > (spaced[1] === "ตอนที่" ? 40 : 80)) return null;
   const number = parseThaiNumber(spaced[2]);
-  return number === null ? null : { number, title: spaced[3] };
+  return number === null ? null : { number, title: spaced[3], label: spaced[1] };
 }
 // เล่มที่ 1 / เล่ม I / ภาคที่ ๒ / เล่มที่สอง, optional title after a separator, or after a space following เล่มที่ / ภาคที่.
 const THAI_VOLUME_HEADING = new RegExp("^\\s*(เล่มที่|เล่ม|ภาคที่|ภาค)\\s*(" + THAI_NUMBER + "|[IVXLCDM]+)(?:\\s*" + SEPARATOR + "\\s*(.*)|\\s+(.*))?\\s*$", "i");
-function thaiVolumeHeadingOf(paragraph: string): { number: number; label: string; title: string } | null {
+// `prefix` is the Thai word as written (เล่มที่ / เล่ม / ภาคที่ / ภาค), used in the volume title: "เล่มที่ I — …".
+function thaiVolumeHeadingOf(paragraph: string): { number: number; label: string; title: string; prefix: string } | null {
   const match = paragraph.match(THAI_VOLUME_HEADING);
   if (!match) return null;
   if (match[4] !== undefined && (!/ที่$/.test(match[1]) || match[4].length > 80)) return null;
   const roman = /^[IVXLCDM]+$/i.test(match[2]);
   const number = roman ? parseVolumeToken(match[2]) : parseThaiNumber(match[2]);
   if (!number) return null;
-  return { number, label: roman ? match[2].toUpperCase() : String(number), title: (match[3] ?? match[4] ?? "").replace(/^[\s—–:._-]+/, "").trim() };
+  return { number, label: roman ? match[2].toUpperCase() : String(number), title: (match[3] ?? match[4] ?? "").replace(/^[\s—–:._-]+/, "").trim(), prefix: match[1] };
 }
 // Thai names of special sections, mapped to the English word used for slugs and titles.
 const THAI_SPECIAL_WORDS: [string, string][] = [
@@ -73,11 +75,12 @@ const THAI_SPECIAL_WORDS: [string, string][] = [
   ["คำส่งท้าย", "afterword"], ["ตอนพิเศษ", "special"], ["บทพิเศษ", "special"]
 ];
 const THAI_SPECIAL_HEADING = new RegExp("^\\s*(" + THAI_SPECIAL_WORDS.map(([word]) => word).join("|") + ")\\s*(" + THAI_NUMBER + ")?(?:\\s*" + SEPARATOR + "\\s*(.*)|\\s+(.{1,60}))?\\s*$");
-function thaiSpecialHeadingOf(paragraph: string): { word: string; number: number | null; title: string } | null {
+// `thai` is the section name as written (บทนำ, ตอนพิเศษ …), used in the saved title; `word` gives the slug.
+function thaiSpecialHeadingOf(paragraph: string): { word: string; number: number | null; title: string; thai: string } | null {
   const match = paragraph.match(THAI_SPECIAL_HEADING);
   if (!match) return null;
   const word = THAI_SPECIAL_WORDS.find(([thai]) => thai === match[1])![1];
-  return { word, number: match[2] ? parseThaiNumber(match[2]) : null, title: (match[3] ?? match[4] ?? "").trim() };
+  return { word, number: match[2] ? parseThaiNumber(match[2]) : null, title: (match[3] ?? match[4] ?? "").trim(), thai: match[1] };
 }
 /** Short Thai line that can be a chapter title on its own (Thai has no capitals, so the all-caps test cannot be used). */
 function thaiTitleLine(text: string): boolean {
@@ -131,7 +134,7 @@ export function parseNumberWords(text: string): number | null {
 // (Chapter 5, Ch5, ch-5, C_5, c. 5), optionally followed by a title after a dash, colon, period or underscore.
 // With the full word "Chapter" the number may also be spelled out (Chapter Ten, Chapter Twenty-One).
 const CHAPTER_HEADING = new RegExp("^\\s*(?:CHAPTER|CH|C)\\.?[\\s_-]*(\\d+|" + NUMBER_WORDS + ")\\s*(?:[—–:._-]\\s*(.*))?\\s*$", "i");
-export function chapterHeadingOf(paragraph: string): { number: number; title: string } | null {
+export function chapterHeadingOf(paragraph: string): { number: number; title: string; label?: string } | null {
   const thai = thaiChapterHeadingOf(paragraph);
   if (thai) return thai;
   const match = paragraph.match(CHAPTER_HEADING);
@@ -142,7 +145,7 @@ export function chapterHeadingOf(paragraph: string): { number: number; title: st
   return number === null ? null : { number, title: match[2] ?? "" };
 }
 const VOLUME_HEADING = new RegExp("^\\s*(?:VOLUME|VOL|V(?=[\\s._\\d-]))\\.?[\\s_-]*([0-9]+|" + NUMBER_WORDS + "|[IVXLCDM]+)\\s*(?:[—–:._-]\\s*(.*))?\\s*$", "i");
-export function volumeHeadingOf(paragraph: string): { number: number; label: string; title: string } | null {
+export function volumeHeadingOf(paragraph: string): { number: number; label: string; title: string; prefix?: string } | null {
   const thai = thaiVolumeHeadingOf(paragraph);
   if (thai) return thai;
   const match = paragraph.match(VOLUME_HEADING);
@@ -163,13 +166,14 @@ function standaloneTitle(value: string) {
 const SPECIAL_WORDS = ["prologue", "epilogue", "interlude", "intermission", "afterword", "preface", "foreword"];
 const SPECIAL_HEADING = new RegExp("^\\s*(" + SPECIAL_WORDS.join("|") + ")\\s*(?:[—–:-]\\s*(.*))?\\s*$", "i");
 /** PROLOGUE / Epilogue: title, or a Thai section name (บทนำ, บทส่งท้าย, ตอนพิเศษ 2 …). `number` numbers repeated sections. */
-export function specialHeadingOf(paragraph: string): { word: string; number: number | null; title: string } | null {
+export function specialHeadingOf(paragraph: string): { word: string; number: number | null; title: string; thai?: string } | null {
   const english = paragraph.match(SPECIAL_HEADING);
   if (english) return { word: english[1].toLowerCase(), number: null, title: english[2] ?? "" };
   return thaiSpecialHeadingOf(paragraph);
 }
 export type ParsedChapter = { number: number | null; slug: string; title: string; displayTitle: string; markdown: string };
-type OpenChapter = { number: number | null; word?: string; wordNumber?: number | null; title: string; paragraphs: string[] };
+// `label` / `thaiWord`: the heading's Thai wording, kept in the saved title (slugs stay chapter-1, prologue …).
+type OpenChapter = { number: number | null; label?: string; word?: string; thaiWord?: string; wordNumber?: number | null; title: string; paragraphs: string[] };
 // "COTN_Epilogue.docx" -> "epilogue"; used when a file or volume is named after a special section instead of "Volume N".
 export function specialWord(value: string): string | null {
   const match = value.toLowerCase().match(new RegExp("(?:^|[^a-z0-9])(" + SPECIAL_WORDS.join("|") + ")(?=$|[^a-z0-9])"));
@@ -180,7 +184,7 @@ export function specialWord(value: string): string | null {
 export function capitalize(value: string) { return value.charAt(0).toUpperCase() + value.slice(1); }
 function makeChapter(open: OpenChapter): ParsedChapter {
   const wordNumber = open.wordNumber ? " " + open.wordNumber : "";
-  const base = open.number !== null ? "Chapter " + open.number : capitalize(open.word ?? "chapter") + wordNumber;
+  const base = open.number !== null ? (open.label ?? "Chapter") + " " + open.number : (open.thaiWord ?? capitalize(open.word ?? "chapter")) + wordNumber;
   const displayTitle = base + (open.title ? " — " + open.title : "");
   const slug = open.number !== null ? "chapter-" + open.number : (open.word ?? "chapter") + (open.wordNumber ? "-" + open.wordNumber : "");
   return { number: open.number, slug, title: open.title, displayTitle, markdown: "# " + displayTitle + "\n\n" + open.paragraphs.join("\n\n") + "\n" };
@@ -191,7 +195,7 @@ function wholeFileChapter(paragraphs: string[], fileName: string): ParsedChapter
   const body = paragraphs.filter(Boolean);
   return word && body.length ? makeChapter({ number: null, word, title: "", paragraphs: body }) : null;
 }
-function parseChapterParagraphs(paragraphs: string[], onChapter: (chapter: ParsedChapter) => void, onVolumeHeading?: (heading: { number: number; label: string; title: string }) => void) {
+function parseChapterParagraphs(paragraphs: string[], onChapter: (chapter: ParsedChapter) => void, onVolumeHeading?: (heading: { number: number; label: string; title: string; prefix?: string }) => void) {
   let current: OpenChapter | null = null;
   const finish = () => { if (current) onChapter(makeChapter(current)); current = null; };
   for (let i = 0; i < paragraphs.length; i++) {
@@ -215,7 +219,7 @@ function parseChapterParagraphs(paragraphs: string[], onChapter: (chapter: Parse
       finish();
       let title = ((numbered ? numbered.title : special!.title) || "").replace(/^[\s—–:._-]+/, "").trim();
       if (!title && paragraphs[i + 1] && standaloneTitle(paragraphs[i + 1])) title = paragraphs[++i].trim();
-      current = numbered ? { number: numbered.number, title, paragraphs: [] } : { number: null, word: special!.word, wordNumber: special!.number, title, paragraphs: [] };
+      current = numbered ? { number: numbered.number, label: numbered.label, title, paragraphs: [] } : { number: null, word: special!.word, thaiWord: special!.thai, wordNumber: special!.number, title, paragraphs: [] };
     } else if (current && paragraph) current.paragraphs.push(paragraph);
   }
   finish();
@@ -306,7 +310,7 @@ export function splitDocxIntoVolumeGroups(paragraphs: string[], fallbackVolumeSl
     if (!tableOfContentsEntry) active.chapters.push(chapter);
   }, vh => {
     finishGroup();
-    active = { volumeTitle: "Volume " + vh.label + (vh.title ? " — " + vh.title : ""), volumeNumber: vh.number, chapters: [] };
+    active = { volumeTitle: (vh.prefix ?? "Volume") + " " + vh.label + (vh.title ? " — " + vh.title : ""), volumeNumber: vh.number, chapters: [] };
   });
   finishGroup();
   // Table of contents lines (see withoutTableOfContents), across all volumes.

@@ -4,6 +4,7 @@ import { getVolume } from "@/lib/content-store";
 import { normalizeProjectStatus } from "@/lib/project-status";
 import { normalizeThaiText } from "@/lib/docx-chapters";
 import { parseCharacterLines } from "@/lib/glossary";
+import { isLanguage } from "@/lib/linked-project";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -74,6 +75,21 @@ export async function PATCH(request: NextRequest, { params }: { params: { slug: 
     if (originalWorkThroughChapter) project.originalWorkThroughChapter = originalWorkThroughChapter;
     else delete project.originalWorkThroughChapter;
     if (characterNames !== null) { if (characterNames.length) project.characterNames = characterNames; else delete project.characterNames; }
+    // Language of this project, and the same story in another language (linked both ways; "" unlinks).
+    if (typeof body.language === "string") { if (isLanguage(body.language)) project.language = body.language; else delete project.language; }
+    if (typeof body.linkedSlug === "string") {
+      const linkedSlug = body.linkedSlug.trim();
+      if (linkedSlug && (!slugIsValid(linkedSlug) || linkedSlug === projectSlug)) throw new Error("Choose a different project as the other language.");
+      const target = linkedSlug ? await projects.findOne({ slug: linkedSlug }) : null;
+      if (linkedSlug && !target) throw new Error("The linked project was not found.");
+      if (project.linkedSlug && project.linkedSlug !== linkedSlug) await projects.updateOne({ slug: project.linkedSlug, linkedSlug: projectSlug }, { $unset: { linkedSlug: "" } });
+      if (target) {
+        // The other project leaves any previous link of its own.
+        if (target.linkedSlug && target.linkedSlug !== projectSlug) await projects.updateOne({ slug: target.linkedSlug, linkedSlug: linkedSlug }, { $unset: { linkedSlug: "" } });
+        await projects.updateOne({ _id: target._id }, { $set: { linkedSlug: projectSlug } });
+        project.linkedSlug = linkedSlug;
+      } else delete project.linkedSlug;
+    }
     // Cover image: a resized JPEG/PNG/WebP data URL from the form, or "remove".
     if (body.coverImage === "remove") {
       await db.collection<any>("covers").deleteOne({ projectId: project._id });

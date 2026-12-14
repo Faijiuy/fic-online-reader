@@ -6,7 +6,7 @@ import { DEFAULT_PREFERENCES, sanitizePreferences, type Preferences } from "@/li
 // Appearance, reader settings, bookmarks and reading progress. The database
 // (via /api/reader-state) is the only persistent store; this module just caches
 // it in memory for the lifetime of the page.
-export type ChapterProgress = { position: number; percent: number; bookmark: boolean };
+export type ChapterProgress = { position: number; percent: number; bookmark: boolean; updatedAt?: number };
 export type ReaderState = { loaded: boolean; preferences: Preferences; progress: Record<string, ChapterProgress> };
 
 const INITIAL: ReaderState = { loaded: false, preferences: DEFAULT_PREFERENCES, progress: {} };
@@ -72,7 +72,7 @@ export function updatePreferences(update: (current: Preferences) => Preferences)
 
 export function saveChapterProgress(chapterKey: string, position: number, percent: number) {
   const previous = chapterProgressOf(state.progress, chapterKey);
-  setState({ ...state, progress: { ...state.progress, [chapterKey]: { ...previous, position, percent } } });
+  setState({ ...state, progress: { ...state.progress, [chapterKey]: { ...previous, position, percent, updatedAt: Date.now() } } });
   void send({ type: "progress", chapterKey, position, percent }, true);
 }
 

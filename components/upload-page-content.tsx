@@ -26,7 +26,7 @@ import { readJson } from "@/lib/read-json";
 type Mode = "project" | "volume" | "chapter" | "settings" | "delete" | "order" | "visibility" | "text" | "replace";
 type Chapter = { slug: string; title: string; sortOrder?: number; disabled?: boolean };
 type Volume = { slug: string; title: string; description?: string; disabled?: boolean; chapters?: Chapter[] };
-type Project = { slug: string; title: string; description?: string; universe?: string[]; coverVersion?: number; characterNames?: string[]; characterNotes?: { name: string; note: string }[]; status?: string; disabled?: boolean; aiGenerated?: boolean; originalWorkAuthor?: string; originalWorkLink?: string; originalWorkThroughChapter?: string; volumes: Volume[] };
+type Project = { slug: string; title: string; description?: string; universe?: string[]; coverVersion?: number; language?: string; linkedSlug?: string; characterNames?: string[]; characterNotes?: { name: string; note: string }[]; status?: string; disabled?: boolean; aiGenerated?: boolean; originalWorkAuthor?: string; originalWorkLink?: string; originalWorkThroughChapter?: string; volumes: Volume[] };
 // The picked file itself is kept; it is read and encoded only when it is sent, so a large queue uses little memory.
 // Parsed in the browser right after the file is picked (see previewDocx), so problems show before uploading.
 type DocxPreview =
@@ -126,10 +126,10 @@ function detectChapterTitle(content: string, fileName: string): string {
     const text = line.trim().replace(/^#+\s*/, "").replace(/^\*{1,2}|\*{1,2}$/g, "").trim();
     // Chapter / Ch / CH / c followed by a number (digits, or spelled out after "Chapter"), with or without a space, "-", "_" or ".".
     const heading = chapterHeadingOf(text);
-    if (heading) return "Chapter " + heading.number + (heading.title.trim() ? " — " + heading.title.trim() : "");
+    if (heading) return (heading.label ?? "Chapter") + " " + heading.number + (heading.title.trim() ? " — " + heading.title.trim() : "");
     // PROLOGUE, บทนำ, ตอนพิเศษ 2 … → "Prologue", "Special 2" (+ " — title").
     const special = specialHeadingOf(text);
-    if (special) return capitalize(special.word) + (special.number ? " " + special.number : "") + (special.title.trim() ? " — " + special.title.trim() : "");
+    if (special) return (special.thai ?? capitalize(special.word)) + (special.number ? " " + special.number : "") + (special.title.trim() ? " — " + special.title.trim() : "");
   }
   const fallback = fileName.replace(/\.(md|txt|html?)$/i, "").replace(/[_-]+/g, " ").trim();
   return fallback;
@@ -215,6 +215,8 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
   const [editCharacterNames, setEditCharacterNames] = useState("");
   // New cover as a resized data URL, "remove", or "" (unchanged).
   const [editCoverImage, setEditCoverImage] = useState("");
+  const [editLanguage, setEditLanguage] = useState("");
+  const [editLinkedSlug, setEditLinkedSlug] = useState("");
   const [editStatus, setEditStatus] = useState("To read");
   const [editCreditOriginalWork, setEditCreditOriginalWork] = useState(false);
   const [editAiGenerated, setEditAiGenerated] = useState(false);
@@ -300,6 +302,8 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
     setEditDescription(project.description ?? "");
     setEditUniverse(project.universe?.join(", ") ?? "");
     setEditCoverImage("");
+    setEditLanguage(project.language ?? "");
+    setEditLinkedSlug(project.linkedSlug ?? "");
     setEditCharacterNames(formatCharacterLines((project.characterNames ?? []).map(name => ({ name, note: project.characterNotes?.find(entry => entry.name === name)?.note ?? "" }))));
     setEditStatus(project.disabled ? "Disabled" : project.status ?? "To read");
     setEditAiGenerated(Boolean(project.aiGenerated));
@@ -577,6 +581,11 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
           <div><label className={label}>Project title</label><Input name="title" required maxLength={180} value={editTitle} onChange={e=>setEditTitle(e.target.value)} className={field} disabled={!selectedProjectSlug}/></div>
           <div><label className={label}>Description</label><Textarea name="description" required maxLength={2000} rows={5} value={editDescription} onChange={e=>setEditDescription(e.target.value)} className={field} disabled={!selectedProjectSlug}/></div>
           <div><label className={label}>Universe / fandoms</label><Input name="universe" value={editUniverse} onChange={e=>setEditUniverse(e.target.value)} className={field} placeholder="Comma-separated fandoms" disabled={!selectedProjectSlug}/></div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div><label className={label}>Language of this story</label><Select name="language" value={editLanguage} onChange={e=>setEditLanguage(e.target.value)} className={field} disabled={!selectedProjectSlug}><option value="">Not set</option><option value="en">English</option><option value="th">ไทย (Thai)</option></Select></div>
+            <div><label className={label}>Same story in another language</label><Select searchable name="linkedSlug" value={editLinkedSlug} onChange={e=>setEditLinkedSlug(e.target.value)} className={field} disabled={!selectedProjectSlug}><option value="">Not linked</option>{projects.filter(item=>item.slug!==selectedProjectSlug).map(item=><option key={item.slug} value={item.slug}>{item.title}{item.language?` (${item.language==="th"?"ไทย":"English"})`:""}</option>)}</Select></div>
+          </div>
+          <p className="-mt-2 text-xs text-zinc-500">Linking works both ways. Readers get a button to switch to the other version, which opens where they left off in it. The two versions can have different chapters; nothing is matched chapter by chapter.</p>
           <div><label className={label}>Cover image</label>
             <input type="hidden" name="coverImage" value={editCoverImage}/>
             <div className="mt-2 flex items-center gap-4">
