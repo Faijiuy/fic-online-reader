@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
 import { countWords } from "@/lib/word-count";
 import { saveVersions } from "@/lib/chapter-versions";
-import { capitalize, normalizeThaiText, paragraphsFromDocumentXml, type ParsedChapter, specialWord, splitDocxIntoChapters, splitDocxIntoVolumeGroups, volumeNumber } from "@/lib/docx-chapters";
+import { capitalize, dedicatedVolume, normalizeThaiText, paragraphsFromDocumentXml, type ParsedChapter, specialWord, splitDocxIntoChapters, splitDocxIntoVolumeGroups, volumeNumber } from "@/lib/docx-chapters";
 import { getProjectWithVolumes, getProjectsWithVolumes, getVolume } from "@/lib/content-store";
 
 export const runtime = "nodejs";
@@ -236,6 +236,19 @@ export async function POST(request: NextRequest) {
           }
           plans.push({ volume, create, chapters: group.chapters });
         }
+        // A prologue / epilogue goes to the story's own Prologue / Epilogue volume when there is one (dedicatedVolume),
+        // even if the DOCX has it under VOLUME I or the file name says V1.
+        for (const plan of [...plans]) {
+          for (const chapter of [...plan.chapters]) {
+            const home = dedicatedVolume(chapter.slug, project.volumes);
+            if (!home || home.slug === plan.volume.slug) continue;
+            plan.chapters.splice(plan.chapters.indexOf(chapter), 1);
+            let target = plans.find(other => other.volume.slug === home.slug);
+            if (!target) plans.push(target = { volume: home, create: false, chapters: [] });
+            target.chapters.push(chapter);
+          }
+        }
+        for (let i = plans.length - 1; i >= 0; i--) if (!plans[i].chapters.length) plans.splice(i, 1);
       }
 
       const replaceExisting = body.replaceExisting === true || body.replaceExisting === "true";
