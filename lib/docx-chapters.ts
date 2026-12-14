@@ -181,6 +181,19 @@ export function specialWord(value: string): string | null {
   const thai = THAI_SPECIAL_WORDS.find(([word]) => normalizeThaiText(value).includes(word));
   return thai ? thai[1] : null;
 }
+/**
+ * The volume set aside for a special section, if the story has one: a prologue chapter goes to the one volume whose
+ * slug or title starts with "prologue" (or บทนำ / ปฐมบท … for a Thai title), not to the volume the DOCX would put it in.
+ * None, or more than one, gives undefined.
+ */
+export function dedicatedVolume<V extends { slug: string; title: string }>(chapterSlug: string, volumes: V[]): V | undefined {
+  const word = chapterSlug.match(/^([a-z]+)(?:-\d+)?$/)?.[1];
+  if (!word || !(SPECIAL_WORDS.includes(word) || word === "special")) return undefined;
+  const thaiWords = THAI_SPECIAL_WORDS.filter(([, english]) => english === word).map(([thai]) => thai);
+  const matches = volumes.filter(volume => volume.slug.toLowerCase().startsWith(word) || volume.title.trim().toLowerCase().startsWith(word)
+    || thaiWords.some(thai => normalizeThaiText(volume.title).trim().startsWith(thai)));
+  return matches.length === 1 ? matches[0] : undefined;
+}
 export function capitalize(value: string) { return value.charAt(0).toUpperCase() + value.slice(1); }
 function makeChapter(open: OpenChapter): ParsedChapter {
   const wordNumber = open.wordNumber ? " " + open.wordNumber : "";

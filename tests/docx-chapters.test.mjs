@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { splitDocxIntoVolumeGroups, splitDocxIntoChapters } from "../lib/docx-chapters.ts";
+import { dedicatedVolume, splitDocxIntoVolumeGroups, splitDocxIntoChapters } from "../lib/docx-chapters.ts";
 
 const summary = groups => groups.map(g => ({ volume: g.volumeTitle, number: g.volumeNumber, chapters: g.chapters.map(c => c.slug) }));
 
@@ -323,4 +323,20 @@ test("Thai file names and titles give volume and chapter slugs", () => {
   assert.equal(thaiChapterSlug("บทที่ ๕ วันเกิด"), "chapter-5");
   assert.equal(thaiChapterSlug("ตอนพิเศษ 2"), "special-2");
   assert.equal(thaiChapterSlug("บทนำ"), "prologue");
+});
+
+// ---- prologue / epilogue go to the story's own volume for them ----
+const storyVolumes = [
+  { slug: "prologue-the-day-the-crown-prince-vanished", title: "Prologue — The Day the Crown Prince Vanished" },
+  { slug: "volume-1", title: "Volume I — The Forgotten Prince" },
+  { slug: "after", title: "บทส่งท้าย" }
+];
+test("dedicatedVolume finds the Prologue volume by slug or title, English or Thai", () => {
+  assert.equal(dedicatedVolume("prologue", storyVolumes)?.slug, "prologue-the-day-the-crown-prince-vanished");
+  assert.equal(dedicatedVolume("epilogue", storyVolumes)?.slug, "after");
+  assert.equal(dedicatedVolume("chapter-1", storyVolumes), undefined);
+  assert.equal(dedicatedVolume("interlude-2", storyVolumes), undefined);
+});
+test("dedicatedVolume gives up when two volumes could be meant", () => {
+  assert.equal(dedicatedVolume("prologue", [{ slug: "prologue", title: "Prologue" }, { slug: "prologue-2", title: "Prologue II" }]), undefined);
 });

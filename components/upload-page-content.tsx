@@ -14,7 +14,7 @@ import { formatCharacterLines, parseCharacterLines } from "@/lib/glossary";
 import { ChapterTextEditor } from "@/components/chapter-text-editor";
 import { FindReplacePanel } from "@/components/find-replace-panel";
 import { PROJECT_STATUSES } from "@/lib/project-status";
-import { capitalize, chapterHeadingOf, paragraphsFromDocumentXml, specialHeadingOf, specialWord, splitDocxIntoVolumeGroups, thaiChapterSlug, thaiDigits, thaiVolumeSlug, volumeNumber } from "@/lib/docx-chapters";
+import { capitalize, chapterHeadingOf, dedicatedVolume, paragraphsFromDocumentXml, specialHeadingOf, specialWord, splitDocxIntoVolumeGroups, thaiChapterSlug, thaiDigits, thaiVolumeSlug, volumeNumber } from "@/lib/docx-chapters";
 import { ChapterFilePicker, type DocxPreviewView } from "@/components/chapter-file-picker";
 import { documentXmlFromDocx } from "@/lib/docx-zip";
 import { romanizeThai } from "@/lib/thai-romanize";
@@ -29,10 +29,11 @@ type Volume = { slug: string; title: string; description?: string; disabled?: bo
 type Project = { slug: string; title: string; description?: string; universe?: string[]; coverVersion?: number; language?: string; linkedSlug?: string; characterNames?: string[]; characterNotes?: { name: string; note: string }[]; status?: string; disabled?: boolean; aiGenerated?: boolean; originalWorkAuthor?: string; originalWorkLink?: string; originalWorkThroughChapter?: string; volumes: Volume[] };
 // The picked file itself is kept; it is read and encoded only when it is sent, so a large queue uses little memory.
 // Parsed in the browser right after the file is picked (see previewDocx), so problems show before uploading.
+type DocxPreviewChapter = { slug: string; title: string; words: number };
 type DocxPreview =
   | { status: "reading" }
   | { status: "error"; message: string }
-  | { status: "ready"; groups: { volumeTitle: string; volumeNumber: number | null; chapters: { slug: string; title: string; words: number }[] }[] };
+  | { status: "ready"; groups: { volumeTitle: string; volumeNumber: number | null; chapters: DocxPreviewChapter[] }[] };
 type DocxFile = { name: string; size: number; file: File; preview?: DocxPreview };
 
 // Covers are shrunk in the browser (at most 800 × 1200, JPEG) so uploads stay small and pages load fast.
@@ -71,7 +72,8 @@ function docxPreviewView(preview: DocxPreview | undefined, fileName: string, pro
   const fileNumber = volumeNumber(fileName);
   const fileWord = fileNumber === null ? specialWord(fileName) : null;
   let total = 0, words = 0, existing = 0, missingVolume = false;
-  const volumes = preview.groups.map(group => {
+  type Part = { target: Volume | undefined; title: string; note?: string; chapters: DocxPreviewChapter[] };
+  const parts: Part[] = preview.groups.map(group => {
     const number = group.volumeNumber ?? fileNumber;
     const target = number !== null ? byNumber(number)
       : fileWord && !fallbackSlug ? project?.volumes.find(volume => volume.slug.includes(fileWord) || volume.title.toLowerCase().includes(fileWord))
@@ -79,8 +81,22 @@ function docxPreviewView(preview: DocxPreview | undefined, fileName: string, pro
     const title = target?.title ?? (group.volumeTitle || (number !== null ? "Volume " + number : fileWord ? capitalize(fileWord) : "No volume selected"));
     const note = target ? undefined : number !== null || fileWord ? (createMissing ? "new volume" : "volume does not exist") : "choose a fallback volume";
     if (!target && !(createMissing && (number !== null || fileWord))) missingVolume = true;
+    return { target, title, note, chapters: group.chapters };
+  });
+  // A prologue / epilogue goes to the story's own Prologue / Epilogue volume, as the server does (dedicatedVolume).
+  for (const part of [...parts]) {
+    for (const chapter of [...part.chapters]) {
+      const home = project ? dedicatedVolume(chapter.slug, project.volumes) : undefined;
+      if (!home || home === part.target) continue;
+      part.chapters = part.chapters.filter(entry => entry !== chapter);
+      let into = parts.find(other => other.target === home);
+      if (!into) parts.push(into = { target: home, title: home.title, chapters: [] });
+      into.chapters.push(chapter);
+    }
+  }
+  const volumes = parts.filter(part => part.chapters.length).map(({ target, title, note, chapters: list }) => {
     const known = new Set((target?.chapters ?? []).map(chapter => chapter.slug));
-    const chapters = group.chapters.map(chapter => {
+    const chapters = list.map(chapter => {
       total++; words += chapter.words;
       const exists = known.has(chapter.slug);
       if (exists) existing++;
