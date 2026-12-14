@@ -21,13 +21,14 @@ export async function GET() {
     const col = await collection();
     const preferences = await col.findOne({ _id: PREFERENCES_ID });
     const records = await col.find({ kind: "progress" }).toArray();
-    const progress: Record<string, { position: number; percent: number; bookmark: boolean }> = {};
+    const progress: Record<string, { position: number; percent: number; bookmark: boolean; updatedAt: number }> = {};
     for (const record of records) {
       if (typeof record.chapterKey !== "string") continue;
       progress[record.chapterKey] = {
         position: Number(record.position) || 0,
         percent: Number(record.percent) || 0,
-        bookmark: record.bookmark === true
+        bookmark: record.bookmark === true,
+        updatedAt: record.updatedAt ? new Date(record.updatedAt).getTime() : 0
       };
     }
     return json({ preferences: preferences ? sanitizePreferences(preferences.value) : DEFAULT_PREFERENCES, progress });

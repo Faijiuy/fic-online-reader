@@ -11,6 +11,9 @@ import { Badge } from "@/components/ui/badge";
 import { OriginalWorkDisclaimer } from "@/components/original-work-disclaimer";
 import { FavoriteButton } from "@/components/favorite-button";
 import { ShelfButton } from "@/components/shelf-button";
+import { LanguageSwitch } from "@/components/language-switch";
+import { getDatabase } from "@/lib/mongodb";
+import { getLinkedProject } from "@/lib/linked-project";
 import { MarkProjectCompleteButton } from "@/components/mark-project-complete-button";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +25,8 @@ export default async function ProjectPage({ params }: { params: { slug: string }
   const slug = params.slug.replace(/[^a-z0-9-]/gi, "");
   const raw = await readContentResource(`content/projects/${slug}/project.json`);
   if (!raw) notFound();
-  const project = JSON.parse(raw) as Project;
+  const project = JSON.parse(raw) as Project & { linkedSlug?: string };
+  const linked = await getDatabase().then(db => getLinkedProject(db, project.linkedSlug)).catch(() => null);
   const published = project.volumes.reduce((total, volume) => total + volume.chapters.filter(chapter => chapter.published).length, 0);
   const words = project.volumes.reduce((total, volume) => total + volume.chapters.filter(chapter => chapter.published).reduce((sum, chapter) => sum + (chapter.wordCount ?? 0), 0), 0);
   const firstVolume = project.volumes.find(volume => volume.chapters.some(chapter => chapter.published));
@@ -53,6 +57,7 @@ export default async function ProjectPage({ params }: { params: { slug: string }
         <div className="detail-actions">
           <FavoriteButton slug={slug} className="h-11 w-11 border border-[var(--app-border)]"/>
           <ShelfButton slug={slug}/>
+          {linked && <LanguageSwitch linked={linked}/>}
           <MarkProjectCompleteButton slug={slug} initialStatus={project.status}/>
           {firstVolume && firstChapter && <Button asChild size="lg"><Link href={`/read/${slug}/${firstVolume.slug}/${firstChapter.slug}`}><BookOpen size={16}/> Start reading</Link></Button>}
           <Button asChild variant="outline" size="lg"><Link href={`/upload?mode=settings&project=${encodeURIComponent(slug)}`}><Settings2 size={16}/> Edit story</Link></Button>

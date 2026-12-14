@@ -2,12 +2,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import ReaderView from "@/components/reader-view";
+import { getDatabase } from "@/lib/mongodb";
+import { getLinkedProject } from "@/lib/linked-project";
 import { readContentResource } from "@/lib/content-reader";
 
 export const dynamic = "force-dynamic";
 type Chapter = { slug: string; title: string; wordCount?: number; published?: boolean; disabled?: boolean; authorNotes?: string; tags?: string[] };
 type Volume = { slug: string; title: string; disabled?: boolean; chapters: Chapter[] };
-type Project = { title: string; volumes: Volume[]; characterNames?: string[]; characterNotes?: { name: string; note: string }[] };
+type Project = { title: string; linkedSlug?: string; volumes: Volume[]; characterNames?: string[]; characterNotes?: { name: string; note: string }[] };
 
 export default async function Reader({ params }: { params: { project: string; volume: string; chapter: string } }) {
   const clean = (value: string) => value.replace(/[^a-z0-9-]/gi, "");
@@ -20,6 +22,7 @@ export default async function Reader({ params }: { params: { project: string; vo
   ]);
   if (!meta || !markdown) notFound();
   const project = JSON.parse(meta) as Project;
+  const linked = await getDatabase().then(db => getLinkedProject(db, project.linkedSlug)).catch(() => null);
   const volume = project.volumes.find(item => item.slug === volumeSlug);
   const chapter = volume?.chapters.find(item => item.slug === chapterSlug && item.published);
   if (!volume || !chapter) notFound();
@@ -54,6 +57,7 @@ export default async function Reader({ params }: { params: { project: string; vo
       projectTitle={project.title}
       characterNames={project.characterNames ?? []}
       characterNotes={project.characterNotes ?? []}
+      linked={linked}
       volumeTitle={volume.title}
       chapterTitle={chapter.title}
       chapterNumber={chapterNumber}

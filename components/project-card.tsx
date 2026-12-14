@@ -10,9 +10,9 @@ import { StoryCover } from "@/components/story-cover";
 import { statusPillClass } from "@/lib/project-status";
 import { FavoriteButton } from "@/components/favorite-button";
 
-type Props = { slug: string; title: string; description?: string; status?: string; disabled?: boolean; aiGenerated?: boolean; originalWorkAuthor?: string; originalWorkLink?: string; originalWorkThroughChapter?: string; universe?: string[]; volumeCount?: number; chapterCount?: number; readingStatus?: "not-started" | "reading" | "finished"; readChapters?: number; newChapters?: number; coverVersion?: number };
+type Props = { slug: string; title: string; description?: string; status?: string; disabled?: boolean; aiGenerated?: boolean; originalWorkAuthor?: string; originalWorkLink?: string; originalWorkThroughChapter?: string; universe?: string[]; volumeCount?: number; chapterCount?: number; readingStatus?: "not-started" | "reading" | "finished"; readChapters?: number; newChapters?: number; coverVersion?: number; language?: string; linkedSlug?: string };
 
-export function ProjectCard({ slug, title, description, status, disabled = false, aiGenerated = false, originalWorkAuthor, universe = [], volumeCount, chapterCount, readingStatus, readChapters = 0, newChapters = 0, coverVersion }: Props) {
+export function ProjectCard({ slug, title, description, status, disabled = false, aiGenerated = false, originalWorkAuthor, universe = [], volumeCount, chapterCount, readingStatus, readChapters = 0, newChapters = 0, coverVersion, language, linkedSlug }: Props) {
   const [expanded, setExpanded] = useState(false);
   const hasDescription = Boolean(description?.trim());
 
@@ -27,6 +27,7 @@ export function ProjectCard({ slug, title, description, status, disabled = false
       {(volumeCount !== undefined || chapterCount !== undefined) && <p className="project-card-counts" aria-label={`${volumeCount ?? 0} ${volumeCount === 1 ? "volume" : "volumes"}, ${chapterCount ?? 0} ${chapterCount === 1 ? "chapter" : "chapters"}`}>
         <span><Layers3 size={13} aria-hidden="true"/>{(volumeCount ?? 0).toLocaleString()} {volumeCount === 1 ? "volume" : "volumes"}</span>
         <span><FileText size={13} aria-hidden="true"/>{(chapterCount ?? 0).toLocaleString()} {chapterCount === 1 ? "chapter" : "chapters"}</span>
+        {(language || linkedSlug) && <span className="project-card-language" title={linkedSlug ? "Also in another language" : undefined}>{language === "th" ? "ไทย" : language === "en" ? "EN" : ""}{linkedSlug ? (language ? " · " : "") + (language === "th" ? "EN" : language === "en" ? "ไทย" : "2 languages") : ""}</span>}
         {newChapters > 0 && <span className="project-card-new" title={`${newChapters} ${newChapters === 1 ? "chapter was" : "chapters were"} added since you last read this story`}>{newChapters} new</span>}
       </p>}
       {readingStatus && readingStatus !== "not-started" && <p className={"project-card-reading is-" + readingStatus}>{readingStatus === "finished" ? <><CheckCircle2 size={13} aria-hidden="true"/>Finished</> : <>Reading · {readChapters}/{chapterCount ?? 0} chapters read</>}</p>}

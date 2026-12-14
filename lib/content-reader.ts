@@ -35,7 +35,7 @@ export async function readContentResource(filePath: string): Promise<string | nu
 
   if (filePath === "content/projects.json" || filePath === "content/library-projects.json") {
     const includeDisabled = filePath === "content/library-projects.json";
-    const projects = await db.collection("projects").find(includeDisabled ? {} : { disabled: { $ne: true } }, { projection: { slug: 1, title: 1, description: 1, universe: 1, status: 1, aiGenerated: 1, originalWorkAuthor: 1, originalWorkLink: 1, originalWorkThroughChapter: 1, createdAt: 1, disabled: 1, coverVersion: 1 } }).sort({ _id: 1 }).toArray();
+    const projects = await db.collection("projects").find(includeDisabled ? {} : { disabled: { $ne: true } }, { projection: { slug: 1, title: 1, description: 1, universe: 1, status: 1, aiGenerated: 1, originalWorkAuthor: 1, originalWorkLink: 1, originalWorkThroughChapter: 1, createdAt: 1, disabled: 1, coverVersion: 1, language: 1, linkedSlug: 1 } }).sort({ _id: 1 }).toArray();
     const counts = await countVisibleContent(db, projects.map(project => project._id));
     // Reading status and "new chapters" are extras: the library still loads if they cannot be worked out.
     const reading = await readingInfo(db, projects as any).catch(() => new Map());
