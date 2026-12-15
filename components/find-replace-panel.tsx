@@ -32,14 +32,15 @@ export function FindReplacePanel({ projects, secret, onOpenInEditor }: { project
   const [open, setOpen] = useState<Set<string>>(new Set());
   // Whole paragraphs around matches, loaded when a row is expanded.
   const [paragraphs, setParagraphs] = useState<Map<string, { before: string; text: string; after: string } | "loading">>(new Map());
-  const [busy, setBusy] = useState(false);
+  const [task, setTask] = useState<"find" | "replace" | null>(null);
+  const busy = task !== null;
   const ready = Boolean(secret && projectSlug && find.trim());
   const selectedCount = preview ? preview.total - excluded.size : 0;
   const url = `/api/projects/${encodeURIComponent(projectSlug)}/find-replace`;
   const headers = { "Content-Type": "application/json", "x-upload-secret": secret };
 
   async function findMatches() {
-    setBusy(true);
+    setTask("find");
     try {
       const response = await fetch(url, { method: "POST", headers, body: JSON.stringify({ find, replace, matchCase, wholeWord }) });
       const data = await readJson(response);
@@ -47,9 +48,9 @@ export function FindReplacePanel({ projects, secret, onOpenInEditor }: { project
       setPreview({ total: data.total, chapters: data.chapters, find, skipped: data.skipped });
       setExcluded(new Set());
       setParagraphs(new Map());
-      setOpen(new Set(data.chapters?.[0] ? [data.chapters[0].chapterId] : []));
+      setOpen(new Set((data.chapters ?? []).map((chapter: { chapterId: string }) => chapter.chapterId)));
     } catch (error) { toast.error(error instanceof Error ? error.message : "Find & replace failed."); }
-    finally { setBusy(false); }
+    finally { setTask(null); }
   }
 
   async function replaceSelected() {
@@ -57,14 +58,14 @@ export function FindReplacePanel({ projects, secret, onOpenInEditor }: { project
     const selections = preview.chapters.map(chapter => ({ chapterId: chapter.chapterId, stamp: chapter.stamp, indexes: chapter.matches.filter(match => !excluded.has(keyOf(chapter.chapterId, match.index))).map(match => match.index) })).filter(item => item.indexes.length);
     const ok = await confirmDialog({ title: `Replace ${selectedCount} ${selectedCount === 1 ? "match" : "matches"}?`, message: `“${preview.find}” becomes “${replace || "(deleted)"}” in ${selections.length} ${selections.length === 1 ? "chapter" : "chapters"}${excluded.size ? `; ${excluded.size} unticked ${excluded.size === 1 ? "match stays" : "matches stay"} as ${excluded.size === 1 ? "it is" : "they are"}` : ""}. Each chapter's previous text is kept in its version history.`, confirmLabel: "Replace" });
     if (!ok) return;
-    setBusy(true);
+    setTask("replace");
     try {
       const response = await fetch(url, { method: "POST", headers, body: JSON.stringify({ find: preview.find, replace, matchCase, wholeWord, apply: true, selections }) });
       const data = await readJson(response);
       if (!response.ok) throw new Error(data.error || "Find & replace failed.");
       (data.changedSince?.length ? toast.info : toast.success)(data.message || "Replaced.");
-    } catch (error) { toast.error(error instanceof Error ? error.message : "Find & replace failed."); setBusy(false); return; }
-    setBusy(false);
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Find & replace failed."); setTask(null); return; }
+    setTask(null);
     await findMatches(); // what is left (the unticked ones)
   }
 
@@ -101,7 +102,7 @@ export function FindReplacePanel({ projects, secret, onOpenInEditor }: { project
       <label className="flex items-center gap-2 text-sm text-[var(--app-fg)]"><Checkbox checked={matchCase} onChange={e => { setMatchCase(e.target.checked); setPreview(null); }}/>Match upper / lower case (English)</label>
     </div>
     <div className="flex flex-wrap gap-2">
-      <Button type="button" variant="outline" disabled={busy || !ready} onClick={() => void findMatches()}><Search size={15}/> Find matches</Button>
+      <Button type="button" variant="outline" disabled={busy || !ready} onClick={() => void findMatches()}>{task === "find" ? <LoaderCircle size={15} className="animate-spin"/> : <Search size={15}/>} {task === "find" ? "Finding…" : "Find matches"}</Button>
     </div>
     {preview && (preview.total ? <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -145,7 +146,7 @@ export function FindReplacePanel({ projects, secret, onOpenInEditor }: { project
         </li>;
       })}</ul>
       <div className="sticky bottom-3 z-10 flex justify-end">
-        <Button type="button" className="shadow-lg" disabled={busy || !selectedCount || preview.find !== find} onClick={() => void replaceSelected()}><Replace size={15}/> Replace selected ({selectedCount})</Button>
+        <Button type="button" className="shadow-lg" disabled={busy || !selectedCount || preview.find !== find} onClick={() => void replaceSelected()}>{task === "replace" ? <LoaderCircle size={15} className="animate-spin"/> : <Replace size={15}/>} {task === "replace" ? "Saving…" : `Replace selected (${selectedCount})`}</Button>
       </div>
     </div> : <div className="space-y-2"><p className="text-xs text-[var(--app-muted)]">No chapters contain “{preview.find}”{preview.skipped && (preview.skipped.insideWord || preview.skipped.splitsLetter) ? " as a whole word" : ""}.</p><SkippedNote skipped={preview.skipped}/></div>)}
   </div>;
