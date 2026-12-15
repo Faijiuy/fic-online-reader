@@ -1537,3 +1537,5 @@ html:not([data-theme="dark"]) .nav-drawer-link.active::before { content: ""; pos
 .find-review-row[data-off] .find-review-text { opacity: .7; }
 html[data-theme="dark"] .find-review-text del { color: #fca5a5; }
 html[data-theme="dark"] .find-review-text ins { color: #86efac; }
+.find-review-number { flex: none; min-width: 2.4em; margin-top: 2px; padding: 0 5px; border-radius: 999px; background: var(--app-soft); color: var(--app-muted); font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
+.find-review-match[aria-expanded="true"] .find-review-number { color: var(--app-accent); }
