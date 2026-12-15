@@ -103,10 +103,10 @@ test("ordinary body paragraphs with line breaks are left untouched", () => {
 });
 
 // ---- text extraction from word/document.xml (line breaks and tabs between text pieces must survive) ----
-import { paragraphsFromDocumentXml } from "../lib/docx-chapters.ts";
+import { paragraphsFromDocumentXml, plainText } from "../lib/docx-chapters.ts";
 const para = inner => "<w:p><w:pPr><w:jc w:val=\"center\"/></w:pPr><w:r><w:rPr><w:b/></w:rPr>" + inner + "</w:r></w:p>";
 test("a line break between two <w:t> pieces becomes a newline (not glued together)", () => {
-  assert.deepEqual(paragraphsFromDocumentXml(para("<w:t>CHAPTER 07</w:t><w:br/><w:t>A FACE FROM NOWHERE</w:t>")), ["CHAPTER 07\nA FACE FROM NOWHERE"]);
+  assert.deepEqual(paragraphsFromDocumentXml(para("<w:t>CHAPTER 07</w:t><w:br/><w:t>A FACE FROM NOWHERE</w:t>")).map(plainText), ["CHAPTER 07\nA FACE FROM NOWHERE"]);
 });
 test("a line break between separate runs becomes a newline", () => {
   assert.deepEqual(paragraphsFromDocumentXml("<w:p><w:r><w:t>CHAPTER 7</w:t></w:r><w:r><w:br/></w:r><w:r><w:t>THE TITLE</w:t></w:r></w:p>"), ["CHAPTER 7\nTHE TITLE"]);
@@ -349,4 +349,24 @@ test("Thai heading takes an English Title Case line below it as the title", () =
 test("English heading still does not take a mixed-case first sentence as the title", () => {
   const chapters = splitDocxIntoChapters(["CHAPTER 1", "Rain Fell Hard", "More text."]);
   assert.equal(chapters[0].displayTitle, "Chapter 1");
+});
+
+// ---- bold / italic / underline ----
+const run = (text, props = "") => `<w:r>${props ? `<w:rPr>${props}</w:rPr>` : ""}<w:t xml:space="preserve">${text}</w:t></w:r>`;
+const doc = (...paragraphs) => paragraphs.map(inner => `<w:p>${inner}</w:p>`).join("");
+test("bold, italic and underline runs become <b>, <i>, <u> in the chapter text", () => {
+  const xml = doc(run("CHAPTER 1 — Start"), run("Plain "), run("bold", "<w:b/>") + run(" and ") + run("italic", "<w:i/>") + run(" and ") + run("under", "<w:u w:val=\"single\"/>") + run(" end."));
+  const [chapter] = splitDocxIntoChapters(paragraphsFromDocumentXml(xml));
+  assert.equal(chapter.markdown, "# Chapter 1 — Start\n\nPlain\n\n<b>bold</b> and <i>italic</i> and <u>under</u> end.\n");
+});
+test("formatting: switched-off values, Thai (complex script) bold, joined runs, spaces kept outside", () => {
+  const xml = doc(run("บทที่ 1 — ทดสอบ"), run("ไม่หนา", "<w:b w:val=\"0\"/>") + run("หนา ", "<w:bCs/>") + run("มาก", "<w:bCs/>") + run("ไม่ขีด", "<w:u w:val=\"none\"/>"));
+  const [chapter] = splitDocxIntoChapters(paragraphsFromDocumentXml(xml));
+  assert.equal(chapter.markdown, "# บทที่ 1 — ทดสอบ\n\nไม่หนา<b>หนา มาก</b>ไม่ขีด\n");
+});
+test("a bold heading is still a heading, and its title is saved without formatting", () => {
+  const xml = doc(run("CHAPTER 2", "<w:b/>"), run("THE TITLE", "<w:b/><w:i/>"), run("Text."));
+  const [chapter] = splitDocxIntoChapters(paragraphsFromDocumentXml(xml));
+  assert.equal(chapter.displayTitle, "Chapter 2 — THE TITLE");
+  assert.equal(chapter.markdown, "# Chapter 2 — THE TITLE\n\nText.\n");
 });

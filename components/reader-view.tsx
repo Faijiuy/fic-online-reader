@@ -23,6 +23,7 @@ import { countWords } from "@/lib/word-count";
 import { withoutRepeatedTitle } from "@/lib/chapter-text";
 import { rangeForHighlight, rangeForSearch, selectionInside, useHighlights, type Highlight as SavedHighlight } from "@/hooks/use-highlights";
 import { keepThaiNamesTogether } from "@/lib/thai-line-breaks";
+import { remarkInlineFormatting } from "@/lib/inline-formatting";
 
 // A chapter written in Thai is marked lang="th": the browser then uses Thai line-breaking rules (see globals.css).
 const THAI_TEXT = /[\u0E00-\u0E7F]/;
@@ -517,7 +518,7 @@ export default function ReaderView(props: Props) {
       event.preventDefault();
       event.clipboardData.setData("text/plain", selected.replaceAll("\u2060", ""));
     }}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={rehypePlugins} components={markdownComponents}>{displayMarkdown}</ReactMarkdown>
+      <ReactMarkdown remarkPlugins={[remarkGfm, remarkInlineFormatting]} rehypePlugins={rehypePlugins} components={markdownComponents}>{displayMarkdown}</ReactMarkdown>
     </article>
     {authorNotes && <Accordion type="single" collapsible className="reader-author-note reader-author-note-bottom"><AccordionItem value="author-note"><AccordionTrigger className="reader-author-note-trigger">Author’s note · End of chapter</AccordionTrigger><AccordionContent className="reader-author-note-content">{authorNotes}</AccordionContent></AccordionItem></Accordion>}
     {glossaryPopup && <div className="reader-glossary-popup" role="dialog" aria-label={glossaryPopup.name} style={{ top: glossaryPopup.top, left: glossaryPopup.left }}>

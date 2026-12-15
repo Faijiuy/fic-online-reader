@@ -3,6 +3,7 @@
 // On-device translation with the browser's built-in Translator API (desktop Chrome 138+).
 // Nothing is sent to a server and nothing is saved: a translated chapter is kept in memory for this tab only.
 import { joinMarkdownBlocks, splitBlockLines, splitMarkdownBlocks } from "@/lib/markdown-blocks";
+import { stripInlineTags } from "@/lib/inline-formatting";
 
 type Availability = "unavailable" | "downloadable" | "downloading" | "available";
 type Monitor = { addEventListener(type: "downloadprogress", listener: (event: { loaded: number }) => void): void };
@@ -112,7 +113,7 @@ export async function translateMarkdown(markdown: string, translator: Translator
     const translated: string[] = [];
     for (const line of lines) {
       signal.throwIfAborted();
-      translated.push(line.prefix + (HAS_LETTER.test(line.body) ? await translator.translate(line.body, { signal }) : line.body));
+      translated.push(line.prefix + (HAS_LETTER.test(line.body) ? await translator.translate(stripInlineTags(line.body), { signal }) : line.body));
     }
     output[index] = translated.join("\n");
     done++;

@@ -6,10 +6,58 @@ function decodeXml(value: string): string {
 // often sits between two text pieces of the same run (<w:t>CHAPTER 07</w:t><w:br/><w:t>TITLE</w:t>); keeping only the
 // <w:t> contents would glue the pieces together ("CHAPTER 07TITLE").
 const DOCX_TOKEN = /<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>|<w:tab\s*\/>|<w:br(?:\s[^>]*)?\/>|<w:cr\s*\/>/g;
+const tokenText = (xml: string) => [...xml.matchAll(DOCX_TOKEN)].map(token => token[1] !== undefined ? decodeXml(token[1]) : token[0].startsWith("<w:tab") ? "\t" : "\n").join("");
+
+// ---- bold / italic / underline ----
+// Formatting set on a run (<w:r><w:rPr><w:b/>…) is kept while the file is parsed as invisible private-use marks, so the
+// heading rules still see plain text (see plainText). makeChapter turns the marks into <b>, <i>, <u> tags in the chapter
+// text (see lib/inline-formatting.ts); titles are always plain.
+type RunFormat = { b: boolean; i: boolean; u: boolean };
+const MARK_OPEN = { b: "\uE000", i: "\uE002", u: "\uE004" } as const;
+const MARK_CLOSE = { b: "\uE001", i: "\uE003", u: "\uE005" } as const;
+const MARK_HTML: Record<string, string> = { "\uE000": "<b>", "\uE001": "</b>", "\uE002": "<i>", "\uE003": "</i>", "\uE004": "<u>", "\uE005": "</u>" };
+const MARKS = /[\uE000-\uE005]/g;
+/** Paragraph text without formatting marks. */
+export const plainText = (value: string) => value.replace(MARKS, "");
+const marksToHtml = (value: string) => value.replace(MARKS, mark => MARK_HTML[mark]);
+
+function runFormat(run: string): RunFormat {
+  const properties = run.match(/<w:rPr>([\s\S]*?)<\/w:rPr>/)?.[1] ?? "";
+  // <w:b/> is on, <w:b w:val="0"/> (or false/off/none) is off. bCs / iCs are the same for Thai (complex script) text.
+  const on = (tag: string) => {
+    const match = properties.match(new RegExp("<w:" + tag + "(\\s[^>]*)?\\/>"));
+    return Boolean(match) && !/^(?:0|false|off|none)$/i.test(match![1]?.match(/w:val="([^"]*)"/)?.[1] ?? "");
+  };
+  return { b: on("b") || on("bCs"), i: on("i") || on("iCs"), u: on("u") };
+}
+
+// Wraps one line of same-format text in marks; spaces stay outside, so "<b>word </b>" never happens.
+function withMarks(text: string, format: RunFormat): string {
+  const match = text.match(/^(\s*)([\s\S]*?)(\s*)$/)!;
+  if (!match[2]) return text;
+  const keys = (["b", "i", "u"] as const).filter(key => format[key]);
+  return match[1] + keys.map(key => MARK_OPEN[key]).join("") + match[2] + keys.reverse().map(key => MARK_CLOSE[key]).join("") + match[3];
+}
+
+function paragraphText(inner: string): string {
+  const runs = [...inner.matchAll(/<w:r(?:\s[^>]*)?>([\s\S]*?)<\/w:r>/g)];
+  if (!runs.length) return tokenText(inner);
+  // Neighbouring runs with the same format are joined first (Word splits text into many runs).
+  const pieces: { text: string; format: RunFormat }[] = [];
+  for (const run of runs) {
+    const text = tokenText(run[1]);
+    if (!text) continue;
+    const format = runFormat(run[1]);
+    const last = pieces[pieces.length - 1];
+    if (last && last.format.b === format.b && last.format.i === format.i && last.format.u === format.u) last.text += text;
+    else pieces.push({ text, format });
+  }
+  // Marks never span a line break, so a heading block split into lines (expandHeadingLines) keeps each line whole.
+  return pieces.map(piece => piece.text.split("\n").map(line => withMarks(line, piece.format)).join("\n")).join("");
+}
+
 export function paragraphsFromDocumentXml(xml: string): string[] {
-  return [...xml.matchAll(/<w:p(?:\s[^>]*)?>([\s\S]*?)<\/w:p>/g)].map(match =>
-    normalizeThaiText([...match[1].matchAll(DOCX_TOKEN)].map(token => token[1] !== undefined ? decodeXml(token[1]) : token[0].startsWith("<w:tab") ? "\t" : "\n").join("")).trim()
-  );
+  return [...xml.matchAll(/<w:p(?:\s[^>]*)?>([\s\S]*?)<\/w:p>/g)].map(match => normalizeThaiText(paragraphText(match[1])).trim());
 }
 
 // ---- Thai ----
@@ -135,6 +183,7 @@ export function parseNumberWords(text: string): number | null {
 // With the full word "Chapter" the number may also be spelled out (Chapter Ten, Chapter Twenty-One).
 const CHAPTER_HEADING = new RegExp("^\\s*(?:CHAPTER|CH|C)\\.?[\\s_-]*(\\d+|" + NUMBER_WORDS + ")\\s*(?:[—–:._-]\\s*(.*))?\\s*$", "i");
 export function chapterHeadingOf(paragraph: string): { number: number; title: string; label?: string } | null {
+  paragraph = plainText(paragraph);
   const thai = thaiChapterHeadingOf(paragraph);
   if (thai) return thai;
   const match = paragraph.match(CHAPTER_HEADING);
@@ -146,6 +195,7 @@ export function chapterHeadingOf(paragraph: string): { number: number; title: st
 }
 const VOLUME_HEADING = new RegExp("^\\s*(?:VOLUME|VOL|V(?=[\\s._\\d-]))\\.?[\\s_-]*([0-9]+|" + NUMBER_WORDS + "|[IVXLCDM]+)\\s*(?:[—–:._-]\\s*(.*))?\\s*$", "i");
 export function volumeHeadingOf(paragraph: string): { number: number; label: string; title: string; prefix?: string } | null {
+  paragraph = plainText(paragraph);
   const thai = thaiVolumeHeadingOf(paragraph);
   if (thai) return thai;
   const match = paragraph.match(VOLUME_HEADING);
@@ -164,7 +214,7 @@ function titleCaseLine(text: string) {
 }
 // `titleCase`: also accept a Title Case English line (only used after a Thai heading).
 function standaloneTitle(value: string, titleCase = false) {
-  const text = value.trim();
+  const text = plainText(value).trim();
   if (!text || text.length > 180 || /[.!?]$/.test(text) || /^(?:CHAPTER|CH|C|VOLUME|VOL|V)\.?[\s_-]*\d+/i.test(text) || chapterHeadingOf(text) !== null || volumeHeadingOf(text) !== null) return false;
   if (specialHeadingOf(text) !== null) return false;
   if (/[\u0E00-\u0E7F]/.test(text)) return thaiTitleLine(text);
@@ -176,6 +226,7 @@ const SPECIAL_WORDS = ["prologue", "epilogue", "interlude", "intermission", "aft
 const SPECIAL_HEADING = new RegExp("^\\s*(" + SPECIAL_WORDS.join("|") + ")\\s*(?:[—–:-]\\s*(.*))?\\s*$", "i");
 /** PROLOGUE / Epilogue: title, or a Thai section name (บทนำ, บทส่งท้าย, ตอนพิเศษ 2 …). `number` numbers repeated sections. */
 export function specialHeadingOf(paragraph: string): { word: string; number: number | null; title: string; thai?: string } | null {
+  paragraph = plainText(paragraph);
   const english = paragraph.match(SPECIAL_HEADING);
   if (english) return { word: english[1].toLowerCase(), number: null, title: english[2] ?? "" };
   return thaiSpecialHeadingOf(paragraph);
@@ -209,7 +260,7 @@ function makeChapter(open: OpenChapter): ParsedChapter {
   const base = open.number !== null ? (open.label ?? "Chapter") + " " + open.number : (open.thaiWord ?? capitalize(open.word ?? "chapter")) + wordNumber;
   const displayTitle = base + (open.title ? " — " + open.title : "");
   const slug = open.number !== null ? "chapter-" + open.number : (open.word ?? "chapter") + (open.wordNumber ? "-" + open.wordNumber : "");
-  return { number: open.number, slug, title: open.title, displayTitle, markdown: "# " + displayTitle + "\n\n" + open.paragraphs.join("\n\n") + "\n" };
+  return { number: open.number, slug, title: open.title, displayTitle, markdown: "# " + displayTitle + "\n\n" + open.paragraphs.map(marksToHtml).join("\n\n") + "\n" };
 }
 // A file with no headings at all, named after a special section (e.g. COTN_Epilogue.docx), is one chapter.
 function wholeFileChapter(paragraphs: string[], fileName: string): ParsedChapter | null {
@@ -244,7 +295,7 @@ function parseChapterParagraphs(paragraphs: string[], onChapter: (chapter: Parse
       // After a Thai heading ("บทที่ 1"), an English line in Title Case ("Two Households") is the chapter's title too:
       // the story text is Thai, so such a line is not the first sentence.
       const thaiHeading = /[\u0E00-\u0E7F]/.test(paragraph);
-      if (!title && next && (standaloneTitle(next) || (thaiHeading && standaloneTitle(next, true)))) title = paragraphs[++i].trim();
+      if (!title && next && (standaloneTitle(next) || (thaiHeading && standaloneTitle(next, true)))) title = plainText(paragraphs[++i]).trim();
       current = numbered ? { number: numbered.number, label: numbered.label, title, paragraphs: [] } : { number: null, word: special!.word, thaiWord: special!.thai, wordNumber: special!.number, title, paragraphs: [] };
     } else if (current && paragraph) current.paragraphs.push(paragraph);
   }
@@ -305,13 +356,13 @@ export function volumeNumber(value: string): number | null {
 // Some files repeat a header block ("BOOK TITLE" + "VOLUME II — ...") before every chapter. When an identical
 // volume heading comes back after a chapter, the book-title line right above it is header, not chapter content.
 function withoutRepeatedHeaderTitles(paragraphs: string[]): string[] {
-  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const same = (a: string, b: string) => plainText(a).trim().toLowerCase() === plainText(b).trim().toLowerCase();
   const previousText = (index: number) => { let i = index - 1; while (i >= 0 && !paragraphs[i].trim()) i--; return i; };
   const firstSeen = new Map<string, number>();
   const dropped = new Set<number>();
   paragraphs.forEach((paragraph, index) => {
     if (volumeHeadingOf(paragraph) === null) return;
-    const key = paragraph.trim().toLowerCase();
+    const key = plainText(paragraph).trim().toLowerCase();
     const first = firstSeen.get(key);
     if (first === undefined) { firstSeen.set(key, index); return; }
     const title = previousText(index), firstTitle = previousText(first);
