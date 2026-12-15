@@ -1383,3 +1383,56 @@ main .search-field input { width: 100%; height: 48px; padding: 0 14px 0 42px; bo
 .language-switch small { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--app-muted); font-size: 11px; }
 .reader-sheet-language { width: 100%; margin: 4px 0; border-color: var(--reader-border); color: var(--reader-fg); }
 .project-card-language { padding: 1px 8px; border: 1px solid var(--app-border); border-radius: 999px; font-size: 11px; font-weight: 600; color: var(--app-muted); }
+
+/* App confirm / prompt boxes (lib/dialog.ts + components/dialog-host.tsx), instead of the browser's own. */
+.app-dialog { --dialog-tone: var(--app-accent); width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); margin: auto; padding: 0; border: 1px solid var(--app-border); border-radius: 18px; background: var(--app-panel); color: var(--app-fg); box-shadow: 0 24px 64px rgba(10, 9, 14, .28), 0 4px 12px rgba(10, 9, 14, .12); font: 14px/1.5 var(--font-prompt), Arial, sans-serif; animation: app-dialog-in .18s ease; }
+.app-dialog[data-danger] { --dialog-tone: #dc2626; }
+.app-dialog::backdrop { background: rgba(12, 10, 16, .42); backdrop-filter: blur(3px); animation: app-dialog-fade .18s ease; }
+.app-dialog-body { display: grid; gap: 18px; padding: 22px; }
+.app-dialog-head { display: flex; align-items: flex-start; gap: 14px; }
+.app-dialog-icon { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 12px; background: color-mix(in srgb, var(--dialog-tone) 13%, transparent); color: var(--dialog-tone); }
+.app-dialog h2 { margin: 2px 0 0; font: 600 16px/1.35 var(--font-prompt), Arial, sans-serif; overflow-wrap: anywhere; }
+.app-dialog-head p { margin: 4px 0 0; color: var(--app-muted); font-size: 13.5px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.app-dialog-field { display: grid; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--app-muted); }
+.app-dialog-field input, .app-dialog-field textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--app-border); border-radius: 10px; background: var(--app-soft); color: var(--app-fg); font: 400 14px/1.55 var(--font-prompt), Arial, sans-serif; resize: vertical; outline: none; }
+.app-dialog-field input:focus, .app-dialog-field textarea:focus { border-color: var(--app-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-accent) 18%, transparent); }
+.app-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.app-dialog-button { min-width: 84px; height: 38px; padding: 0 16px; border: 1px solid var(--app-border); border-radius: 10px; background: var(--app-panel); color: var(--app-fg); font: 600 13.5px/1 var(--font-prompt), Arial, sans-serif; cursor: pointer; }
+.app-dialog-button:hover { background: var(--app-soft); }
+.app-dialog-button.is-primary { border-color: var(--dialog-tone); background: var(--dialog-tone); color: #fff; }
+.app-dialog-button.is-primary:hover { filter: brightness(1.08); }
+.app-dialog-button:disabled { opacity: .5; cursor: default; filter: none; }
+.app-dialog-button:focus-visible { outline: 2px solid var(--dialog-tone); outline-offset: 2px; }
+@keyframes app-dialog-in { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes app-dialog-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (max-width: 640px) { .app-dialog-actions .app-dialog-button { flex: 1; } }
+
+/* Form check messages (components/form-validation.tsx), instead of the browser's "Please fill out this field" bubble. */
+.form-tip { position: fixed; z-index: 1100; display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid color-mix(in srgb, #dc2626 40%, var(--app-border)); border-radius: 10px; background: color-mix(in srgb, #dc2626 8%, var(--app-panel)); color: var(--app-fg); box-shadow: 0 10px 28px rgba(10, 9, 14, .16); font: 500 13px/1.4 var(--font-prompt), Arial, sans-serif; pointer-events: none; animation: app-dialog-in .16s ease; }
+.form-tip svg { flex: none; color: #dc2626; }
+.form-tip::before { content: ""; position: absolute; top: -6px; left: 18px; width: 10px; height: 10px; border-top: 1px solid color-mix(in srgb, #dc2626 40%, var(--app-border)); border-left: 1px solid color-mix(in srgb, #dc2626 40%, var(--app-border)); background: inherit; transform: rotate(45deg); }
+[data-invalid-field] { border-color: #dc2626 !important; box-shadow: 0 0 0 3px color-mix(in srgb, #dc2626 16%, transparent) !important; }
+
+/* Required fields: a red * after the label of any field marked `required` (inputs, text areas, selects and the custom
+   Select, whose hidden native <select> carries `required`). Works for every form without changes to the markup. */
+label:has(+ :is(input, textarea, select)[required])::after,
+label:has(+ .cselect > select[required])::after { content: " *"; color: #dc2626; font-weight: 600; }
+
+/* Chips with suggestions (components/tag-input.tsx), e.g. Universe / fandoms. */
+.tag-input { position: relative; display: block; height: auto !important; min-height: 44px; padding: 5px 8px !important; cursor: text; }
+.tag-input[data-disabled] { opacity: .55; cursor: not-allowed; }
+.tag-input-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.tag-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 3px 6px 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--app-accent) 13%, transparent); color: var(--app-fg); font-size: 13px; line-height: 1.4; }
+.tag-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag-chip button { display: inline-flex; padding: 2px; border: 0; border-radius: 999px; background: none; color: var(--app-muted); cursor: pointer; }
+.tag-chip button:hover { background: color-mix(in srgb, var(--app-accent) 20%, transparent); color: var(--app-accent); }
+.tag-input-entry { flex: 1 1 140px; min-width: 120px; }
+.tag-input-entry input { width: 100%; height: 30px; padding: 0 4px; border: 0; background: none; color: var(--app-fg); font-size: 14px; outline: none; }
+.tag-input-entry input::placeholder { color: var(--app-muted); }
+.tag-input-menu { position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; right: 0; max-height: 260px; overflow-y: auto; margin: 0; padding: 5px; border: 1px solid var(--app-border); border-radius: 12px; background: var(--app-panel); box-shadow: 0 14px 34px rgba(10, 9, 14, .16); list-style: none; }
+.tag-input-option { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; color: var(--app-fg); font-size: 13.5px; cursor: pointer; }
+.tag-input-option span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag-input-option small { flex: none; color: var(--app-muted); font-size: 11.5px; }
+.tag-input-option svg { flex: none; color: var(--app-accent); }
+.tag-input-option[data-active] { background: var(--app-soft); }
+.tag-input:focus-within { border-color: var(--app-accent); }

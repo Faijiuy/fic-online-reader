@@ -5,6 +5,7 @@ import { normalizeProjectStatus } from "@/lib/project-status";
 import { normalizeThaiText } from "@/lib/docx-chapters";
 import { parseCharacterLines } from "@/lib/glossary";
 import { isLanguage } from "@/lib/linked-project";
+import { optionalText } from "@/lib/api-guard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -46,7 +47,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { slug: 
     if (!project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
 
     const title = requiredText(body.title, "project title", 180);
-    const description = requiredText(body.description, "project description", 2000);
+    const description = optionalText(body.description, "project description", 2000); // may be empty
     const universe = typeof body.universe === "string" && body.universe.trim() ? body.universe.split(",").map((part: string) => part.trim()).filter(Boolean).slice(0, 10) : [];
     const status = normalizeProjectStatus(body.status);
     const creditOriginalWork = body.creditOriginalWork === "on" || body.creditOriginalWork === "true";

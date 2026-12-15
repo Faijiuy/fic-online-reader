@@ -18,6 +18,12 @@ export function slugOrThrow(value: unknown, label: string) {
   return value;
 }
 
+/** Text that may be left empty (missing counts as ""); too long is still refused. */
+export function optionalText(value: unknown, label: string, max = 3000): string {
+  if (value === undefined || value === null) return "";
+  if (typeof value !== "string" || value.length > max) throw new Error("Please provide a valid " + label + ".");
+  return value.trim();
+}
 export function requiredText(value: unknown, label: string, max = 3000): string {
   if (typeof value !== "string" || !value.trim() || value.length > max) throw new Error("Please provide a valid " + label + ".");
   return value.trim();

@@ -1,6 +1,8 @@
 "use client";
 
+import { confirmDialog } from "@/lib/dialog";
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import ReactMarkdown from "react-markdown";
 import { remarkInlineFormatting } from "@/lib/inline-formatting";
 import remarkGfm from "remark-gfm";
@@ -20,6 +22,17 @@ type Version = { id: string; title: string; wordCount: number; reason: string; s
 const fieldClass = "mt-2 min-h-11 w-full border border-[var(--app-border)] bg-[var(--app-bg)] px-3 py-2.5 text-sm text-[var(--app-fg)]";
 const labelClass = "block text-xs font-medium text-[var(--app-muted)]";
 
+// Unsaved edits are kept in this browser (per chapter) instead of a browser "Leave site?" warning: closing or reloading
+// the tab loses nothing, and the edits are offered back the next time the chapter is opened here.
+type StoredDraft = { draft: string; base: string };
+const draftKey = (project: string, volume: string, chapter: string) => `chapter-draft:${project}:${volume}:${chapter}`;
+function readDraft(key: string): StoredDraft | null {
+  try { const value = JSON.parse(localStorage.getItem(key) ?? "null"); return value && typeof value.draft === "string" && typeof value.base === "string" ? value : null; } catch { return null; }
+}
+function writeDraft(key: string, value: StoredDraft | null) {
+  try { if (value) localStorage.setItem(key, JSON.stringify(value)); else localStorage.removeItem(key); } catch { /* storage full or blocked */ }
+}
+
 /** Manage → Edit text: fix a chapter's text in the browser, preview it, and restore earlier versions. */
 export function ChapterTextEditor({ projects, secret }: { projects: Project[]; secret: string }) {
   const [projectSlug, setProjectSlug] = useState("");
@@ -36,6 +49,8 @@ export function ChapterTextEditor({ projects, secret }: { projects: Project[]; s
   const changed = saved !== null && draft !== saved;
   const headers = useMemo(() => ({ "Content-Type": "application/json", "x-upload-secret": secret }), [secret]);
   const base = `/api/projects/${encodeURIComponent(projectSlug)}/chapters/text`;
+  const storageKey = projectSlug && volumeSlug && chapterSlug ? draftKey(projectSlug, volumeSlug, chapterSlug) : "";
+  const router = useRouter();
 
   useEffect(() => {
     setSaved(null); setDraft(""); setVersions([]); setVersionPreview(null);
@@ -44,22 +59,51 @@ export function ChapterTextEditor({ projects, secret }: { projects: Project[]; s
     setBusy(true);
     fetch(`${base}?volume=${encodeURIComponent(volumeSlug)}&chapter=${encodeURIComponent(chapterSlug)}`, { headers, cache: "no-store" })
       .then(async response => { const data = await readJson(response); if (!response.ok) throw new Error(data.error || "Could not load the chapter."); return data; })
-      .then(data => { if (!cancelled) { setSaved(data.markdown); setDraft(data.markdown); setVersions(data.versions ?? []); } })
+      .then(async data => {
+        if (cancelled) return;
+        setSaved(data.markdown); setDraft(data.markdown); setVersions(data.versions ?? []);
+        // Edits left unsaved here last time: offer them back.
+        const key = draftKey(projectSlug, volumeSlug, chapterSlug);
+        const stored = readDraft(key);
+        if (!stored || stored.draft === data.markdown) { writeDraft(key, null); return; }
+        const keep = await confirmDialog({
+          title: "Bring back your unsaved changes?",
+          message: stored.base === data.markdown ? "You edited this chapter here earlier without saving." : "You edited this chapter here earlier without saving. The chapter has changed since then, so check the text before saving.",
+          confirmLabel: "Bring back", cancelLabel: "Discard them"
+        });
+        if (cancelled) return;
+        if (keep) setDraft(stored.draft); else writeDraft(key, null);
+      })
       .catch(error => { if (!cancelled) toast.error(error.message); })
       .finally(() => { if (!cancelled) setBusy(false); });
     return () => { cancelled = true; };
   }, [projectSlug, volumeSlug, chapterSlug, secret, base, headers]);
 
-  // Leaving the page with unsaved edits asks first.
+  // Keep unsaved edits in this browser (see readDraft); saved or unchanged text clears them.
+  useEffect(() => {
+    if (!storageKey || saved === null) return;
+    const timer = window.setTimeout(() => writeDraft(storageKey, draft !== saved ? { draft, base: saved } : null), 400);
+    return () => window.clearTimeout(timer);
+  }, [storageKey, draft, saved]);
+
+  // Following a link in the app with unsaved edits asks first (in the app's own dialog).
   useEffect(() => {
     if (!changed) return;
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [changed]);
+    const onClick = async (event: MouseEvent) => {
+      const link = (event.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!link || link.target === "_blank" || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+      const url = new URL(link.href, window.location.href);
+      if (url.origin !== window.location.origin || url.pathname + url.search === window.location.pathname + window.location.search) return;
+      event.preventDefault(); event.stopPropagation();
+      if (await confirmDialog({ title: "Leave without saving?", message: "Your changes stay in this browser and are offered back when you open this chapter again.", confirmLabel: "Leave", cancelLabel: "Stay" })) router.push(url.pathname + url.search + url.hash);
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, [changed, router]);
 
-  function pick(setter: () => void) {
-    if (changed && !window.confirm("Discard your unsaved changes to this chapter?")) return;
+  async function pick(setter: () => void) {
+    if (changed && !(await confirmDialog({ title: "Discard your changes?", message: "Your unsaved changes to this chapter will be lost.", confirmLabel: "Discard", danger: true }))) return;
+    if (changed && storageKey) writeDraft(storageKey, null);
     setter();
   }
 
@@ -70,6 +114,7 @@ export function ChapterTextEditor({ projects, secret }: { projects: Project[]; s
       const data = await readJson(response);
       if (!response.ok) throw new Error(data.error || "Could not save.");
       setSaved(draft); if (data.versions) setVersions(data.versions);
+      if (storageKey) writeDraft(storageKey, null);
       toast.success(data.message || "Saved.");
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not save."); }
     finally { setBusy(false); }
@@ -84,13 +129,14 @@ export function ChapterTextEditor({ projects, secret }: { projects: Project[]; s
   }
 
   async function restore(id: string) {
-    if (!window.confirm(changed ? "Restore this version? Your unsaved changes will be lost; the current saved text is kept in the history." : "Restore this version? The current text is kept in the history.")) return;
+    if (!(await confirmDialog({ title: "Restore this version?", message: changed ? "Your unsaved changes will be lost. The current saved text is kept in the history." : "The current text is kept in the history.", confirmLabel: "Restore" }))) return;
     setBusy(true);
     try {
       const response = await fetch(base, { method: "POST", headers, body: JSON.stringify({ volumeSlug, chapterSlug, restoreVersionId: id }) });
       const data = await readJson(response);
       if (!response.ok) throw new Error(data.error || "Could not restore.");
       setSaved(data.markdown); setDraft(data.markdown); setVersions(data.versions ?? []); setVersionPreview(null);
+      if (storageKey) writeDraft(storageKey, null);
       toast.success(data.message || "Restored.");
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not restore."); }
     finally { setBusy(false); }
