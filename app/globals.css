@@ -735,8 +735,8 @@ body:has(.fic-reader) { padding-top: 0; }
   .chapter-index-trigger { justify-self: start; min-width: 0; max-width: 100%; gap: 5px; overflow: hidden; padding-inline: 2px; font-size: clamp(10px, 3vw, 12px); }
   .chapter-index-trigger span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .upload-page { width: min(100% - 32px, 960px); padding: 32px 0 110px; }
-  /* Six management tabs don't fit one phone-width row: three per row, labels never squeezed on top of each other. */
-  .upload-page .upload-tabs { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* The management tabs don't fit one phone-width row: four per row, labels wrap instead of overlapping. */
+  .upload-page .upload-tabs { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); }
   .upload-page .upload-tabs [role="tab"] { min-width: 0; padding-inline: 6px; white-space: normal; line-height: 1.15; }
   .settings-page .settings-card > div { padding: 18px; }
   .site-footer { margin-top: 48px; margin-bottom: 0; }
@@ -1443,3 +1443,42 @@ label:has(+ .cselect > select[required])::after { content: " *"; color: #dc2626;
 .editor-format-bar button:hover { background: var(--app-panel); color: var(--app-accent); }
 .editor-format-bar button:focus-visible { outline: 2px solid var(--app-accent); outline-offset: 1px; }
 .editor-format-bar span { margin-left: 6px; color: var(--app-muted); font-size: 11.5px; }
+
+/* Manage → Versions: marks each chapter's newest saved version. */
+.version-newest-pill { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, #16a34a 14%, transparent); color: #15803d; font-size: 10.5px; font-weight: 600; letter-spacing: .02em; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .version-newest-pill { color: #4ade80; } }
+:root[data-theme="dark"] .version-newest-pill, .dark .version-newest-pill { color: #4ade80; }
+
+/* Light mode: only the page background (and the header over it) carries a light tint of the chosen accent colour,
+   with a slightly stronger wash at the top. Inputs, tab bars, panels and borders keep their neutral colours.
+   Reading pages keep the plain paper colour. Dark mode is unchanged. */
+html:not([data-theme="dark"]) { --app-page: color-mix(in srgb, var(--app-accent) 3.5%, #f9f8fa); }
+html:not([data-theme="dark"]) body:not(:has(.reader-page)) {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--app-accent) 7%, #ffffff) 0, var(--app-page) 420px) no-repeat, var(--app-page);
+}
+/* Header: a soft bar in the accent colour (accent mixed into white) with dark text; the current page is a slightly
+   deeper shade of the same colour. */
+html:not([data-theme="dark"]) body:not(:has(.reader-page)) .site-header {
+  --header-bg: color-mix(in srgb, var(--app-accent) 24%, #ffffff);
+  --header-ink: color-mix(in srgb, var(--app-accent) 45%, #1c1820);
+  background: var(--header-bg);
+  border-bottom-color: color-mix(in srgb, var(--app-accent) 30%, transparent);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--app-accent) 10%, transparent);
+}
+html:not([data-theme="dark"]) body:not(:has(.reader-page)) .site-header .brand-name { color: var(--header-ink); }
+html:not([data-theme="dark"]) body:not(:has(.reader-page)) .site-header .brand-name span { color: color-mix(in srgb, var(--header-ink) 70%, transparent); }
+html:not([data-theme="dark"]) body:not(:has(.reader-page)) .site-header .brand-mark { background: color-mix(in srgb, var(--app-accent) 40%, #ffffff); color: var(--header-ink); }
+html:not([data-theme="dark"]) body:not(:has(.reader-page)) .site-header .main-nav :is(a, button) { color: color-mix(in srgb, var(--header-ink) 85%, transparent); }
+html:not([data-theme="dark"]) body:not(:has(.reader-page)) .site-header .main-nav :is(a, button):hover { color: var(--header-ink); background: color-mix(in srgb, var(--app-accent) 14%, transparent); }
+html:not([data-theme="dark"]) body:not(:has(.reader-page)) .site-header .main-nav .nav-link-active { color: var(--header-ink); background: color-mix(in srgb, var(--app-accent) 40%, #ffffff); font-weight: 600; }
+
+/* Phone menu drawer, matching the header: the title sits on the same accent band, links below on the light page tint,
+   and the current page is an accent-tinted row with an accent bar. */
+html:not([data-theme="dark"]) .nav-drawer { padding-top: 0; background: color-mix(in srgb, var(--app-accent) 4%, #fbfafc); border-left: 0; }
+html:not([data-theme="dark"]) .nav-drawer-title { margin: 0 -16px 16px; padding: 26px 24px 22px; background: color-mix(in srgb, var(--app-accent) 24%, #ffffff); color: color-mix(in srgb, var(--app-accent) 45%, #1c1820); border-bottom: 1px solid color-mix(in srgb, var(--app-accent) 30%, transparent); }
+html:not([data-theme="dark"]) .nav-drawer button[aria-label="Close"] { color: color-mix(in srgb, var(--app-accent) 45%, #1c1820); }
+html:not([data-theme="dark"]) .nav-drawer-link { color: var(--app-fg); }
+html:not([data-theme="dark"]) .nav-drawer-link svg { color: color-mix(in srgb, var(--app-accent) 75%, var(--app-fg)); }
+html:not([data-theme="dark"]) .nav-drawer-link:hover { background: color-mix(in srgb, var(--app-accent) 7%, transparent); }
+html:not([data-theme="dark"]) .nav-drawer-link.active { position: relative; background: color-mix(in srgb, var(--app-accent) 16%, #ffffff); color: color-mix(in srgb, var(--app-accent) 45%, #1c1820); font-weight: 600; }
+html:not([data-theme="dark"]) .nav-drawer-link.active::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--app-accent); }
