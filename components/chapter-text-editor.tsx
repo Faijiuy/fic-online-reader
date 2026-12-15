@@ -1,11 +1,11 @@
 "use client";
 
 import { confirmDialog } from "@/lib/dialog";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import ReactMarkdown from "react-markdown";
 import { remarkInlineFormatting, toggleInlineTag, type InlineTag } from "@/lib/inline-formatting";
-import { findInText } from "@/lib/text-find";
+import { findInText, replaceInText } from "@/lib/text-find";
 import remarkGfm from "remark-gfm";
 import { Bold, ChevronDown, ChevronUp, Eye, History, Italic, PencilLine, RotateCcw, Save, Search, Trash2, Underline, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -38,7 +38,7 @@ function writeDraft(key: string, value: StoredDraft | null) {
 
 /** Manage → Edit text: fix a chapter's text in the browser, preview it, and restore earlier versions. */
 /** Open a chapter at the matches of a search (from Find & replace). `id` changes for every request. */
-export type EditorJump = { id: number; projectSlug: string; volumeSlug: string; chapterSlug: string; find: string; wholeWord: boolean; matchCase: boolean };
+export type EditorJump = { id: number; projectSlug: string; volumeSlug: string; chapterSlug: string; find: string; replace: string; wholeWord: boolean; matchCase: boolean };
 
 // Pixel offset of `index` inside a textarea's text, measured with a hidden copy that wraps lines the same way.
 function caretTop(box: HTMLTextAreaElement, index: number): number {
@@ -76,23 +76,95 @@ export function ChapterTextEditor({ projects, secret, jump }: { projects: Projec
   const router = useRouter();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  // Search inside the open chapter (set when opened from Find & replace): the matches are selected one by one so they
-  // can be changed by hand. Positions follow the text as it is edited.
-  const [search, setSearch] = useState<{ find: string; wholeWord: boolean; matchCase: boolean } | null>(null);
-  const [matchIndex, setMatchIndex] = useState(0);
+  // Review of a search (opened from Find & replace): every match is highlighted in the text; each one can be replaced or
+  // skipped, or all remaining ones replaced at once. This only changes the text in the box (Ctrl/⌘+Z undoes it);
+  // nothing is stored until Save changes.
+  type SearchState = { find: string; replace: string; wholeWord: boolean; matchCase: boolean };
+  const [search, setSearch] = useState<SearchState | null>(null);
+  const [skipped, setSkipped] = useState<number[]>([]); // start offsets of the matches left as they are
+  const [current, setCurrent] = useState<number | null>(null); // start offset of the selected match
+  const [replacedCount, setReplacedCount] = useState(0);
   const pendingJump = useRef<EditorJump | null>(null);
-  const matches = useMemo(() => search ? findInText(draft, search.find, { wholeWord: search.wholeWord, matchCase: search.matchCase }).matches : [], [draft, search]);
+  const selectFrom = useRef<number | null>(null); // after a change: select the next match from this offset
+  const allMatches = useMemo(() => search ? findInText(draft, search.find, { wholeWord: search.wholeWord, matchCase: search.matchCase }).matches : [], [draft, search]);
+  const skippedSet = useMemo(() => new Set(skipped), [skipped]);
+  const toReview = useMemo(() => allMatches.filter(match => !skippedSet.has(match.index)), [allMatches, skippedSet]);
+  const currentPosition = toReview.findIndex(match => match.index === current);
 
-  function selectMatch(index: number) {
-    const box = textareaRef.current, match = matches[index];
-    if (!box || !match) return;
-    setMatchIndex(index);
+  // Skipped / selected offsets stay on the same text while the draft changes (typing, replacing, undo).
+  const previousDraft = useRef(draft);
+  useEffect(() => {
+    const before = previousDraft.current;
+    previousDraft.current = draft;
+    if (before === draft) return;
+    let start = 0;
+    while (start < before.length && start < draft.length && before[start] === draft[start]) start++;
+    let endBefore = before.length, endAfter = draft.length;
+    while (endBefore > start && endAfter > start && before[endBefore - 1] === draft[endAfter - 1]) { endBefore--; endAfter--; }
+    const delta = draft.length - before.length;
+    const move = (offset: number) => offset < start ? offset : offset >= endBefore ? offset + delta : null;
+    setSkipped(list => list.map(move).filter((offset): offset is number => offset !== null));
+    setCurrent(offset => offset === null ? null : move(offset));
+  }, [draft]);
+
+  function selectMatch(match: { index: number; length: number }) {
+    const box = textareaRef.current;
+    if (!box) return;
+    setCurrent(match.index);
     box.focus({ preventScroll: true });
     box.setSelectionRange(match.index, match.index + match.length);
     box.scrollTop = Math.max(0, caretTop(box, match.index) - box.clientHeight / 3);
     box.scrollIntoView({ block: "center", behavior: "smooth" });
   }
-  const stepMatch = (direction: 1 | -1) => { if (matches.length) selectMatch((matchIndex + direction + matches.length) % matches.length); };
+  // Once the matches are worked out again after a change, select the next one still to review.
+  useEffect(() => {
+    if (selectFrom.current === null) return;
+    const from = selectFrom.current;
+    selectFrom.current = null;
+    const next = toReview.find(match => match.index >= from) ?? toReview[0];
+    if (next) requestAnimationFrame(() => selectMatch(next)); else setCurrent(null);
+  });
+  const activeMatch = () => toReview[currentPosition] ?? toReview[0];
+  const stepMatch = (direction: 1 | -1) => {
+    if (!toReview.length) return;
+    const position = currentPosition < 0 ? (direction === 1 ? 0 : toReview.length - 1) : (currentPosition + direction + toReview.length) % toReview.length;
+    selectMatch(toReview[position]);
+  };
+  // Replaces text in the box like typing (one undo step); falls back to setting the text directly.
+  function typeOver(from: number, to: number, text: string) {
+    const box = textareaRef.current;
+    if (!box) return;
+    box.focus({ preventScroll: true });
+    box.setSelectionRange(from, to);
+    const done = typeof document.execCommand === "function" && document.execCommand("insertText", false, text);
+    if (!done) setDraft(value => value.slice(0, from) + text + value.slice(to));
+  }
+  function replaceCurrent() {
+    const match = activeMatch();
+    if (!match || !search) return;
+    typeOver(match.index, match.index + match.length, search.replace);
+    setReplacedCount(count => count + 1);
+    selectFrom.current = match.index + search.replace.length;
+  }
+  function skipCurrent() {
+    const match = activeMatch();
+    if (!match) return;
+    setSkipped(list => [...list, match.index]);
+    const next = toReview.find(other => other.index > match.index) ?? toReview.find(other => other.index !== match.index);
+    if (next) selectMatch(next); else setCurrent(null);
+  }
+  function replaceAllHere() {
+    if (!search || !toReview.length) return;
+    const box = textareaRef.current;
+    if (!box) return;
+    // One edit from the first to the last match, so a single undo brings them all back.
+    const first = toReview[0], last = toReview[toReview.length - 1];
+    const span = draft.slice(first.index, last.index + last.length);
+    const shifted = toReview.map(match => ({ index: match.index - first.index, length: match.length }));
+    typeOver(first.index, last.index + last.length, replaceInText(span, shifted, search.replace));
+    setReplacedCount(count => count + toReview.length);
+    setCurrent(null);
+  }
 
   // A new jump: open its chapter (asking first if there are unsaved edits), then select the first match once loaded.
   useEffect(() => {
@@ -100,8 +172,8 @@ export function ChapterTextEditor({ projects, secret, jump }: { projects: Projec
     void pick(() => {
       pendingJump.current = jump;
       setView("edit");
-      setSearch({ find: jump.find, wholeWord: jump.wholeWord, matchCase: jump.matchCase });
-      setMatchIndex(0);
+      setSearch({ find: jump.find, replace: jump.replace, wholeWord: jump.wholeWord, matchCase: jump.matchCase });
+      setSkipped([]); setCurrent(null); setReplacedCount(0);
       setProjectSlug(jump.projectSlug); setVolumeSlug(jump.volumeSlug); setChapterSlug(jump.chapterSlug);
     });
   }, [jump?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -109,8 +181,29 @@ export function ChapterTextEditor({ projects, secret, jump }: { projects: Projec
     const target = pendingJump.current;
     if (!target || saved === null || target.chapterSlug !== chapterSlug || target.volumeSlug !== volumeSlug || target.projectSlug !== projectSlug) return;
     pendingJump.current = null;
-    requestAnimationFrame(() => selectMatch(0));
+    selectFrom.current = 0;
+    setSkipped([]); setCurrent(null); setReplacedCount(0);
   }); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The highlight layer under the text box: the same text, transparent, with the matches marked, scrolled with the box.
+  const highlightRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = textareaRef.current, layer = highlightRef.current;
+    if (!box || !layer) return;
+    const fit = () => {
+      const style = getComputedStyle(box);
+      const scrollbar = box.offsetWidth - box.clientWidth - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth);
+      for (const name of ["fontFamily", "fontSize", "fontWeight", "lineHeight", "letterSpacing", "paddingTop", "paddingBottom", "paddingLeft", "borderTopWidth", "borderBottomWidth", "borderLeftWidth", "borderRightWidth", "borderRadius", "tabSize"] as const) layer.style[name] = style[name];
+      layer.style.paddingRight = `${parseFloat(style.paddingRight) + Math.max(0, scrollbar)}px`;
+      layer.style.width = box.offsetWidth + "px";
+      layer.style.height = box.offsetHeight + "px";
+      layer.scrollTop = box.scrollTop;
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [search, view, saved !== null]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Bold / italic / underline on the selection (stored as <b>, <i>, <u>, like DOCX uploads). The change goes through the
   // browser's insertText, so Ctrl/⌘+Z undoes it like typing; if that is unavailable, the text is set directly.
@@ -254,13 +347,23 @@ export function ChapterTextEditor({ projects, secret, jump }: { projects: Projec
       </div>
       {view === "edit"
         ? <div>
-          {search && <div className="editor-find-bar" role="toolbar" aria-label="Matches in this chapter">
-            <Search size={14} aria-hidden="true"/>
-            <span className="min-w-0 truncate">“{search.find}”</span>
-            <span className="editor-find-count">{matches.length ? `${Math.min(matchIndex + 1, matches.length)} of ${matches.length}` : "no matches"}</span>
-            <button type="button" aria-label="Previous match" title="Previous match" disabled={!matches.length} onMouseDown={event => event.preventDefault()} onClick={() => stepMatch(-1)}><ChevronUp size={15}/></button>
-            <button type="button" aria-label="Next match" title="Next match" disabled={!matches.length} onMouseDown={event => event.preventDefault()} onClick={() => stepMatch(1)}><ChevronDown size={15}/></button>
-            <button type="button" aria-label="Close search" title="Close search" onClick={() => setSearch(null)}><X size={15}/></button>
+          {search && <div className="editor-find-bar" role="toolbar" aria-label="Review matches in this chapter">
+            <div className="editor-find-row">
+              <Search size={14} aria-hidden="true"/>
+              <span className="editor-find-term" title={search.find}>“{search.find}”</span>
+              <span aria-hidden="true">→</span>
+              <input className="editor-find-replace" value={search.replace} onChange={event => setSearch({ ...search, replace: event.target.value })} placeholder="(delete)" aria-label="Replace with" maxLength={200}/>
+              <span className="editor-find-count">{toReview.length ? `${currentPosition >= 0 ? currentPosition + 1 : "–"} of ${toReview.length}` : "all reviewed"}</span>
+              <button type="button" className="editor-find-icon" aria-label="Previous match" title="Previous match" disabled={!toReview.length} onMouseDown={event => event.preventDefault()} onClick={() => stepMatch(-1)}><ChevronUp size={15}/></button>
+              <button type="button" className="editor-find-icon" aria-label="Next match" title="Next match" disabled={!toReview.length} onMouseDown={event => event.preventDefault()} onClick={() => stepMatch(1)}><ChevronDown size={15}/></button>
+              <button type="button" className="editor-find-icon" aria-label="Close review" title="Close review" onClick={() => { setSearch(null); setCurrent(null); }}><X size={15}/></button>
+            </div>
+            <div className="editor-find-row">
+              <button type="button" className="editor-find-action" disabled={!toReview.length} onMouseDown={event => event.preventDefault()} onClick={skipCurrent}>Skip</button>
+              <button type="button" className="editor-find-action is-primary" disabled={!toReview.length} onMouseDown={event => event.preventDefault()} onClick={replaceCurrent}>Replace</button>
+              <button type="button" className="editor-find-action" disabled={!toReview.length} onMouseDown={event => event.preventDefault()} onClick={replaceAllHere}>Replace all here ({toReview.length})</button>
+              <span className="editor-find-note">{replacedCount || skipped.length ? `${replacedCount} replaced · ${skipped.length} skipped · ` : ""}not saved until you press Save changes</span>
+            </div>
           </div>}
           <div className="editor-format-bar" role="toolbar" aria-label="Text formatting">
             {([["b", Bold, "Bold", "B"], ["i", Italic, "Italic", "I"], ["u", Underline, "Underline", "U"]] as const).map(([tag, Icon, name, key]) =>
@@ -268,12 +371,27 @@ export function ChapterTextEditor({ projects, secret, jump }: { projects: Projec
                 onMouseDown={event => event.preventDefault() /* keep the text selection */} onClick={() => format(tag)}><Icon size={15}/></button>)}
             <span>Select text, then choose a style. Choose again to remove it.</span>
           </div>
-          <Textarea ref={textareaRef} value={draft} onChange={e => setDraft(e.target.value)} rows={22} spellCheck className={fieldClass.replace("mt-2 ", "") + " rounded-t-none font-mono text-sm leading-6"}
+          <div className="editor-text-wrap">
+          {search && <div ref={highlightRef} className="editor-highlights" aria-hidden="true">{(() => {
+            const parts: ReactNode[] = [];
+            let last = 0;
+            for (const match of allMatches) {
+              parts.push(draft.slice(last, match.index));
+              const state = match.index === current ? "current" : skippedSet.has(match.index) ? "skipped" : "pending";
+              parts.push(<mark key={match.index} data-state={state}>{draft.slice(match.index, match.index + match.length)}</mark>);
+              last = match.index + match.length;
+            }
+            parts.push(draft.slice(last) + "\u200b");
+            return parts;
+          })()}</div>}
+          <Textarea ref={textareaRef} value={draft} onChange={e => setDraft(e.target.value)} rows={22} spellCheck className={fieldClass.replace("mt-2 ", "") + " rounded-t-none font-mono text-sm leading-6" + (search ? " editor-text-over" : "")}
+            onScroll={event => { if (highlightRef.current) highlightRef.current.scrollTop = event.currentTarget.scrollTop; }}
             onKeyDown={event => {
               if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
               const tag = ({ b: "b", i: "i", u: "u" } as const)[event.key.toLowerCase() as "b" | "i" | "u"];
               if (tag) { event.preventDefault(); format(tag); }
             }}/>
+          </div>
         </div>
         : <div className="chapter-editor-preview reader-prose">{<ReactMarkdown remarkPlugins={[remarkGfm, remarkInlineFormatting]}>{draft}</ReactMarkdown>}</div>}
       <div className="flex flex-wrap gap-2">
