@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import ReactMarkdown from "react-markdown";
+import { remarkInlineFormatting } from "@/lib/inline-formatting";
 import remarkGfm from "remark-gfm";
 import { Eye, History, PencilLine, RotateCcw, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -113,7 +114,7 @@ export function ChapterTextEditor({ projects, secret }: { projects: Project[]; s
       </div>
       {view === "edit"
         ? <Textarea value={draft} onChange={e => setDraft(e.target.value)} rows={22} spellCheck className={fieldClass + " font-mono text-sm leading-6"}/>
-        : <div className="chapter-editor-preview reader-prose">{<ReactMarkdown remarkPlugins={[remarkGfm]}>{draft}</ReactMarkdown>}</div>}
+        : <div className="chapter-editor-preview reader-prose">{<ReactMarkdown remarkPlugins={[remarkGfm, remarkInlineFormatting]}>{draft}</ReactMarkdown>}</div>}
       <div className="flex flex-wrap gap-2">
         <Button type="button" onClick={() => void save()} disabled={busy || !changed || !draft.trim()}><Save size={15}/> Save changes</Button>
         <Button type="button" variant="outline" onClick={() => setDraft(saved)} disabled={busy || !changed}>Undo all changes</Button>
@@ -129,7 +130,7 @@ export function ChapterTextEditor({ projects, secret }: { projects: Project[]; s
               <Button type="button" size="sm" variant="outline" onClick={() => void restore(version.id)} disabled={busy}><RotateCcw size={13}/>Restore</Button>
             </span>
           </div>
-          {versionPreview?.id === version.id && <div className="chapter-editor-preview reader-prose mt-3 max-h-80 overflow-y-auto"><ReactMarkdown remarkPlugins={[remarkGfm]}>{versionPreview.markdown}</ReactMarkdown></div>}
+          {versionPreview?.id === version.id && <div className="chapter-editor-preview reader-prose mt-3 max-h-80 overflow-y-auto"><ReactMarkdown remarkPlugins={[remarkGfm, remarkInlineFormatting]}>{versionPreview.markdown}</ReactMarkdown></div>}
         </li>)}</ul> : <p className="mt-2 text-xs text-[var(--app-muted)]">No earlier versions yet. One is saved every time this chapter is edited, replaced by an upload, changed by find &amp; replace, or restored.</p>}
       </section>
     </>}

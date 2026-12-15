@@ -1,4 +1,5 @@
 import type { Db } from "mongodb";
+import { stripInlineTags } from "@/lib/inline-formatting";
 import { normalizeThaiText } from "@/lib/docx-chapters";
 
 export type SearchHit = {
@@ -10,7 +11,7 @@ export type SearchHit = {
 
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // Markdown symbols are left out of excerpts so they read like the chapter.
-const plain = (markdown: string) => markdown.replace(/^#{1,6}\s+/gm, "").replace(/[*_~`>|]/g, "").replace(/\s+/g, " ");
+const plain = (markdown: string) => stripInlineTags(markdown).replace(/^#{1,6}\s+/gm, "").replace(/[*_~`>|]/g, "").replace(/\s+/g, " ");
 
 export const MIN_QUERY = 2;
 export const MAX_RESULTS = 50;
