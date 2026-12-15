@@ -7,7 +7,7 @@ import ReactMarkdown from "react-markdown";
 import { remarkInlineFormatting, toggleInlineTag, type InlineTag } from "@/lib/inline-formatting";
 import { findInText, replaceInText } from "@/lib/text-find";
 import remarkGfm from "remark-gfm";
-import { Bold, ChevronDown, ChevronUp, Eye, History, Italic, PencilLine, RotateCcw, Save, Search, Trash2, Underline, X } from "lucide-react";
+import { Bold, ChevronDown, ChevronUp, Eye, History, Italic, LoaderCircle, PencilLine, RotateCcw, Save, Search, Trash2, Underline, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SelectAllCheckbox } from "@/components/select-all-checkbox";
@@ -67,6 +67,7 @@ export function ChapterTextEditor({ projects, secret, jump }: { projects: Projec
   const [view, setView] = useState<"edit" | "preview">("edit");
   const [versionPreview, setVersionPreview] = useState<{ id: string; markdown: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
   const project = projects.find(item => item.slug === projectSlug);
   const volume = project?.volumes.find(item => item.slug === volumeSlug);
   const changed = saved !== null && draft !== saved;
@@ -274,7 +275,7 @@ export function ChapterTextEditor({ projects, secret, jump }: { projects: Projec
   }
 
   async function save() {
-    setBusy(true);
+    setBusy(true); setSaving(true);
     try {
       const response = await fetch(base, { method: "PUT", headers, body: JSON.stringify({ volumeSlug, chapterSlug, markdown: draft }) });
       const data = await readJson(response);
@@ -283,7 +284,7 @@ export function ChapterTextEditor({ projects, secret, jump }: { projects: Projec
       if (storageKey) writeDraft(storageKey, null);
       toast.success(data.message || "Saved.");
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not save."); }
-    finally { setBusy(false); }
+    finally { setBusy(false); setSaving(false); }
   }
 
   // Removes saved versions (the given ones, or "all") from the database. The current text stays as it is.
@@ -395,7 +396,7 @@ export function ChapterTextEditor({ projects, secret, jump }: { projects: Projec
         </div>
         : <div className="chapter-editor-preview reader-prose">{<ReactMarkdown remarkPlugins={[remarkGfm, remarkInlineFormatting]}>{draft}</ReactMarkdown>}</div>}
       <div className="flex flex-wrap gap-2">
-        <Button type="button" onClick={() => void save()} disabled={busy || !changed || !draft.trim()}><Save size={15}/> Save changes</Button>
+        <Button type="button" onClick={() => void save()} disabled={busy || !changed || !draft.trim()}>{saving ? <LoaderCircle size={15} className="animate-spin"/> : <Save size={15}/>} {saving ? "Saving…" : "Save changes"}</Button>
         <Button type="button" variant="outline" onClick={() => setDraft(saved)} disabled={busy || !changed}>Undo all changes</Button>
       </div>
       <section className="rounded-xl border border-[var(--app-border)] p-4">
