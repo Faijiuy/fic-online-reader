@@ -39,7 +39,8 @@ export async function POST(request: NextRequest) {
     const note = typeof body.note === "string" ? body.note.trim().slice(0, MAX_NOTE) : "";
     const occurrence = Number.isInteger(body.occurrence) && body.occurrence >= 0 ? body.occurrence : 0;
     const now = new Date();
-    const record = { _id: "highlight:" + randomUUID(), kind: "highlight", chapterKey: body.chapterKey, text, occurrence, note, createdAt: now, updatedAt: now };
+    // No note: no note field at all (as after deleting one).
+    const record = { _id: "highlight:" + randomUUID(), kind: "highlight", chapterKey: body.chapterKey, text, occurrence, ...(note ? { note } : {}), createdAt: now, updatedAt: now };
     await (await collection()).insertOne(record);
     return json({ highlight: toClient(record) });
   } catch {
@@ -52,7 +53,10 @@ export async function PATCH(request: NextRequest) {
     const body = await request.json();
     const _id = idOf(body.id);
     if (!_id || typeof body.note !== "string") return json({ error: "Highlight or note is invalid." }, 400);
-    const result = await (await collection()).findOneAndUpdate({ _id, kind: "highlight" }, { $set: { note: body.note.trim().slice(0, MAX_NOTE), updatedAt: new Date() } }, { returnDocument: "after" });
+    const note = body.note.trim().slice(0, MAX_NOTE);
+    // An empty note is a deleted note: the field is removed from the record, not kept as "". The highlight stays.
+    const update = note ? { $set: { note, updatedAt: new Date() } } : { $unset: { note: "" }, $set: { updatedAt: new Date() } };
+    const result = await (await collection()).findOneAndUpdate({ _id, kind: "highlight" }, update, { returnDocument: "after" });
     return result ? json({ highlight: toClient(result) }) : json({ error: "Highlight not found." }, 404);
   } catch {
     return json({ error: "Could not save the note." }, 503);
