@@ -2,7 +2,8 @@
 
 import { confirmDialog } from "@/lib/dialog";
 import { useState } from "react";
-import { Replace, Search } from "lucide-react";
+import { PencilLine, Replace, Search } from "lucide-react";
+import type { EditorJump } from "@/components/chapter-text-editor";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -11,13 +12,13 @@ import { readJson } from "@/lib/read-json";
 import { toast } from "@/lib/toast";
 
 type Project = { slug: string; title: string };
-type Match = { chapterTitle: string; volumeTitle?: string; count: number; sample: string };
+type Match = { chapterTitle: string; volumeTitle?: string; volumeSlug?: string; chapterSlug?: string; count: number; sample: string };
 
 const fieldClass = "mt-2 min-h-11 w-full border border-[var(--app-border)] bg-[var(--app-bg)] px-3 py-2.5 text-sm text-[var(--app-fg)]";
 const labelClass = "block text-xs font-medium text-[var(--app-muted)]";
 
 /** Manage → Find & replace: change words (e.g. a name's spelling) in every chapter of a story, after a preview. */
-export function FindReplacePanel({ projects, secret }: { projects: Project[]; secret: string }) {
+export function FindReplacePanel({ projects, secret, onOpenInEditor }: { projects: Project[]; secret: string; onOpenInEditor?: (jump: Omit<EditorJump, "id">) => void }) {
   const [projectSlug, setProjectSlug] = useState("");
   const [find, setFind] = useState("");
   const [replace, setReplace] = useState("");
@@ -57,10 +58,19 @@ export function FindReplacePanel({ projects, secret }: { projects: Project[]; se
     {preview && (preview.total ? <div className="space-y-2">
       <p className="text-xs text-[var(--app-muted)]">{preview.total} {preview.total === 1 ? "match" : "matches"} in {preview.chapters.length} {preview.chapters.length === 1 ? "chapter" : "chapters"}:</p>
       <SkippedNote skipped={preview.skipped}/>
-      <ul className="max-h-96 space-y-2 overflow-y-auto">{preview.chapters.map((chapter, index) => <li key={index} className="rounded-lg border border-[var(--app-border)] p-3 text-xs">
-        <p className="font-medium text-[var(--app-fg)]">{chapter.chapterTitle} <span className="font-normal text-[var(--app-muted)]">· {chapter.volumeTitle} · {chapter.count}×</span></p>
-        <p className="mt-1 leading-5 text-[var(--app-muted)]">{chapter.sample}</p>
-      </li>)}</ul>
+      <ul className="max-h-96 space-y-2 overflow-y-auto">{preview.chapters.map((chapter, index) => {
+        const canOpen = Boolean(onOpenInEditor && chapter.volumeSlug && chapter.chapterSlug);
+        const body = <>
+          <p className="flex items-start gap-2 font-medium text-[var(--app-fg)]"><span className="min-w-0 flex-1">{chapter.chapterTitle} <span className="font-normal text-[var(--app-muted)]">· {chapter.volumeTitle} · {chapter.count}×</span></span>
+            {canOpen && <span className="find-result-open"><PencilLine size={12} aria-hidden="true"/>Edit here</span>}</p>
+          <p className="mt-1 leading-5 text-[var(--app-muted)]">{chapter.sample}</p>
+        </>;
+        // Opens the chapter in Edit text with the matches selected, to change them by hand.
+        return <li key={index}>{canOpen
+          ? <button type="button" className="find-result w-full rounded-lg border border-[var(--app-border)] p-3 text-left text-xs" title="Open this chapter in Edit text at the matches"
+              onClick={() => onOpenInEditor!({ projectSlug, volumeSlug: chapter.volumeSlug!, chapterSlug: chapter.chapterSlug!, find: preview.find, wholeWord, matchCase })}>{body}</button>
+          : <div className="rounded-lg border border-[var(--app-border)] p-3 text-xs">{body}</div>}</li>;
+      })}</ul>
     </div> : <div className="space-y-2"><p className="text-xs text-[var(--app-muted)]">No chapters contain “{preview.find}”{preview.skipped && (preview.skipped.insideWord || preview.skipped.splitsLetter) ? " as a whole word" : ""}.</p><SkippedNote skipped={preview.skipped}/></div>)}
   </div>;
 }
