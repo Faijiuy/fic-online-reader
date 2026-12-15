@@ -26,7 +26,8 @@ export async function getAllHighlights(db: Db, query = ""): Promise<HighlightGro
     if (!project || !volume || !chapter) return; // the chapter was deleted
     const group: HighlightGroup = groups.get(projectSlug) ?? { projectSlug, projectTitle: project.title, entries: [] };
     group.entries.push({
-      id: String(record._id), text: record.text, note: record.note ?? "", createdAt: record.createdAt ? new Date(record.createdAt).toISOString() : null,
+      // id: the short form the /api/highlights routes take (without "highlight:")
+      id: String(record._id).replace(/^highlight:/, ""), text: record.text, note: record.note ?? "", createdAt: record.createdAt ? new Date(record.createdAt).toISOString() : null,
       href: `/read/${projectSlug}/${volumeSlug}/${chapterSlug}?find=${encodeURIComponent(String(record.text).slice(0, 80))}`,
       chapterTitle: chapter.title, volumeTitle: volume.title
     });
