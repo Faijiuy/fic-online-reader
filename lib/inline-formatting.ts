@@ -49,3 +49,31 @@ function wrapTags(children: MdNode[]): MdNode[] {
 export function remarkInlineFormatting() {
   return (tree: MdNode) => { if (tree.children) tree.children = wrapTags(tree.children); };
 }
+
+export type InlineTag = "b" | "i" | "u";
+/** One text change: replace text[from, to) with `insert`, then select [selectionStart, selectionEnd) in the new text. */
+export type TextEdit = { from: number; to: number; insert: string; selectionStart: number; selectionEnd: number };
+
+/**
+ * Bold / italic / underline for the selection in a plain text box (Manage → Edit text):
+ * - selection already inside <b>…</b> (tags just outside it, or selected with it) → the tags are removed;
+ * - otherwise the selection is wrapped, with spaces at its edges left outside the tags;
+ * - nothing selected → empty tags are inserted with the cursor between them.
+ */
+export function toggleInlineTag(text: string, start: number, end: number, tag: InlineTag): TextEdit {
+  const open = `<${tag}>`, close = `</${tag}>`;
+  if (text.slice(start - open.length, start) === open && text.slice(end, end + close.length) === close) {
+    return { from: start - open.length, to: end + close.length, insert: text.slice(start, end), selectionStart: start - open.length, selectionEnd: end - open.length };
+  }
+  const selected = text.slice(start, end);
+  if (selected.length >= open.length + close.length && selected.startsWith(open) && selected.endsWith(close)) {
+    const inner = selected.slice(open.length, selected.length - close.length);
+    return { from: start, to: end, insert: inner, selectionStart: start, selectionEnd: start + inner.length };
+  }
+  if (start === end) return { from: start, to: end, insert: open + close, selectionStart: start + open.length, selectionEnd: start + open.length };
+  const lead = selected.match(/^\s*/)![0].length, trail = selected.match(/\s*$/)![0].length;
+  if (lead === selected.length) return { from: start, to: end, insert: selected, selectionStart: start, selectionEnd: end };
+  const core = selected.slice(lead, selected.length - trail);
+  const insert = selected.slice(0, lead) + open + core + close + selected.slice(selected.length - trail);
+  return { from: start, to: end, insert, selectionStart: start + lead + open.length, selectionEnd: start + lead + open.length + core.length };
+}
