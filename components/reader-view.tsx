@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowDown, ArrowLeft, ArrowUp, Bookmark, BookmarkCheck, BookOpen, ChevronDown, ChevronLeft, ChevronRight, Check, ChevronUp, Highlighter, Languages, Layers, List, Menu, NotebookPen, Pause, Play, Settings2, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Bookmark, BookmarkCheck, BookOpen, ChevronDown, ChevronLeft, ChevronRight, Check, ChevronUp, Highlighter, Languages, Layers, List, Menu, NotebookPen, Pause, Play, Settings2, Trash2, Eraser } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Components } from "react-markdown";
@@ -488,7 +488,8 @@ export default function ReaderView(props: Props) {
             {item.note && <p className="reader-highlight-note">{item.note}</p>}
             <div className="reader-highlight-actions">
               <button type="button" onClick={() => { const note = window.prompt("Note for this highlight", item.note); if (note !== null) void saveNote(item.id, note); }}><NotebookPen size={13}/>{item.note ? "Edit note" : "Add note"}</button>
-              <button type="button" onClick={() => void removeHighlight(item.id)}><Trash2 size={13}/>Delete</button>
+              {item.note && <button type="button" onClick={() => { if (window.confirm("Delete this note? The highlight stays.")) void saveNote(item.id, ""); }}><Eraser size={13}/>Delete note</button>}
+              <button type="button" onClick={() => void removeHighlight(item.id)}><Trash2 size={13}/>Delete highlight</button>
             </div>
           </li>)}</ul> : <p className="reader-highlight-empty">Select text in the chapter to highlight it or add a note.</p>}
           <Link href="/highlights" className="reader-highlight-all" onClick={() => setTocOpen(false)}>All highlights &amp; notes →</Link>
