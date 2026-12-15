@@ -1,12 +1,12 @@
 "use client";
 
 import { confirmDialog } from "@/lib/dialog";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import ReactMarkdown from "react-markdown";
-import { remarkInlineFormatting } from "@/lib/inline-formatting";
+import { remarkInlineFormatting, toggleInlineTag, type InlineTag } from "@/lib/inline-formatting";
 import remarkGfm from "remark-gfm";
-import { Eye, History, PencilLine, RotateCcw, Save } from "lucide-react";
+import { Bold, Eye, History, Italic, PencilLine, RotateCcw, Save, Underline } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -51,6 +51,20 @@ export function ChapterTextEditor({ projects, secret }: { projects: Project[]; s
   const base = `/api/projects/${encodeURIComponent(projectSlug)}/chapters/text`;
   const storageKey = projectSlug && volumeSlug && chapterSlug ? draftKey(projectSlug, volumeSlug, chapterSlug) : "";
   const router = useRouter();
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // Bold / italic / underline on the selection (stored as <b>, <i>, <u>, like DOCX uploads). The change goes through the
+  // browser's insertText, so Ctrl/⌘+Z undoes it like typing; if that is unavailable, the text is set directly.
+  function format(tag: InlineTag) {
+    const box = textareaRef.current;
+    if (!box) return;
+    const edit = toggleInlineTag(box.value, box.selectionStart, box.selectionEnd, tag);
+    box.focus();
+    box.setSelectionRange(edit.from, edit.to);
+    const inserted = typeof document.execCommand === "function" && document.execCommand("insertText", false, edit.insert);
+    if (!inserted) setDraft(box.value.slice(0, edit.from) + edit.insert + box.value.slice(edit.to));
+    requestAnimationFrame(() => box.setSelectionRange(edit.selectionStart, edit.selectionEnd));
+  }
 
   useEffect(() => {
     setSaved(null); setDraft(""); setVersions([]); setVersionPreview(null);
@@ -159,7 +173,20 @@ export function ChapterTextEditor({ projects, secret }: { projects: Project[]; s
         <span className="text-xs text-[var(--app-muted)]">{countWords(draft).toLocaleString()} words{changed ? " · unsaved changes" : " · saved"}</span>
       </div>
       {view === "edit"
-        ? <Textarea value={draft} onChange={e => setDraft(e.target.value)} rows={22} spellCheck className={fieldClass + " font-mono text-sm leading-6"}/>
+        ? <div>
+          <div className="editor-format-bar" role="toolbar" aria-label="Text formatting">
+            {([["b", Bold, "Bold", "B"], ["i", Italic, "Italic", "I"], ["u", Underline, "Underline", "U"]] as const).map(([tag, Icon, name, key]) =>
+              <button key={tag} type="button" title={`${name} (Ctrl/⌘+${key})`} aria-label={name}
+                onMouseDown={event => event.preventDefault() /* keep the text selection */} onClick={() => format(tag)}><Icon size={15}/></button>)}
+            <span>Select text, then choose a style. Choose again to remove it.</span>
+          </div>
+          <Textarea ref={textareaRef} value={draft} onChange={e => setDraft(e.target.value)} rows={22} spellCheck className={fieldClass.replace("mt-2 ", "") + " rounded-t-none font-mono text-sm leading-6"}
+            onKeyDown={event => {
+              if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+              const tag = ({ b: "b", i: "i", u: "u" } as const)[event.key.toLowerCase() as "b" | "i" | "u"];
+              if (tag) { event.preventDefault(); format(tag); }
+            }}/>
+        </div>
         : <div className="chapter-editor-preview reader-prose">{<ReactMarkdown remarkPlugins={[remarkGfm, remarkInlineFormatting]}>{draft}</ReactMarkdown>}</div>}
       <div className="flex flex-wrap gap-2">
         <Button type="button" onClick={() => void save()} disabled={busy || !changed || !draft.trim()}><Save size={15}/> Save changes</Button>

@@ -17,3 +17,24 @@ test("other HTML is never rendered (shown as text, as before); an unmatched tag 
 test("stripInlineTags removes only the formatting tags", () => {
   assert.equal(stripInlineTags("<b>a</b> <i>b</i> <u>c</u> <span>d</span>"), "a b c <span>d</span>");
 });
+
+import { toggleInlineTag } from "../lib/inline-formatting.ts";
+const apply = (text, start, end, tag) => {
+  const edit = toggleInlineTag(text, start, end, tag);
+  const out = text.slice(0, edit.from) + edit.insert + text.slice(edit.to);
+  return [out, out.slice(edit.selectionStart, edit.selectionEnd)];
+};
+test("toggleInlineTag wraps the selection, spaces stay outside", () => {
+  assert.deepEqual(apply("say hello there", 3, 10, "b"), ["say <b>hello</b> there", "hello"]);
+});
+test("toggleInlineTag removes tags around or inside the selection", () => {
+  assert.deepEqual(apply("say <b>hello</b> there", 7, 12, "b"), ["say hello there", "hello"]);
+  assert.deepEqual(apply("say <i>hello</i> there", 4, 16, "i"), ["say hello there", "hello"]);
+});
+test("toggleInlineTag with nothing selected inserts empty tags, cursor inside", () => {
+  const edit = toggleInlineTag("ab", 1, 1, "u");
+  assert.deepEqual([edit.insert, edit.selectionStart], ["<u></u>", 4]);
+});
+test("toggleInlineTag nests different tags", () => {
+  assert.deepEqual(apply("<b>word</b>", 3, 7, "i"), ["<b><i>word</i></b>", "word"]);
+});
