@@ -172,28 +172,32 @@ function generateNumberedSlug(value: string, prefix: string): string {
   return number ? `${prefix}-${number}` : "";
 }
 
-// "Chapter 5 …" / "บทที่ 5 …" → chapter-5, "บทนำ" → prologue; otherwise a slug of the title (empty for a Thai-only title).
+// "Chapter 5 — Title" / "บทที่ 5 …" → chapter-5, "Prologue — Title" / "บทนำ" → prologue: the number or section word
+// only, never the title. Anything else → a slug of the title (empty for a Thai-only title).
 function generateChapterSlug(title: string): string {
-  return generateNumberedSlug(title, "chapter") || thaiChapterSlug(title) || generateSlug(title);
+  return generateNumberedSlug(title, "chapter") || thaiChapterSlug(title) || specialSlug(title) || generateSlug(title);
 }
 const HAS_THAI = /[\u0E00-\u0E7F]/;
 const THAI_SLUG_HINT = "Thai titles are turned into Latin letters automatically (approximate). Edit the slug if you prefer another spelling.";
 
 const SPECIAL_VOLUME_TITLE = /^\s*(prologue|epilogue|interlude|intermission|afterword|preface|foreword)s?(?![a-z0-9])[\s:—–._-]*(?:([0-9]+|[ivxlcdm]+)(?![a-z0-9]))?(.*)$/i;
 
-// "Volume II" -> volume-2. Special sections keep their subtitle and singular word:
-// "Interlude II — Rain" -> interlude-2-rain, "Interlude: Before" -> interlude-before, "Interludes" -> interlude.
-// Anything else -> plain slug of the title.
+// "Prologue — The Day …" -> prologue, "Interlude II — Rain" -> interlude-2, "Interludes" -> interlude: no title in the slug.
+function specialSlug(title: string): string {
+  const special = title.match(SPECIAL_VOLUME_TITLE);
+  if (!special) return "";
+  const number = special[2] ? numberTokenValue(special[2]) : 0;
+  return special[1].toLowerCase() + (number ? "-" + number : "");
+}
+
+// "Volume II — Title" -> volume-2, "Prologue — Title" -> prologue (see specialSlug). Anything else -> plain slug of the title.
 function generateVolumeSlug(title: string): string {
   const thai = thaiVolumeSlug(title); // เล่มที่ 2 → volume-2, บทส่งท้าย → epilogue
   if (thai) return thai;
   const numbered = generateNumberedSlug(title, "volume");
   if (numbered) return numbered;
-  const special = title.match(SPECIAL_VOLUME_TITLE);
-  if (special) {
-    const number = special[2] ? numberTokenValue(special[2]) : 0;
-    return [special[1].toLowerCase(), number ? String(number) : "", generateSlug(special[3])].filter(Boolean).join("-").slice(0, 70).replace(/-+$/g, "");
-  }
+  const special = specialSlug(title);
+  if (special) return special;
   return generateSlug(title);
 }
 
@@ -282,6 +286,31 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
     else toast.success(`Upload complete: ${summary}.`);
   }, [uploadResult]);
 
+  // Loads every field of the Edit story form from one project (or clears them). Used by the project picker and by
+  // ?project= links, so no field keeps the previously selected story's value (language, link, character names …).
+  function selectProjectForEditing(project: Project | undefined) {
+    setSelectedProjectSlug(project?.slug ?? "");
+    setEditTitle(project?.title ?? "");
+    setEditDescription(project?.description ?? "");
+    setEditUniverse(project?.universe?.join(", ") ?? "");
+    setEditCoverImage("");
+    setEditLanguage(project?.language ?? "");
+    setEditLinkedSlug(project?.linkedSlug ?? "");
+    setEditCharacterNames(formatCharacterLines((project?.characterNames ?? []).map(name => ({ name, note: project?.characterNotes?.find(entry => entry.name === name)?.note ?? "" }))));
+    setEditStatus(project?.disabled ? "Disabled" : project?.status ?? "To read");
+    setEditAiGenerated(Boolean(project?.aiGenerated));
+    setEditCreditOriginalWork(Boolean(project?.originalWorkAuthor));
+    setEditOriginalWorkAuthor(project?.originalWorkAuthor ?? "");
+    setEditOriginalWorkLink(project?.originalWorkLink ?? "");
+    setEditOriginalWorkThroughChapter(project?.originalWorkThroughChapter ?? "");
+    setSelectedVolumeSlug("");
+    setEditVolumeTitle("");
+    setEditVolumeDescription("");
+    setEditChapterVolumeSlug("");
+    setEditChapterSlug("");
+    setEditChapterTitle("");
+  }
+
   async function refreshProjects() {
     try {
       const response = await fetch("/api/upload", { cache: "no-store" });
@@ -313,26 +342,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
     if (!requestedProject) return;
     const project = projects.find(item => item.slug === requestedProject);
     if (!project) return;
-    setSelectedProjectSlug(project.slug);
-    setEditTitle(project.title ?? "");
-    setEditDescription(project.description ?? "");
-    setEditUniverse(project.universe?.join(", ") ?? "");
-    setEditCoverImage("");
-    setEditLanguage(project.language ?? "");
-    setEditLinkedSlug(project.linkedSlug ?? "");
-    setEditCharacterNames(formatCharacterLines((project.characterNames ?? []).map(name => ({ name, note: project.characterNotes?.find(entry => entry.name === name)?.note ?? "" }))));
-    setEditStatus(project.disabled ? "Disabled" : project.status ?? "To read");
-    setEditAiGenerated(Boolean(project.aiGenerated));
-    setEditCreditOriginalWork(Boolean(project.originalWorkAuthor));
-    setEditOriginalWorkAuthor(project.originalWorkAuthor ?? "");
-    setEditOriginalWorkLink(project.originalWorkLink ?? "");
-    setEditOriginalWorkThroughChapter(project.originalWorkThroughChapter ?? "");
-    setSelectedVolumeSlug("");
-    setEditVolumeTitle("");
-    setEditVolumeDescription("");
-    setEditChapterVolumeSlug("");
-    setEditChapterSlug("");
-    setEditChapterTitle("");
+    selectProjectForEditing(project);
   }, [projects]);
 
   useEffect(() => {
@@ -591,7 +601,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
       </>}
 
       {mode === "settings" && <>
-        <div><label className={label}>Project to edit</label><Select searchable name="projectSlug" required className={field} value={selectedProjectSlug} onChange={e=>{const slug=e.target.value;const project=projects.find(item=>item.slug===slug);setSelectedProjectSlug(slug);setSelectedVolumeSlug("");setEditTitle(project?.title??"");setEditDescription(project?.description??"");setEditUniverse(project?.universe?.join(", ")??"");setEditStatus(project?.disabled?"Disabled":project?.status??"To read");setEditAiGenerated(Boolean(project?.aiGenerated));setEditCreditOriginalWork(Boolean(project?.originalWorkAuthor));setEditOriginalWorkAuthor(project?.originalWorkAuthor??"");setEditOriginalWorkLink(project?.originalWorkLink??"");setEditOriginalWorkThroughChapter(project?.originalWorkThroughChapter??"");setEditVolumeTitle("");setEditVolumeDescription("");setEditChapterVolumeSlug("");setEditChapterSlug("");setEditChapterTitle("");}}><option value="">Choose a project</option>{projects.map(item=><option key={item.slug} value={item.slug}>{item.title}{item.disabled?" (Disabled)":""}</option>)}</Select></div>
+        <div><label className={label}>Project to edit</label><Select searchable name="projectSlug" required className={field} value={selectedProjectSlug} onChange={e=>selectProjectForEditing(projects.find(item=>item.slug===e.target.value))}><option value="">Choose a project</option>{projects.map(item=><option key={item.slug} value={item.slug}>{item.title}{item.disabled?" (Disabled)":""}</option>)}</Select></div>
         <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4 space-y-4 sm:p-5">
           <div><p className="text-base font-semibold text-[var(--app-fg)]">Project details</p><p className="mt-1 text-xs text-[var(--app-muted)]">Title, description, fandoms and progress status.</p></div>
           <div><label className={label}>Project title</label><Input name="title" required maxLength={180} value={editTitle} onChange={e=>setEditTitle(e.target.value)} className={field} disabled={!selectedProjectSlug}/></div>

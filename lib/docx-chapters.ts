@@ -155,11 +155,20 @@ export function volumeHeadingOf(paragraph: string): { number: number; label: str
   if (!/^\d+$/.test(match[1]) && !isRoman && !/^\s*vol/i.test(paragraph)) return null; // "V two" is not a heading
   return { number, label: isRoman ? match[1].toUpperCase() : String(number), title: (match[2] ?? "").replace(/^[\s—–:._-]+/, "").trim() };
 }
-function standaloneTitle(value: string) {
+// Minor words that stay lower case inside an English title ("The Day of the Crown").
+const MINOR_TITLE_WORDS = /^(?:a|an|the|and|or|nor|but|of|in|on|at|to|for|with|by|from|as|into|over|vs\.?)$/i;
+function titleCaseLine(text: string) {
+  const words = text.split(/\s+/).filter(Boolean);
+  if (!words.length || words.length > 10 || !/[A-Za-z]/.test(text)) return false;
+  return words.every((word, index) => !/^[A-Za-z]/.test(word) || /^[A-Z]/.test(word) || (index > 0 && MINOR_TITLE_WORDS.test(word)));
+}
+// `titleCase`: also accept a Title Case English line (only used after a Thai heading).
+function standaloneTitle(value: string, titleCase = false) {
   const text = value.trim();
   if (!text || text.length > 180 || /[.!?]$/.test(text) || /^(?:CHAPTER|CH|C|VOLUME|VOL|V)\.?[\s_-]*\d+/i.test(text) || chapterHeadingOf(text) !== null || volumeHeadingOf(text) !== null) return false;
   if (specialHeadingOf(text) !== null) return false;
   if (/[\u0E00-\u0E7F]/.test(text)) return thaiTitleLine(text);
+  if (titleCase && titleCaseLine(text)) return true;
   const letters = text.match(/[\p{L}]/gu) ?? [];
   return letters.length > 0 && letters.filter(letter => letter === letter.toLocaleUpperCase()).length / letters.length >= 0.85;
 }
@@ -231,7 +240,11 @@ function parseChapterParagraphs(paragraphs: string[], onChapter: (chapter: Parse
     if (numbered || special) {
       finish();
       let title = ((numbered ? numbered.title : special!.title) || "").replace(/^[\s—–:._-]+/, "").trim();
-      if (!title && paragraphs[i + 1] && standaloneTitle(paragraphs[i + 1])) title = paragraphs[++i].trim();
+      const next = paragraphs[i + 1];
+      // After a Thai heading ("บทที่ 1"), an English line in Title Case ("Two Households") is the chapter's title too:
+      // the story text is Thai, so such a line is not the first sentence.
+      const thaiHeading = /[\u0E00-\u0E7F]/.test(paragraph);
+      if (!title && next && (standaloneTitle(next) || (thaiHeading && standaloneTitle(next, true)))) title = paragraphs[++i].trim();
       current = numbered ? { number: numbered.number, label: numbered.label, title, paragraphs: [] } : { number: null, word: special!.word, thaiWord: special!.thai, wordNumber: special!.number, title, paragraphs: [] };
     } else if (current && paragraph) current.paragraphs.push(paragraph);
   }

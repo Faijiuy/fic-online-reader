@@ -19,8 +19,11 @@ export function ChapterBookmarkMarker({ chapterKey }: { chapterKey: string }) {
 /** ✓ for a chapter read to the end (95% or more). */
 export function ChapterReadMarker({ chapterKey }: { chapterKey: string }) {
   const { progress } = useReaderState();
-  if ((progress[chapterKey]?.percent ?? 0) < 95) return null;
-  return <span className="chapter-read-mark" title="Read" role="img" aria-label="Read"><Check size={14}/></span>;
+  const percent = Math.round(progress[chapterKey]?.percent ?? 0);
+  if (percent >= 95) return <span className="chapter-read-mark" title="Read" role="img" aria-label="Read"><Check size={14}/></span>;
+  // Started but not finished: how far in.
+  if (percent > 0) return <span className="chapter-percent-mark" title={`${percent}% read`}>{percent}%</span>;
+  return null;
 }
 
 export function VolumeBookmarkCount({ chapterKeys }: { chapterKeys: string[] }) {
