@@ -126,7 +126,7 @@ export function FindReplacePanel({ projects, secret, onOpenInEditor }: { project
                 onClick={event => { event.preventDefault(); onOpenInEditor!({ projectSlug, volumeSlug: chapter.volumeSlug!, chapterSlug: chapter.chapterSlug!, find: preview.find, replace, wholeWord, matchCase }); }}><PencilLine size={12} aria-hidden="true"/>Edit here</button>}
               <ChevronDown className="delete-tree-chevron h-4 w-4 flex-none text-[var(--app-muted)]"/>
             </summary>
-            {isOpen && <ul className="find-review-matches">{chapter.matches.map(match => {
+            {isOpen && <ul className="find-review-matches">{chapter.matches.map((match, position) => {
               const key = keyOf(chapter.chapterId, match.index);
               const on = !excluded.has(key);
               const paragraph = paragraphs.get(key);
@@ -136,6 +136,7 @@ export function FindReplacePanel({ projects, secret, onOpenInEditor }: { project
                   onClick={() => void toggleParagraph(chapter.chapterId, match)}
                   onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); void toggleParagraph(chapter.chapterId, match); } }}>
                   <span className="find-review-check" onClick={event => event.stopPropagation()}><Checkbox checked={on} disabled={busy} aria-label="Replace this match" onChange={event => setMany([key], event.target.checked)}/></span>
+                  <span className="find-review-number" title={`Match ${position + 1} of ${chapter.matches.length} in this chapter`}>#{position + 1}</span>
                   <span className="find-review-text">{match.before}<del>{match.text}</del>{on && replace ? <ins>{replace}</ins> : null}{match.after}</span>
                   <span className="find-review-expand" aria-hidden="true">{paragraph === "loading" ? <LoaderCircle size={14} className="animate-spin"/> : <ChevronDown size={14} className={paragraph ? "rotate-180" : ""}/>}</span>
                 </div>
