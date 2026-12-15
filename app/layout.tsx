@@ -3,6 +3,8 @@ import { IBM_Plex_Sans_Thai_Looped, Kanit, Noto_Sans_Thai_Looped, Noto_Serif_Tha
 import { ThemeProvider } from "@/components/theme-provider";
 import { SiteHeader } from "@/components/site-header";
 import { Toaster } from "@/components/toaster";
+import { DialogHost } from "@/components/dialog-host";
+import { FormValidation } from "@/components/form-validation";
 import "./globals.css";
 
 const prompt = Prompt({ subsets: ["latin", "thai"], weight: ["300", "400", "500", "600", "700"], variable: "--font-prompt", display: "swap" });
@@ -27,6 +29,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <ThemeProvider>
         <SiteHeader/>
         <Toaster/>
+        <DialogHost/>
+        <FormValidation/>
         {children}
         <footer className="site-footer">
           <div className="site-footer-inner">

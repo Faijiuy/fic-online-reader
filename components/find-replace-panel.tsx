@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/lib/dialog";
 import { useState } from "react";
 import { Replace, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -47,7 +48,7 @@ export function FindReplacePanel({ projects, secret }: { projects: Project[]; se
     <label className="flex items-center gap-2 text-sm text-[var(--app-fg)]"><Checkbox checked={matchCase} onChange={e => { setMatchCase(e.target.checked); setPreview(null); }}/>Match upper / lower case (English)</label>
     <div className="flex flex-wrap gap-2">
       <Button type="button" variant="outline" disabled={busy || !ready} onClick={() => void run(false)}><Search size={15}/> Find matches</Button>
-      {preview && preview.total > 0 && <Button type="button" disabled={busy || preview.find !== find} onClick={() => { if (window.confirm(`Replace ${preview.total} ${preview.total === 1 ? "match" : "matches"} of “${find}” with “${replace}” in ${preview.chapters.length} ${preview.chapters.length === 1 ? "chapter" : "chapters"}?`)) void run(true); }}><Replace size={15}/> Replace all ({preview.total})</Button>}
+      {preview && preview.total > 0 && <Button type="button" disabled={busy || preview.find !== find} onClick={async () => { if (await confirmDialog({ title: `Replace ${preview.total} ${preview.total === 1 ? "match" : "matches"}?`, message: `“${find}” becomes “${replace}” in ${preview.chapters.length} ${preview.chapters.length === 1 ? "chapter" : "chapters"}. Each chapter's previous text is kept in its history.`, confirmLabel: "Replace all" })) void run(true); }}><Replace size={15}/> Replace all ({preview.total})</Button>}
     </div>
     {preview && (preview.total ? <div className="space-y-2">
       <p className="text-xs text-[var(--app-muted)]">{preview.total} {preview.total === 1 ? "match" : "matches"} in {preview.chapters.length} {preview.chapters.length === 1 ? "chapter" : "chapters"}:</p>

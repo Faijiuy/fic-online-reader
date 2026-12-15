@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDatabase } from "@/lib/mongodb";
 import { normalizeProjectStatus } from "@/lib/project-status";
-import { requiredText, slugOrThrow, uploadAccessDenied } from "@/lib/api-guard";
+import { requiredText, slugOrThrow, uploadAccessDenied, optionalText } from "@/lib/api-guard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
     const projects = (await getDatabase()).collection<any>("projects");
     const slug = slugOrThrow(body.slug, "Project slug");
     const title = requiredText(body.title, "project title", 180);
-    const description = requiredText(body.description, "project description", 2000);
+    const description = optionalText(body.description, "project description", 2000); // may be empty
     const universe = typeof body.universe === "string" && body.universe.trim() ? body.universe.split(",").map((part: string) => part.trim()).filter(Boolean).slice(0, 10) : [];
     const originalWorkAuthor = typeof body.originalWorkAuthor === "string" ? body.originalWorkAuthor.trim().slice(0, 180) : "";
     const originalWorkLink = originalWorkAuthor ? optionalHttpUrl(body.originalWorkLink) : "";

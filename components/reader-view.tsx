@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog, promptDialog } from "@/lib/dialog";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -487,8 +488,8 @@ export default function ReaderView(props: Props) {
             <button type="button" className="reader-highlight-quote" onClick={() => jumpTo(item)} title="Show in the chapter">“{item.text}”</button>
             {item.note && <p className="reader-highlight-note">{item.note}</p>}
             <div className="reader-highlight-actions">
-              <button type="button" onClick={() => { const note = window.prompt("Note for this highlight", item.note); if (note !== null) void saveNote(item.id, note); }}><NotebookPen size={13}/>{item.note ? "Edit note" : "Add note"}</button>
-              {item.note && <button type="button" onClick={() => { if (window.confirm("Delete this note? The highlight stays.")) void saveNote(item.id, ""); }}><Eraser size={13}/>Delete note</button>}
+              <button type="button" onClick={async () => { const note = await promptDialog({ title: item.note ? "Edit note" : "Add note", message: `“${item.text.length > 120 ? item.text.slice(0, 120) + "…" : item.text}”`, defaultValue: item.note, multiline: true, maxLength: 2000, placeholder: "Your note…", confirmLabel: "Save note" }); if (note !== null) void saveNote(item.id, note); }}><NotebookPen size={13}/>{item.note ? "Edit note" : "Add note"}</button>
+              {item.note && <button type="button" onClick={async () => { if (await confirmDialog({ title: "Delete this note?", message: "The highlight stays.", confirmLabel: "Delete note", danger: true })) void saveNote(item.id, ""); }}><Eraser size={13}/>Delete note</button>}
               <button type="button" onClick={() => void removeHighlight(item.id)}><Trash2 size={13}/>Delete highlight</button>
             </div>
           </li>)}</ul> : <p className="reader-highlight-empty">Select text in the chapter to highlight it or add a note.</p>}

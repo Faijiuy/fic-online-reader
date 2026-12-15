@@ -16,6 +16,7 @@ import { FindReplacePanel } from "@/components/find-replace-panel";
 import { PROJECT_STATUSES } from "@/lib/project-status";
 import { capitalize, chapterHeadingOf, dedicatedVolume, paragraphsFromDocumentXml, specialHeadingOf, specialWord, splitDocxIntoVolumeGroups, thaiChapterSlug, thaiDigits, thaiVolumeSlug, volumeNumber } from "@/lib/docx-chapters";
 import { ChapterFilePicker, type DocxPreviewView } from "@/components/chapter-file-picker";
+import { TagInput } from "@/components/tag-input";
 import { documentXmlFromDocx } from "@/lib/docx-zip";
 import { romanizeThai } from "@/lib/thai-romanize";
 import { countWords } from "@/lib/word-count";
@@ -217,6 +218,19 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
   const [uploadProgress, setUploadProgress] = useState("");
   const [uploadResult, setUploadResult] = useState<{ succeeded: number; total: number; outcomes: UploadOutcome[] } | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
+  // Bumped when a form is cleared after success: remounts fields that keep their own state (the universe chips).
+  const [formResets, setFormResets] = useState(0);
+  // Every universe already used, most used first, for the Universe / fandoms field (spelled as first seen).
+  const universeSuggestions = useMemo(() => {
+    const counts = new Map<string, { value: string; count: number }>();
+    for (const project of projects) for (const raw of project.universe ?? []) {
+      const value = raw.trim(); if (!value) continue;
+      const key = value.toLocaleLowerCase();
+      const entry = counts.get(key) ?? { value, count: 0 };
+      entry.count++; counts.set(key, entry);
+    }
+    return [...counts.values()].sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
+  }, [projects]);
   const [selectedProjectSlug, setSelectedProjectSlug] = useState("");
   const [selectedVolumeSlug, setSelectedVolumeSlug] = useState("");
   const [projectSlug, setProjectSlug] = useState("");
@@ -518,7 +532,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
         if(mode==="settings"){await refreshProjects();}
         if(mode==="volume"){setVolumeSlug("");setVolumeSlugEdited(false);}
         if(mode==="chapter"){setChapterSlug("");setChapterSlugEdited(false);setChapterTitle("");}
-        formElement.reset();setMarkdown("");setFileName("");
+        formElement.reset();setMarkdown("");setFileName("");setFormResets(count=>count+1);
       }
     } catch(err){setError(err instanceof Error?err.message:"Upload failed.");}
     finally{setBusy(false);setUploadProgress("");}
@@ -588,8 +602,8 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
       {mode === "project" && <>
         <div><label className={label}>Project title</label><Input name="title" required maxLength={180} className={field} placeholder="e.g. The World After Umbrella" onChange={e=>{setProjectTitleThai(HAS_THAI.test(e.target.value));if(!projectSlugEdited)setProjectSlug(generateSlug(e.target.value));}}/></div>
         <div><label className={label}>Project slug</label><Input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={projectSlug} onChange={e=>{setProjectSlug(e.target.value);setProjectSlugEdited(true);}} className={field} placeholder="auto-generated-from-title"/><p className="mt-1 text-xs text-zinc-500">{projectTitleThai?THAI_SLUG_HINT:"Lowercase letters, numbers, and hyphens only."}</p></div>
-        <div><label className={label}>Description</label><Textarea name="description" required maxLength={2000} rows={3} className={field} placeholder="A short description of this project."/></div>
-        <div><label className={label}>Universe / fandoms (optional)</label><Input name="universe" className={field} placeholder="Resident Evil, Avengers"/></div>
+        <div><label className={label}>Description</label><Textarea name="description" maxLength={2000} rows={3} className={field} placeholder="A short description of this project."/></div>
+        <div><label className={label}>Universe / fandoms (optional)</label><TagInput key={formResets} name="universe" suggestions={universeSuggestions} className={field} placeholder="Pick one or type a new one, e.g. Resident Evil"/></div>
         <div><label className={label}>Project status</label><Select searchable name="status" defaultValue="To read" className={field}>{PROJECT_STATUSES.map(status=><option key={status} value={status}>{status}</option>)}</Select><p className="mt-1 text-xs text-[var(--app-muted)]">Choose the story’s current progress. You can change it later in Edit story.</p></div>
         <label className="flex items-start gap-3 rounded-lg border border-[var(--app-border)] p-4 text-sm text-[var(--app-fg)]"><Checkbox name="aiGenerated" className="mt-0.5"/><span>Mark this project as using AI-generated content<span className="mt-1 block text-xs text-[var(--app-muted)]">Shows an “AI-generated” remark on the project card and page.</span></span></label>
         <div className="space-y-3 rounded-lg border border-[var(--app-border)] p-4"><label className="flex items-start gap-3 text-sm text-[var(--app-fg)]"><Checkbox checked={creditOriginalWork} onChange={e=>{setCreditOriginalWork(e.target.checked);if(!e.target.checked){setOriginalWorkAuthor("");setOriginalWorkLink("");setOriginalWorkThroughChapter("");}}}/><span>Credit the original work’s author</span></label>{creditOriginalWork&&<><div><label className={label}>Original author name</label><Input name="originalWorkAuthor" required maxLength={180} value={originalWorkAuthor} onChange={e=>setOriginalWorkAuthor(e.target.value)} className={field} placeholder="Enter the original author’s name"/></div><div><label className={label}>Link to original work (optional)</label><Input name="originalWorkLink" type="url" maxLength={2048} value={originalWorkLink} onChange={e=>setOriginalWorkLink(e.target.value)} className={field} placeholder="https://…"/></div><div><label className={label}>Original work used through</label><Input name="originalWorkThroughChapter" maxLength={180} value={originalWorkThroughChapter} onChange={e=>setOriginalWorkThroughChapter(e.target.value)} className={field} placeholder="e.g. Chapter 12"/><p className="mt-1 text-xs text-[var(--app-muted)]">Optional. This appears with the attribution on the project page.</p></div></>}<p className="text-xs text-[var(--app-muted)]">This credit will appear on the project page.</p></div>
@@ -605,8 +619,8 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
         <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-4 space-y-4 sm:p-5">
           <div><p className="text-base font-semibold text-[var(--app-fg)]">Project details</p><p className="mt-1 text-xs text-[var(--app-muted)]">Title, description, fandoms and progress status.</p></div>
           <div><label className={label}>Project title</label><Input name="title" required maxLength={180} value={editTitle} onChange={e=>setEditTitle(e.target.value)} className={field} disabled={!selectedProjectSlug}/></div>
-          <div><label className={label}>Description</label><Textarea name="description" required maxLength={2000} rows={5} value={editDescription} onChange={e=>setEditDescription(e.target.value)} className={field} disabled={!selectedProjectSlug}/></div>
-          <div><label className={label}>Universe / fandoms</label><Input name="universe" value={editUniverse} onChange={e=>setEditUniverse(e.target.value)} className={field} placeholder="Comma-separated fandoms" disabled={!selectedProjectSlug}/></div>
+          <div><label className={label}>Description</label><Textarea name="description" maxLength={2000} rows={5} value={editDescription} onChange={e=>setEditDescription(e.target.value)} className={field} disabled={!selectedProjectSlug}/></div>
+          <div><label className={label}>Universe / fandoms</label><TagInput name="universe" value={editUniverse.split(",").map(part=>part.trim()).filter(Boolean)} onChange={tags=>setEditUniverse(tags.join(", "))} suggestions={universeSuggestions} className={field} placeholder="Pick one or type a new one" disabled={!selectedProjectSlug}/></div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div><label className={label}>Language of this story</label><Select name="language" value={editLanguage} onChange={e=>setEditLanguage(e.target.value)} className={field} disabled={!selectedProjectSlug}><option value="">Not set</option><option value="en">English</option><option value="th">ไทย (Thai)</option></Select></div>
             <div><label className={label}>Same story in another language</label><Select searchable name="linkedSlug" value={editLinkedSlug} onChange={e=>setEditLinkedSlug(e.target.value)} className={field} disabled={!selectedProjectSlug}><option value="">Not linked</option>{projects.filter(item=>item.slug!==selectedProjectSlug).map(item=><option key={item.slug} value={item.slug}>{item.title}{item.language?` (${item.language==="th"?"ไทย":"English"})`:""}</option>)}</Select></div>
