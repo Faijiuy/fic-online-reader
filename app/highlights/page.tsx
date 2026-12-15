@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Highlighter, Search } from "lucide-react";
 import { getDatabase } from "@/lib/mongodb";
 import { getAllHighlights, type HighlightGroup } from "@/lib/all-highlights";
-import { DeleteNoteButton } from "@/components/delete-note-button";
+import { DeleteHighlightButton } from "@/components/delete-highlight-button";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Highlights & notes" };
@@ -27,7 +27,7 @@ export default async function HighlightsPage({ searchParams }: { searchParams: {
         <span className="highlight-entry-text">“{entry.text}”</span>
         {entry.note && <span className="highlight-entry-note">{entry.note}</span>}
         <span className="highlight-entry-where">{entry.chapterTitle} · {entry.volumeTitle}{entry.createdAt ? " · " + new Date(entry.createdAt).toLocaleDateString() : ""}</span>
-      </Link>{entry.note && <DeleteNoteButton id={entry.id}/>}</li>)}</ol>
+      </Link><DeleteHighlightButton id={entry.id} hasNote={Boolean(entry.note)}/></li>)}</ol>
     </section>)}
   </main>;
 }
