@@ -11,7 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { SelectAllCheckbox } from "@/components/select-all-checkbox";
 import { TreeSearch } from "@/components/tree-search";
 import { formatCharacterLines, parseCharacterLines } from "@/lib/glossary";
-import { ChapterTextEditor } from "@/components/chapter-text-editor";
+import { ChapterTextEditor, type EditorJump } from "@/components/chapter-text-editor";
 import { FindReplacePanel } from "@/components/find-replace-panel";
 import { VersionCleanupPanel } from "@/components/version-cleanup-panel";
 import { PROJECT_STATUSES } from "@/lib/project-status";
@@ -221,6 +221,8 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
   const [projects, setProjects] = useState<Project[]>([]);
   // Bumped when a form is cleared after success: remounts fields that keep their own state (the universe chips).
   const [formResets, setFormResets] = useState(0);
+  // Find & replace → "Edit here": the chapter and matches Edit text opens at.
+  const [editorJump, setEditorJump] = useState<EditorJump | null>(null);
   // Every universe already used, most used first, for the Universe / fandoms field (spelled as first seen).
   const universeSuggestions = useMemo(() => {
     const counts = new Map<string, { value: string; count: number }>();
@@ -758,8 +760,10 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
           <Input value={deleteConfirmation} onChange={e=>setDeleteConfirmation(e.target.value)} className="mt-2 h-11 bg-background" placeholder="Type DELETE" autoComplete="off"/>
         </div>}
       </>}
-      {mode === "text" && <ChapterTextEditor projects={projects} secret={secret}/>}
-      {mode === "replace" && <FindReplacePanel projects={projects} secret={secret}/>}
+      {mode === "text" && <ChapterTextEditor projects={projects} secret={secret} jump={editorJump ?? undefined}/>}
+      {/* Kept mounted while another tab is open, so its results are still there after editing a chapter by hand. */}
+      {managementOnly && <div hidden={mode !== "replace"}><FindReplacePanel projects={projects} secret={secret}
+        onOpenInEditor={target => { setEditorJump({ ...target, id: Date.now() }); setMode("text"); }}/></div>}
       {mode === "versions" && <VersionCleanupPanel projects={projects} secret={secret}/>}
       {mode === "order" && <>
         <div><label className={label}>Project</label><Select searchable required className={field} value={selectedProjectSlug} onChange={e=>{setSelectedProjectSlug(e.target.value);setSelectedVolumeSlug("");}}><option value="">Choose a project</option>{projects.map(project=><option key={project.slug} value={project.slug}>{project.title}</option>)}</Select></div>

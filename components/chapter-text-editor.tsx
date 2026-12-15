@@ -5,8 +5,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import ReactMarkdown from "react-markdown";
 import { remarkInlineFormatting, toggleInlineTag, type InlineTag } from "@/lib/inline-formatting";
+import { findInText } from "@/lib/text-find";
 import remarkGfm from "remark-gfm";
-import { Bold, Eye, History, Italic, PencilLine, RotateCcw, Save, Trash2, Underline } from "lucide-react";
+import { Bold, ChevronDown, ChevronUp, Eye, History, Italic, PencilLine, RotateCcw, Save, Search, Trash2, Underline, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SelectAllCheckbox } from "@/components/select-all-checkbox";
@@ -36,7 +37,26 @@ function writeDraft(key: string, value: StoredDraft | null) {
 }
 
 /** Manage → Edit text: fix a chapter's text in the browser, preview it, and restore earlier versions. */
-export function ChapterTextEditor({ projects, secret }: { projects: Project[]; secret: string }) {
+/** Open a chapter at the matches of a search (from Find & replace). `id` changes for every request. */
+export type EditorJump = { id: number; projectSlug: string; volumeSlug: string; chapterSlug: string; find: string; wholeWord: boolean; matchCase: boolean };
+
+// Pixel offset of `index` inside a textarea's text, measured with a hidden copy that wraps lines the same way.
+function caretTop(box: HTMLTextAreaElement, index: number): number {
+  const style = getComputedStyle(box);
+  const copy = document.createElement("div");
+  for (const name of ["fontFamily", "fontSize", "fontWeight", "lineHeight", "letterSpacing", "paddingTop", "paddingLeft", "paddingRight", "tabSize"] as const) copy.style[name] = style[name];
+  Object.assign(copy.style, { position: "absolute", visibility: "hidden", top: "0", left: "-9999px", boxSizing: "border-box", width: box.clientWidth + "px", whiteSpace: "pre-wrap", overflowWrap: "break-word", border: "0" });
+  copy.textContent = box.value.slice(0, index);
+  const marker = document.createElement("span");
+  marker.textContent = "|";
+  copy.appendChild(marker);
+  document.body.appendChild(copy);
+  const top = marker.offsetTop;
+  copy.remove();
+  return top;
+}
+
+export function ChapterTextEditor({ projects, secret, jump }: { projects: Project[]; secret: string; jump?: EditorJump }) {
   const [projectSlug, setProjectSlug] = useState("");
   const [volumeSlug, setVolumeSlug] = useState("");
   const [chapterSlug, setChapterSlug] = useState("");
@@ -55,6 +75,42 @@ export function ChapterTextEditor({ projects, secret }: { projects: Project[]; s
   const storageKey = projectSlug && volumeSlug && chapterSlug ? draftKey(projectSlug, volumeSlug, chapterSlug) : "";
   const router = useRouter();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // Search inside the open chapter (set when opened from Find & replace): the matches are selected one by one so they
+  // can be changed by hand. Positions follow the text as it is edited.
+  const [search, setSearch] = useState<{ find: string; wholeWord: boolean; matchCase: boolean } | null>(null);
+  const [matchIndex, setMatchIndex] = useState(0);
+  const pendingJump = useRef<EditorJump | null>(null);
+  const matches = useMemo(() => search ? findInText(draft, search.find, { wholeWord: search.wholeWord, matchCase: search.matchCase }).matches : [], [draft, search]);
+
+  function selectMatch(index: number) {
+    const box = textareaRef.current, match = matches[index];
+    if (!box || !match) return;
+    setMatchIndex(index);
+    box.focus({ preventScroll: true });
+    box.setSelectionRange(match.index, match.index + match.length);
+    box.scrollTop = Math.max(0, caretTop(box, match.index) - box.clientHeight / 3);
+    box.scrollIntoView({ block: "center", behavior: "smooth" });
+  }
+  const stepMatch = (direction: 1 | -1) => { if (matches.length) selectMatch((matchIndex + direction + matches.length) % matches.length); };
+
+  // A new jump: open its chapter (asking first if there are unsaved edits), then select the first match once loaded.
+  useEffect(() => {
+    if (!jump) return;
+    void pick(() => {
+      pendingJump.current = jump;
+      setView("edit");
+      setSearch({ find: jump.find, wholeWord: jump.wholeWord, matchCase: jump.matchCase });
+      setMatchIndex(0);
+      setProjectSlug(jump.projectSlug); setVolumeSlug(jump.volumeSlug); setChapterSlug(jump.chapterSlug);
+    });
+  }, [jump?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const target = pendingJump.current;
+    if (!target || saved === null || target.chapterSlug !== chapterSlug || target.volumeSlug !== volumeSlug || target.projectSlug !== projectSlug) return;
+    pendingJump.current = null;
+    requestAnimationFrame(() => selectMatch(0));
+  }); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Bold / italic / underline on the selection (stored as <b>, <i>, <u>, like DOCX uploads). The change goes through the
   // browser's insertText, so Ctrl/⌘+Z undoes it like typing; if that is unavailable, the text is set directly.
@@ -198,6 +254,14 @@ export function ChapterTextEditor({ projects, secret }: { projects: Project[]; s
       </div>
       {view === "edit"
         ? <div>
+          {search && <div className="editor-find-bar" role="toolbar" aria-label="Matches in this chapter">
+            <Search size={14} aria-hidden="true"/>
+            <span className="min-w-0 truncate">“{search.find}”</span>
+            <span className="editor-find-count">{matches.length ? `${Math.min(matchIndex + 1, matches.length)} of ${matches.length}` : "no matches"}</span>
+            <button type="button" aria-label="Previous match" title="Previous match" disabled={!matches.length} onMouseDown={event => event.preventDefault()} onClick={() => stepMatch(-1)}><ChevronUp size={15}/></button>
+            <button type="button" aria-label="Next match" title="Next match" disabled={!matches.length} onMouseDown={event => event.preventDefault()} onClick={() => stepMatch(1)}><ChevronDown size={15}/></button>
+            <button type="button" aria-label="Close search" title="Close search" onClick={() => setSearch(null)}><X size={15}/></button>
+          </div>}
           <div className="editor-format-bar" role="toolbar" aria-label="Text formatting">
             {([["b", Bold, "Bold", "B"], ["i", Italic, "Italic", "I"], ["u", Underline, "Underline", "U"]] as const).map(([tag, Icon, name, key]) =>
               <button key={tag} type="button" title={`${name} (Ctrl/⌘+${key})`} aria-label={name}

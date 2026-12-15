@@ -1482,3 +1482,14 @@ html:not([data-theme="dark"]) .nav-drawer-link svg { color: color-mix(in srgb, v
 html:not([data-theme="dark"]) .nav-drawer-link:hover { background: color-mix(in srgb, var(--app-accent) 7%, transparent); }
 html:not([data-theme="dark"]) .nav-drawer-link.active { position: relative; background: color-mix(in srgb, var(--app-accent) 16%, #ffffff); color: color-mix(in srgb, var(--app-accent) 45%, #1c1820); font-weight: 600; }
 html:not([data-theme="dark"]) .nav-drawer-link.active::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--app-accent); }
+
+/* Find & replace results that open in Edit text, and the match bar in the editor. */
+.find-result { display: block; background: var(--app-panel); color: inherit; cursor: pointer; transition: border-color .15s ease, background .15s ease; }
+.find-result:hover, .find-result:focus-visible { border-color: var(--app-accent); background: color-mix(in srgb, var(--app-accent) 5%, var(--app-panel)); outline: none; }
+.find-result-open { display: inline-flex; flex: none; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--app-accent) 12%, transparent); color: var(--app-accent); font-size: 11px; font-weight: 600; }
+.editor-find-bar { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; padding: 6px 8px 6px 12px; border: 1px solid color-mix(in srgb, var(--app-accent) 35%, var(--app-border)); border-radius: 10px; background: color-mix(in srgb, var(--app-accent) 7%, var(--app-panel)); color: var(--app-fg); font-size: 12.5px; }
+.editor-find-bar > svg { flex: none; color: var(--app-accent); }
+.editor-find-count { margin-left: auto; flex: none; color: var(--app-muted); font-variant-numeric: tabular-nums; }
+.editor-find-bar button { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 26px; border: 0; border-radius: 7px; background: none; color: var(--app-fg); cursor: pointer; }
+.editor-find-bar button:hover:not(:disabled) { background: var(--app-soft); color: var(--app-accent); }
+.editor-find-bar button:disabled { opacity: .4; cursor: default; }

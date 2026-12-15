@@ -27,7 +27,7 @@ export async function POST(request: NextRequest, { params }: { params: { slug: s
     const db = await getDatabase();
     const project = await db.collection<any>("projects").findOne({ slug: slugOrThrow(params.slug, "Project slug") });
     if (!project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
-    const volumes = await db.collection<any>("volumes").find({ projectId: project._id }, { projection: { title: 1, sortOrder: 1 } }).sort({ sortOrder: 1, _id: 1 }).toArray();
+    const volumes = await db.collection<any>("volumes").find({ projectId: project._id }, { projection: { title: 1, slug: 1, sortOrder: 1 } }).sort({ sortOrder: 1, _id: 1 }).toArray();
     // wholeWord (default on): Thai words found with the Thai word dictionary, so "เขา" does not match inside "ภูเขา"
     // (see lib/text-find.ts). A match that would split a letter from its tone mark / vowel is never replaced.
     const options = { matchCase: body.matchCase === true, wholeWord: body.wholeWord !== false };
@@ -44,7 +44,9 @@ export async function POST(request: NextRequest, { params }: { params: { slug: s
       return { chapter, found: found.matches, count: found.matches.length, sample: first < 0 ? "" : (first > 50 ? "…" : "") + text.slice(Math.max(0, first - 50), first + find.length + 50).replace(/\s+/g, " ") + "…" };
     }).filter(match => match.count > 0);
     const total = matches.reduce((sum, match) => sum + match.count, 0);
-    const summary = matches.map(({ chapter, count, sample }) => ({ chapterTitle: chapter.title, volumeTitle: volumeTitle.get(String(chapter.volumeId)), count, sample }));
+    const volumeSlug = new Map(volumes.map(volume => [String(volume._id), volume.slug as string]));
+    // volumeSlug / chapterSlug: the preview can open the chapter in Edit text at the matches.
+    const summary = matches.map(({ chapter, count, sample }) => ({ chapterTitle: chapter.title, volumeTitle: volumeTitle.get(String(chapter.volumeId)), volumeSlug: volumeSlug.get(String(chapter.volumeId)), chapterSlug: chapter.chapterSlug, count, sample }));
     if (body.apply !== true) return NextResponse.json({ total, chapters: summary, skipped });
     if (!matches.length) return NextResponse.json({ message: "Nothing to replace.", total: 0, chapters: [] });
     await saveVersions(db, matches.map(match => match.chapter), "find & replace");
