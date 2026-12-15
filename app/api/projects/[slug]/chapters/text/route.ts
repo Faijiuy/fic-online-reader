@@ -74,3 +74,24 @@ export async function POST(request: NextRequest, { params }: { params: { slug: s
     return NextResponse.json({ message: "Earlier version restored. The text it replaced is kept in the history.", markdown: version.markdown, title: version.title || chapter.title, versions: await listVersions(db, chapter._id) });
   } catch (error) { return fail(error); }
 }
+
+// DELETE { volumeSlug, chapterSlug, versionIds: string[] } or { …, all: true } → removes saved versions of this chapter
+// from the database for good. The chapter's current text is not touched.
+export async function DELETE(request: NextRequest, { params }: { params: { slug: string } }) {
+  const denied = uploadAccessDenied(request);
+  if (denied) return denied;
+  try {
+    const body = await request.json();
+    const { db, chapter } = await findChapter(params.slug, body.volumeSlug, body.chapterSlug);
+    let filter: Record<string, unknown>;
+    if (body.all === true) filter = { chapterId: chapter._id };
+    else {
+      const ids = Array.isArray(body.versionIds) ? body.versionIds : [];
+      if (!ids.length || ids.length > 100 || !ids.every((id: unknown) => typeof id === "string" && ObjectId.isValid(id))) throw new Error("Choose the versions to delete.");
+      // chapterId in the filter: only this chapter's versions can be deleted through this chapter.
+      filter = { chapterId: chapter._id, _id: { $in: ids.map((id: string) => new ObjectId(id)) } };
+    }
+    const { deletedCount } = await db.collection<any>("chapter_versions").deleteMany(filter);
+    return NextResponse.json({ message: deletedCount === 1 ? "Version deleted." : `${deletedCount} versions deleted.`, deleted: deletedCount, versions: await listVersions(db, chapter._id) });
+  } catch (error) { return fail(error); }
+}

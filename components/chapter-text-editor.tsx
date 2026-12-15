@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import ReactMarkdown from "react-markdown";
 import { remarkInlineFormatting, toggleInlineTag, type InlineTag } from "@/lib/inline-formatting";
 import remarkGfm from "remark-gfm";
-import { Bold, Eye, History, Italic, PencilLine, RotateCcw, Save, Underline } from "lucide-react";
+import { Bold, Eye, History, Italic, PencilLine, RotateCcw, Save, Trash2, Underline } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -134,6 +134,24 @@ export function ChapterTextEditor({ projects, secret }: { projects: Project[]; s
     finally { setBusy(false); }
   }
 
+  // Removes saved versions (one, or all when id is null) from the database. The current text stays as it is.
+  async function deleteVersions(id: string | null) {
+    const ok = await confirmDialog(id
+      ? { title: "Delete this version?", message: "It is removed from the history for good and cannot be restored.", confirmLabel: "Delete version", danger: true }
+      : { title: `Delete all ${versions.length} versions?`, message: "The whole history of this chapter is removed for good. The current text stays as it is.", confirmLabel: "Delete all", danger: true });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      const response = await fetch(base, { method: "DELETE", headers, body: JSON.stringify({ volumeSlug, chapterSlug, ...(id ? { versionIds: [id] } : { all: true }) }) });
+      const data = await readJson(response);
+      if (!response.ok) throw new Error(data.error || "Could not delete.");
+      setVersions(data.versions ?? []);
+      if (!id || versionPreview?.id === id) setVersionPreview(null);
+      toast.success(data.message || "Deleted.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not delete."); }
+    finally { setBusy(false); }
+  }
+
   async function previewVersion(id: string) {
     if (versionPreview?.id === id) { setVersionPreview(null); return; }
     const response = await fetch(`${base}?volume=${encodeURIComponent(volumeSlug)}&chapter=${encodeURIComponent(chapterSlug)}&version=${id}`, { headers, cache: "no-store" });
@@ -193,7 +211,10 @@ export function ChapterTextEditor({ projects, secret }: { projects: Project[]; s
         <Button type="button" variant="outline" onClick={() => setDraft(saved)} disabled={busy || !changed}>Undo all changes</Button>
       </div>
       <section className="rounded-xl border border-[var(--app-border)] p-4">
-        <p className="flex items-center gap-2 text-sm font-semibold text-[var(--app-fg)]"><History size={15}/> Version history</p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="flex items-center gap-2 text-sm font-semibold text-[var(--app-fg)]"><History size={15}/> Version history{versions.length > 0 && <span className="font-normal text-[var(--app-muted)]">({versions.length})</span>}</p>
+          {versions.length > 1 && <Button type="button" size="sm" variant="ghost" className="text-red-600 hover:text-red-700" onClick={() => void deleteVersions(null)} disabled={busy}><Trash2 size={13}/>Delete all</Button>}
+        </div>
         {versions.length ? <ul className="mt-3 grid gap-2">{versions.map(version => <li key={version.id} className="rounded-lg border border-[var(--app-border)] p-3 text-xs">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-medium text-[var(--app-fg)]">{new Date(version.savedAt).toLocaleString()}</span>
@@ -201,6 +222,7 @@ export function ChapterTextEditor({ projects, secret }: { projects: Project[]; s
             <span className="ml-auto flex gap-1.5">
               <Button type="button" size="sm" variant="ghost" onClick={() => void previewVersion(version.id)}><Eye size={13}/>{versionPreview?.id === version.id ? "Hide" : "View"}</Button>
               <Button type="button" size="sm" variant="outline" onClick={() => void restore(version.id)} disabled={busy}><RotateCcw size={13}/>Restore</Button>
+              <Button type="button" size="sm" variant="ghost" className="text-red-600 hover:text-red-700" aria-label="Delete this version" title="Delete this version" onClick={() => void deleteVersions(version.id)} disabled={busy}><Trash2 size={13}/></Button>
             </span>
           </div>
           {versionPreview?.id === version.id && <div className="chapter-editor-preview reader-prose mt-3 max-h-80 overflow-y-auto"><ReactMarkdown remarkPlugins={[remarkGfm, remarkInlineFormatting]}>{versionPreview.markdown}</ReactMarkdown></div>}
