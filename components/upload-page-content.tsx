@@ -13,6 +13,7 @@ import { TreeSearch } from "@/components/tree-search";
 import { formatCharacterLines, parseCharacterLines } from "@/lib/glossary";
 import { ChapterTextEditor } from "@/components/chapter-text-editor";
 import { FindReplacePanel } from "@/components/find-replace-panel";
+import { VersionCleanupPanel } from "@/components/version-cleanup-panel";
 import { PROJECT_STATUSES } from "@/lib/project-status";
 import { capitalize, chapterHeadingOf, dedicatedVolume, paragraphsFromDocumentXml, specialHeadingOf, specialWord, splitDocxIntoVolumeGroups, thaiChapterSlug, thaiDigits, thaiVolumeSlug, volumeNumber } from "@/lib/docx-chapters";
 import { ChapterFilePicker, type DocxPreviewView } from "@/components/chapter-file-picker";
@@ -24,7 +25,7 @@ import { SortableList } from "@/components/sortable-list";
 import { toast } from "@/lib/toast";
 import { readJson } from "@/lib/read-json";
 
-type Mode = "project" | "volume" | "chapter" | "settings" | "delete" | "order" | "visibility" | "text" | "replace";
+type Mode = "project" | "volume" | "chapter" | "settings" | "delete" | "order" | "visibility" | "text" | "replace" | "versions";
 type Chapter = { slug: string; title: string; sortOrder?: number; disabled?: boolean };
 type Volume = { slug: string; title: string; description?: string; disabled?: boolean; chapters?: Chapter[] };
 type Project = { slug: string; title: string; description?: string; universe?: string[]; coverVersion?: number; language?: string; linkedSlug?: string; characterNames?: string[]; characterNotes?: { name: string; note: string }[]; status?: string; disabled?: boolean; aiGenerated?: boolean; originalWorkAuthor?: string; originalWorkLink?: string; originalWorkThroughChapter?: string; volumes: Volume[] };
@@ -352,7 +353,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
     const params = new URLSearchParams(window.location.search);
     const requestedMode = params.get("mode");
     const requestedProject = params.get("project");
-    if (requestedMode === "settings" || requestedMode === "delete" || requestedMode === "visibility" || requestedMode === "order") setMode(requestedMode);
+    if (requestedMode === "settings" || requestedMode === "delete" || requestedMode === "visibility" || requestedMode === "order" || requestedMode === "text" || requestedMode === "replace" || requestedMode === "versions") setMode(requestedMode);
     if (!requestedProject) return;
     const project = projects.find(item => item.slug === requestedProject);
     if (!project) return;
@@ -595,7 +596,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
     </section>
 
     <div className="upload-tabs mt-8 inline-flex w-full flex-wrap gap-1 rounded-lg border bg-muted/50 p-1 sm:w-auto" role="tablist" aria-label={managementOnly ? "Management tools" : "Upload type"}>
-      {(managementOnly ? [{id:"settings" as const,title:"Edit story"},{id:"text" as const,title:"Edit text"},{id:"replace" as const,title:"Find & replace"},{id:"visibility" as const,title:"Hide / show"},{id:"order" as const,title:"Reorder"},{id:"delete" as const,title:"Delete"}] : [{id:"project" as const,title:"Project"},{id:"volume" as const,title:"Volume"},{id:"chapter" as const,title:"Chapter"}]).map(item=><Button key={item.id} type="button" variant="outline" role="tab" aria-selected={mode===item.id} onClick={()=>{setMode(item.id);setMessage("");setError("");setUploadResult(null);}} className={`h-10 min-w-32 justify-center border-0 px-4 text-sm ${mode===item.id?"bg-background text-foreground shadow-sm":"bg-transparent text-muted-foreground hover:bg-background/70 hover:text-foreground"}`}>{item.title}</Button>)}
+      {(managementOnly ? [{id:"settings" as const,title:"Edit story"},{id:"text" as const,title:"Edit text"},{id:"replace" as const,title:"Find & replace"},{id:"versions" as const,title:"Versions"},{id:"visibility" as const,title:"Hide / show"},{id:"order" as const,title:"Reorder"},{id:"delete" as const,title:"Delete"}] : [{id:"project" as const,title:"Project"},{id:"volume" as const,title:"Volume"},{id:"chapter" as const,title:"Chapter"}]).map(item=><Button key={item.id} type="button" variant="outline" role="tab" aria-selected={mode===item.id} onClick={()=>{setMode(item.id);setMessage("");setError("");setUploadResult(null);}} className={`h-10 min-w-32 justify-center border-0 px-4 text-sm ${mode===item.id?"bg-background text-foreground shadow-sm":"bg-transparent text-muted-foreground hover:bg-background/70 hover:text-foreground"}`}>{item.title}</Button>)}
     </div>
 
     <form key={mode} onSubmit={submit} className="upload-form mt-4 space-y-6 rounded-xl border bg-card p-5 shadow-sm sm:p-7">
@@ -759,6 +760,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
       </>}
       {mode === "text" && <ChapterTextEditor projects={projects} secret={secret}/>}
       {mode === "replace" && <FindReplacePanel projects={projects} secret={secret}/>}
+      {mode === "versions" && <VersionCleanupPanel projects={projects} secret={secret}/>}
       {mode === "order" && <>
         <div><label className={label}>Project</label><Select searchable required className={field} value={selectedProjectSlug} onChange={e=>{setSelectedProjectSlug(e.target.value);setSelectedVolumeSlug("");}}><option value="">Choose a project</option>{projects.map(project=><option key={project.slug} value={project.slug}>{project.title}</option>)}</Select></div>
         {selectedProjectSlug && <div className="rounded-lg border p-3">
@@ -876,7 +878,7 @@ export function UploadPageContent({ managementOnly = false }: { managementOnly?:
         </li>)}</ul>
       </details>}
       {message&&<div role="status" className="flex items-start gap-3 rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-4 text-sm text-[var(--app-accent)]"><CheckCircle2 size={18} className="mt-0.5 shrink-0"/><p>{message}</p></div>}
-      {mode !== "order" && mode !== "visibility" && mode !== "text" && mode !== "replace" && <div className={mode==="chapter"&&(docxFiles.length||markdown.trim())?"upload-submit-bar":undefined}><Button type="submit" disabled={busy||!secret||(mode==="chapter"&&!markdown.trim()&&!docxFiles.length)||(mode==="settings"&&!selectedProjectSlug)||(mode==="delete"&&(!deleteSelections.length||deleteConfirmation!=="DELETE"))} variant={mode==="delete"?"destructive":"default"} className="h-11 w-full text-sm font-semibold">{busy?"Saving…":mode==="project"?"Create project":mode==="volume"?"Add volume":mode==="settings"?"Save settings":mode==="delete"?"Delete selected permanently":docxFiles.length?`Upload and split ${docxFiles.length} DOCX ${docxFiles.length===1?"file":"files"}`:"Upload and publish chapter"}</Button></div>}
+      {mode !== "order" && mode !== "visibility" && mode !== "text" && mode !== "replace" && mode !== "versions" && <div className={mode==="chapter"&&(docxFiles.length||markdown.trim())?"upload-submit-bar":undefined}><Button type="submit" disabled={busy||!secret||(mode==="chapter"&&!markdown.trim()&&!docxFiles.length)||(mode==="settings"&&!selectedProjectSlug)||(mode==="delete"&&(!deleteSelections.length||deleteConfirmation!=="DELETE"))} variant={mode==="delete"?"destructive":"default"} className="h-11 w-full text-sm font-semibold">{busy?"Saving…":mode==="project"?"Create project":mode==="volume"?"Add volume":mode==="settings"?"Save settings":mode==="delete"?"Delete selected permanently":docxFiles.length?`Upload and split ${docxFiles.length} DOCX ${docxFiles.length===1?"file":"files"}`:"Upload and publish chapter"}</Button></div>}
     </form>
     <p className="mt-5 text-xs leading-5 text-zinc-500">DOCX uploads allow up to {MAX_DOCX_FILES} files per batch, 2 MB each; each file is sent separately, in filename order. Project and chapter changes are saved in MongoDB and appear in the library immediately.</p>
   </main>;

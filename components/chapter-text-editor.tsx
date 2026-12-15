@@ -8,6 +8,8 @@ import { remarkInlineFormatting, toggleInlineTag, type InlineTag } from "@/lib/i
 import remarkGfm from "remark-gfm";
 import { Bold, Eye, History, Italic, PencilLine, RotateCcw, Save, Trash2, Underline } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { SelectAllCheckbox } from "@/components/select-all-checkbox";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { readJson } from "@/lib/read-json";
@@ -41,6 +43,7 @@ export function ChapterTextEditor({ projects, secret }: { projects: Project[]; s
   const [saved, setSaved] = useState<string | null>(null); // text as stored
   const [draft, setDraft] = useState("");
   const [versions, setVersions] = useState<Version[]>([]);
+  const [selectedVersions, setSelectedVersions] = useState<string[]>([]); // ticked in the history, for Delete selected
   const [view, setView] = useState<"edit" | "preview">("edit");
   const [versionPreview, setVersionPreview] = useState<{ id: string; markdown: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -67,7 +70,7 @@ export function ChapterTextEditor({ projects, secret }: { projects: Project[]; s
   }
 
   useEffect(() => {
-    setSaved(null); setDraft(""); setVersions([]); setVersionPreview(null);
+    setSaved(null); setDraft(""); setVersions([]); setVersionPreview(null); setSelectedVersions([]);
     if (!projectSlug || !volumeSlug || !chapterSlug || !secret) return;
     let cancelled = false;
     setBusy(true);
@@ -134,19 +137,22 @@ export function ChapterTextEditor({ projects, secret }: { projects: Project[]; s
     finally { setBusy(false); }
   }
 
-  // Removes saved versions (one, or all when id is null) from the database. The current text stays as it is.
-  async function deleteVersions(id: string | null) {
-    const ok = await confirmDialog(id
-      ? { title: "Delete this version?", message: "It is removed from the history for good and cannot be restored.", confirmLabel: "Delete version", danger: true }
-      : { title: `Delete all ${versions.length} versions?`, message: "The whole history of this chapter is removed for good. The current text stays as it is.", confirmLabel: "Delete all", danger: true });
+  // Removes saved versions (the given ones, or "all") from the database. The current text stays as it is.
+  async function deleteVersions(ids: string[] | "all") {
+    const count = ids === "all" ? versions.length : ids.length;
+    if (!count) return;
+    const ok = await confirmDialog(ids === "all"
+      ? { title: `Delete all ${count} versions?`, message: "The whole history of this chapter is removed for good. The current text stays as it is.", confirmLabel: "Delete all", danger: true }
+      : { title: count === 1 ? "Delete this version?" : `Delete ${count} versions?`, message: "Removed from the history for good; they cannot be restored. The current text stays as it is.", confirmLabel: "Delete", danger: true });
     if (!ok) return;
     setBusy(true);
     try {
-      const response = await fetch(base, { method: "DELETE", headers, body: JSON.stringify({ volumeSlug, chapterSlug, ...(id ? { versionIds: [id] } : { all: true }) }) });
+      const response = await fetch(base, { method: "DELETE", headers, body: JSON.stringify({ volumeSlug, chapterSlug, ...(ids === "all" ? { all: true } : { versionIds: ids }) }) });
       const data = await readJson(response);
       if (!response.ok) throw new Error(data.error || "Could not delete.");
       setVersions(data.versions ?? []);
-      if (!id || versionPreview?.id === id) setVersionPreview(null);
+      setSelectedVersions([]);
+      if (ids === "all" || (versionPreview && ids.includes(versionPreview.id))) setVersionPreview(null);
       toast.success(data.message || "Deleted.");
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not delete."); }
     finally { setBusy(false); }
@@ -213,16 +219,24 @@ export function ChapterTextEditor({ projects, secret }: { projects: Project[]; s
       <section className="rounded-xl border border-[var(--app-border)] p-4">
         <div className="flex items-center justify-between gap-2">
           <p className="flex items-center gap-2 text-sm font-semibold text-[var(--app-fg)]"><History size={15}/> Version history{versions.length > 0 && <span className="font-normal text-[var(--app-muted)]">({versions.length})</span>}</p>
-          {versions.length > 1 && <Button type="button" size="sm" variant="ghost" className="text-red-600 hover:text-red-700" onClick={() => void deleteVersions(null)} disabled={busy}><Trash2 size={13}/>Delete all</Button>}
+          <span className="flex items-center gap-1">
+            {selectedVersions.length > 0 && <Button type="button" size="sm" variant="ghost" className="text-red-600 hover:text-red-700" onClick={() => void deleteVersions(selectedVersions)} disabled={busy}><Trash2 size={13}/>Delete selected ({selectedVersions.length})</Button>}
+            {versions.length > 1 && !selectedVersions.length && <Button type="button" size="sm" variant="ghost" className="text-red-600 hover:text-red-700" onClick={() => void deleteVersions("all")} disabled={busy}><Trash2 size={13}/>Delete all</Button>}
+          </span>
         </div>
-        {versions.length ? <ul className="mt-3 grid gap-2">{versions.map(version => <li key={version.id} className="rounded-lg border border-[var(--app-border)] p-3 text-xs">
+        <SelectAllCheckbox className="mt-2" keys={versions.map(version => version.id)} selected={selectedVersions} noun="versions" disabled={busy}
+          onChange={on => setSelectedVersions(on ? versions.map(version => version.id) : [])}/>
+        {versions.length ? <ul className="mt-3 grid gap-2">{versions.map((version, index) => <li key={version.id} className="rounded-lg border border-[var(--app-border)] p-3 text-xs">
           <div className="flex flex-wrap items-center gap-2">
+            <Checkbox checked={selectedVersions.includes(version.id)} disabled={busy} aria-label={`Select the version from ${new Date(version.savedAt).toLocaleString()}`}
+              onChange={event => setSelectedVersions(current => event.target.checked ? [...current, version.id] : current.filter(id => id !== version.id))}/>
             <span className="font-medium text-[var(--app-fg)]">{new Date(version.savedAt).toLocaleString()}</span>
             <span className="text-[var(--app-muted)]">· {version.reason} · {version.wordCount.toLocaleString()} words</span>
+            {index === 0 && <span className="version-newest-pill" title="The most recent saved version (the text just before the latest change)">Newest</span>}
             <span className="ml-auto flex gap-1.5">
               <Button type="button" size="sm" variant="ghost" onClick={() => void previewVersion(version.id)}><Eye size={13}/>{versionPreview?.id === version.id ? "Hide" : "View"}</Button>
               <Button type="button" size="sm" variant="outline" onClick={() => void restore(version.id)} disabled={busy}><RotateCcw size={13}/>Restore</Button>
-              <Button type="button" size="sm" variant="ghost" className="text-red-600 hover:text-red-700" aria-label="Delete this version" title="Delete this version" onClick={() => void deleteVersions(version.id)} disabled={busy}><Trash2 size={13}/></Button>
+              <Button type="button" size="sm" variant="ghost" className="text-red-600 hover:text-red-700" aria-label="Delete this version" title="Delete this version" onClick={() => void deleteVersions([version.id])} disabled={busy}><Trash2 size={13}/></Button>
             </span>
           </div>
           {versionPreview?.id === version.id && <div className="chapter-editor-preview reader-prose mt-3 max-h-80 overflow-y-auto"><ReactMarkdown remarkPlugins={[remarkGfm, remarkInlineFormatting]}>{versionPreview.markdown}</ReactMarkdown></div>}
