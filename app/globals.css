@@ -1519,15 +1519,17 @@ html:not([data-theme="dark"]) .nav-drawer-link.active::before { content: ""; pos
 .find-review-chapter[open] > summary .delete-tree-chevron { transform: rotate(180deg); }
 .find-review-chapter .find-result-open { border: 0; cursor: pointer; }
 .find-review-matches { display: grid; gap: 2px; margin: 0; padding: 4px 8px 8px; border-top: 1px solid var(--app-border); list-style: none; }
-.find-review-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; border-radius: 7px; }
+.find-review-row { border-radius: 7px; }
 .find-review-row:hover { background: var(--app-soft); }
 .find-review-match { display: flex; align-items: flex-start; gap: 10px; padding: 6px 6px; border-radius: 7px; font-size: 12.5px; line-height: 1.6; cursor: pointer; }
-.find-review-expand { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin: 3px 2px 0 0; border: 0; border-radius: 7px; background: none; color: var(--app-muted); cursor: pointer; }
-.find-review-expand:hover, .find-review-expand[aria-expanded="true"] { background: color-mix(in srgb, var(--app-accent) 12%, transparent); color: var(--app-accent); }
-.find-review-paragraph { grid-column: 1 / -1; margin: 0 8px 8px 32px; padding: 10px 12px; border-left: 3px solid color-mix(in srgb, var(--app-accent) 45%, transparent); border-radius: 0 8px 8px 0; background: var(--app-soft); color: var(--app-fg); font-size: 13.5px; line-height: 1.85; white-space: pre-wrap; overflow-wrap: anywhere; }
+.find-review-expand { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 22px; height: 22px; margin-left: auto; color: var(--app-muted); }
+.find-review-check { display: inline-flex; flex: none; margin-top: 3px; padding: 2px; margin-left: -2px; cursor: default; }
+.find-review-match:focus-visible { outline: 2px solid var(--app-accent); outline-offset: -2px; }
+.find-review-match:hover .find-review-expand, .find-review-match[aria-expanded="true"] .find-review-expand { color: var(--app-accent); }
+.find-review-paragraph { margin: 0 8px 8px 32px; padding: 10px 12px; border-left: 3px solid color-mix(in srgb, var(--app-accent) 45%, transparent); border-radius: 0 8px 8px 0; background: var(--app-soft); color: var(--app-fg); font-size: 13.5px; line-height: 1.85; white-space: pre-wrap; overflow-wrap: anywhere; }
 .find-review-paragraph del { padding: 0 2px; border-radius: 3px; background: color-mix(in srgb, #dc2626 14%, transparent); color: #b91c1c; text-decoration: line-through; }
 .find-review-paragraph ins { margin-left: 2px; padding: 0 2px; border-radius: 3px; background: color-mix(in srgb, #16a34a 15%, transparent); color: #15803d; text-decoration: none; font-weight: 600; }
-.find-review-match > :first-child { margin-top: 3px; flex: none; }
+
 .find-review-text { min-width: 0; color: var(--app-muted); overflow-wrap: anywhere; }
 .find-review-text del { padding: 0 2px; border-radius: 3px; background: color-mix(in srgb, #dc2626 14%, transparent); color: #b91c1c; text-decoration: line-through; text-decoration-color: color-mix(in srgb, #dc2626 60%, transparent); }
 .find-review-text ins { margin-left: 2px; padding: 0 2px; border-radius: 3px; background: color-mix(in srgb, #16a34a 15%, transparent); color: #15803d; text-decoration: none; font-weight: 600; }

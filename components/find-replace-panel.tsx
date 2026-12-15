@@ -2,7 +2,7 @@
 
 import { confirmDialog } from "@/lib/dialog";
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, LoaderCircle, PencilLine, Pilcrow, Replace, Search } from "lucide-react";
+import { ChevronDown, LoaderCircle, PencilLine, Replace, Search } from "lucide-react";
 import type { EditorJump } from "@/components/chapter-text-editor";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -130,12 +130,14 @@ export function FindReplacePanel({ projects, secret, onOpenInEditor }: { project
               const on = !excluded.has(key);
               const paragraph = paragraphs.get(key);
               return <li key={key} className="find-review-row" data-off={!on || undefined}>
-                <label className="find-review-match">
-                  <Checkbox checked={on} disabled={busy} onChange={event => setMany([key], event.target.checked)}/>
+                {/* Clicking the row opens / closes the paragraph; only the checkbox ticks or unticks. */}
+                <div className="find-review-match" role="button" tabIndex={0} aria-expanded={Boolean(paragraph)} title={paragraph ? "Hide the paragraph" : "Show the whole paragraph"}
+                  onClick={() => void toggleParagraph(chapter.chapterId, match)}
+                  onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); void toggleParagraph(chapter.chapterId, match); } }}>
+                  <span className="find-review-check" onClick={event => event.stopPropagation()}><Checkbox checked={on} disabled={busy} aria-label="Replace this match" onChange={event => setMany([key], event.target.checked)}/></span>
                   <span className="find-review-text">{match.before}<del>{match.text}</del>{on && replace ? <ins>{replace}</ins> : null}{match.after}</span>
-                </label>
-                <button type="button" className="find-review-expand" aria-expanded={Boolean(paragraph)} title={paragraph ? "Hide the paragraph" : "Show the whole paragraph"} aria-label={paragraph ? "Hide the paragraph" : "Show the whole paragraph"}
-                  onClick={() => void toggleParagraph(chapter.chapterId, match)}>{paragraph === "loading" ? <LoaderCircle size={14} className="animate-spin"/> : <Pilcrow size={14}/>}</button>
+                  <span className="find-review-expand" aria-hidden="true">{paragraph === "loading" ? <LoaderCircle size={14} className="animate-spin"/> : <ChevronDown size={14} className={paragraph ? "rotate-180" : ""}/>}</span>
+                </div>
                 {paragraph && paragraph !== "loading" && <p className="find-review-paragraph">{paragraph.before}<del>{paragraph.text}</del>{on && replace ? <ins>{replace}</ins> : null}{paragraph.after}</p>}
               </li>;
             })}</ul>}
