@@ -99,9 +99,9 @@ export function useHighlights(chapterKey: string) {
 
   const saveNote = useCallback(async (id: string, note: string) => {
     const response = await fetch("/api/highlights", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, note }) }).catch(() => null);
-    if (!response?.ok) { toast.error("Could not save the note."); return false; }
+    if (!response?.ok) { toast.error(note.trim() ? "Could not save the note." : "Could not delete the note."); return false; }
     setHighlights(current => current.map(item => item.id === id ? { ...item, note: note.trim() } : item));
-    toast.success("Note saved.");
+    toast.success(note.trim() ? "Note saved." : "Note deleted."); // an empty note deletes it; the highlight stays
     return true;
   }, []);
 

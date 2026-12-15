@@ -1345,6 +1345,9 @@ main .search-field input { width: 100%; height: 48px; padding: 0 14px 0 42px; bo
 .highlight-entry:hover { border-color: var(--app-accent); }
 .highlight-entry-text { font: 400 16px/1.6 var(--font-newsreader), Georgia, serif; }
 .highlight-entry-note { padding-left: 10px; border-left: 2px solid color-mix(in srgb, var(--app-accent) 50%, transparent); color: var(--app-muted); font-size: 14px; white-space: pre-wrap; }
+.highlight-entry-delete-note { display: inline-flex; align-items: center; gap: 5px; margin: 6px 0 0 4px; padding: 3px 8px; border: 0; border-radius: 8px; background: none; color: var(--app-muted); font-size: 12px; cursor: pointer; }
+.highlight-entry-delete-note:hover { color: var(--app-accent); background: var(--app-soft); }
+.highlight-entry-delete-note:disabled { opacity: .5; cursor: default; }
 .highlight-entry-where { color: var(--app-muted); font-size: 12px; }
 .reader-highlight-all { display: inline-block; margin-top: 10px; color: var(--app-accent); font: 600 12px var(--font-geist), sans-serif; text-decoration: none; }
 
