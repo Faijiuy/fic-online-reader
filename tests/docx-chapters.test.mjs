@@ -340,3 +340,13 @@ test("dedicatedVolume finds the Prologue volume by slug or title, English or Tha
 test("dedicatedVolume gives up when two volumes could be meant", () => {
   assert.equal(dedicatedVolume("prologue", [{ slug: "prologue", title: "Prologue" }, { slug: "prologue-2", title: "Prologue II" }]), undefined);
 });
+
+// ---- Thai heading with the title on the next line in English ----
+test("Thai heading takes an English Title Case line below it as the title", () => {
+  const chapters = splitDocxIntoChapters(["บทที่ 1", "Birthday", "วันพุธที่ 14 มกราคม", "บทที่ 2", "Two Households", "ปลายเดือนมกราคม", "บทนำ", "The Day the Crown Prince Vanished", "เช้า"]);
+  assert.deepEqual(chapters.map(c => c.displayTitle), ["บทที่ 1 — Birthday", "บทที่ 2 — Two Households", "บทนำ — The Day the Crown Prince Vanished"]);
+});
+test("English heading still does not take a mixed-case first sentence as the title", () => {
+  const chapters = splitDocxIntoChapters(["CHAPTER 1", "Rain Fell Hard", "More text."]);
+  assert.equal(chapters[0].displayTitle, "Chapter 1");
+});

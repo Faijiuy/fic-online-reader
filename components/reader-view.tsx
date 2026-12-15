@@ -23,6 +23,9 @@ import { countWords } from "@/lib/word-count";
 import { withoutRepeatedTitle } from "@/lib/chapter-text";
 import { rangeForHighlight, rangeForSearch, selectionInside, useHighlights, type Highlight as SavedHighlight } from "@/hooks/use-highlights";
 import { keepThaiNamesTogether } from "@/lib/thai-line-breaks";
+
+// A chapter written in Thai is marked lang="th": the browser then uses Thai line-breaking rules (see globals.css).
+const THAI_TEXT = /[\u0E00-\u0E7F]/;
 import { rehypeGlossary } from "@/lib/glossary";
 import { LanguageSwitch } from "@/components/language-switch";
 import type { LinkedProject } from "@/lib/linked-project";
@@ -493,7 +496,7 @@ export default function ReaderView(props: Props) {
       </SheetContent>
     </Sheet>
 
-    <header className="reader-story-heading">
+    <header className="reader-story-heading" lang={THAI_TEXT.test(props.chapterTitle) ? "th" : undefined}>
       <p className="reader-eyebrow">{volumeTitle} · CHAPTER {chapterNumber}</p>
       <h1>{shownTitle}</h1>
       <div className="reader-story-meta"><span>{wordCount.toLocaleString()} words</span><span>·</span><span>{Math.max(1, Math.ceil(wordCount / 230))} min read</span></div>
@@ -508,7 +511,7 @@ export default function ReaderView(props: Props) {
       </div>}
     </header>
     {authorNotes && <Accordion type="single" collapsible className="reader-author-note"><AccordionItem value="author-note"><AccordionTrigger className="reader-author-note-trigger">Author’s note</AccordionTrigger><AccordionContent className="reader-author-note-content">{authorNotes}</AccordionContent></AccordionItem></Accordion>}
-    <article ref={articleRef} className="reader-prose" style={{ ...canvasStyle, textAlign: settings.textAlign, hyphens: settings.textAlign === "justify" ? "auto" : "manual" }} onClick={onTextClick} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} lang={shownMarkdown !== markdown ? "th" : undefined} onCopy={event => {
+    <article ref={articleRef} className="reader-prose" style={{ ...canvasStyle, textAlign: settings.textAlign, hyphens: settings.textAlign === "justify" ? "auto" : "manual" }} onClick={onTextClick} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} lang={shownMarkdown !== markdown || THAI_TEXT.test(markdown) ? "th" : undefined} onCopy={event => {
       const selected = window.getSelection()?.toString() ?? "";
       if (!selected.includes("\u2060")) return;
       event.preventDefault();

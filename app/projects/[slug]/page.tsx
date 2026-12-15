@@ -12,6 +12,7 @@ import { OriginalWorkDisclaimer } from "@/components/original-work-disclaimer";
 import { FavoriteButton } from "@/components/favorite-button";
 import { ShelfButton } from "@/components/shelf-button";
 import { LanguageSwitch } from "@/components/language-switch";
+import { StartReadingButton } from "@/components/start-reading-button";
 import { getDatabase } from "@/lib/mongodb";
 import { getLinkedProject } from "@/lib/linked-project";
 import { MarkProjectCompleteButton } from "@/components/mark-project-complete-button";
@@ -29,8 +30,6 @@ export default async function ProjectPage({ params }: { params: { slug: string }
   const linked = await getDatabase().then(db => getLinkedProject(db, project.linkedSlug)).catch(() => null);
   const published = project.volumes.reduce((total, volume) => total + volume.chapters.filter(chapter => chapter.published).length, 0);
   const words = project.volumes.reduce((total, volume) => total + volume.chapters.filter(chapter => chapter.published).reduce((sum, chapter) => sum + (chapter.wordCount ?? 0), 0), 0);
-  const firstVolume = project.volumes.find(volume => volume.chapters.some(chapter => chapter.published));
-  const firstChapter = firstVolume?.chapters.find(chapter => chapter.published);
   const bookmarkable = project.volumes.flatMap(volume => volume.disabled ? [] : volume.chapters.filter(chapter => chapter.published && !chapter.disabled).map(chapter => ({ key: `${slug}:${volume.slug}:${chapter.slug}`, href: `/read/${slug}/${volume.slug}/${chapter.slug}`, title: chapter.title, volumeTitle: volume.title })));
 
   return <main className="detail-page">
@@ -59,7 +58,7 @@ export default async function ProjectPage({ params }: { params: { slug: string }
           <ShelfButton slug={slug}/>
           {linked && <LanguageSwitch linked={linked}/>}
           <MarkProjectCompleteButton slug={slug} initialStatus={project.status}/>
-          {firstVolume && firstChapter && <Button asChild size="lg"><Link href={`/read/${slug}/${firstVolume.slug}/${firstChapter.slug}`}><BookOpen size={16}/> Start reading</Link></Button>}
+          <StartReadingButton chapters={bookmarkable}/>
           <Button asChild variant="outline" size="lg"><Link href={`/upload?mode=settings&project=${encodeURIComponent(slug)}`}><Settings2 size={16}/> Edit story</Link></Button>
         </div>
       </div>
