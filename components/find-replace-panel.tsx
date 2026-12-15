@@ -22,18 +22,19 @@ export function FindReplacePanel({ projects, secret }: { projects: Project[]; se
   const [find, setFind] = useState("");
   const [replace, setReplace] = useState("");
   const [matchCase, setMatchCase] = useState(false);
-  const [preview, setPreview] = useState<{ total: number; chapters: Match[]; find: string } | null>(null);
+  const [wholeWord, setWholeWord] = useState(true);
+  const [preview, setPreview] = useState<{ total: number; chapters: Match[]; find: string; skipped?: { insideWord: number; splitsLetter: number } } | null>(null);
   const [busy, setBusy] = useState(false);
   const ready = Boolean(secret && projectSlug && find.trim());
 
   async function run(apply: boolean) {
     setBusy(true);
     try {
-      const response = await fetch(`/api/projects/${encodeURIComponent(projectSlug)}/find-replace`, { method: "POST", headers: { "Content-Type": "application/json", "x-upload-secret": secret }, body: JSON.stringify({ find, replace, matchCase, apply }) });
+      const response = await fetch(`/api/projects/${encodeURIComponent(projectSlug)}/find-replace`, { method: "POST", headers: { "Content-Type": "application/json", "x-upload-secret": secret }, body: JSON.stringify({ find, replace, matchCase, wholeWord, apply }) });
       const data = await readJson(response);
       if (!response.ok) throw new Error(data.error || "Find & replace failed.");
       if (apply) { toast.success(data.message || "Replaced."); setPreview(null); }
-      else setPreview({ total: data.total, chapters: data.chapters, find });
+      else setPreview({ total: data.total, chapters: data.chapters, find, skipped: data.skipped });
     } catch (error) { toast.error(error instanceof Error ? error.message : "Find & replace failed."); }
     finally { setBusy(false); }
   }
@@ -45,17 +46,31 @@ export function FindReplacePanel({ projects, secret }: { projects: Project[]; se
       <div><label className={labelClass}>Find</label><Input value={find} onChange={e => { setFind(e.target.value); setPreview(null); }} maxLength={200} className={fieldClass} placeholder="ฮยอนโจ"/></div>
       <div><label className={labelClass}>Replace with</label><Input value={replace} onChange={e => setReplace(e.target.value)} maxLength={200} className={fieldClass} placeholder="ฮยอนโจว (empty = delete)"/></div>
     </div>
-    <label className="flex items-center gap-2 text-sm text-[var(--app-fg)]"><Checkbox checked={matchCase} onChange={e => { setMatchCase(e.target.checked); setPreview(null); }}/>Match upper / lower case (English)</label>
+    <div className="grid gap-2">
+      <label className="flex items-start gap-2 text-sm text-[var(--app-fg)]"><Checkbox className="mt-0.5" checked={wholeWord} onChange={e => { setWholeWord(e.target.checked); setPreview(null); }}/><span>Whole words only <span className="block text-xs text-[var(--app-muted)]">Thai words are found with a Thai dictionary, so “เขา” does not match inside “ภูเขา”. Turn off to change every place the letters appear.</span></span></label>
+      <label className="flex items-center gap-2 text-sm text-[var(--app-fg)]"><Checkbox checked={matchCase} onChange={e => { setMatchCase(e.target.checked); setPreview(null); }}/>Match upper / lower case (English)</label>
+    </div>
     <div className="flex flex-wrap gap-2">
       <Button type="button" variant="outline" disabled={busy || !ready} onClick={() => void run(false)}><Search size={15}/> Find matches</Button>
       {preview && preview.total > 0 && <Button type="button" disabled={busy || preview.find !== find} onClick={async () => { if (await confirmDialog({ title: `Replace ${preview.total} ${preview.total === 1 ? "match" : "matches"}?`, message: `“${find}” becomes “${replace}” in ${preview.chapters.length} ${preview.chapters.length === 1 ? "chapter" : "chapters"}. Each chapter's previous text is kept in its history.`, confirmLabel: "Replace all" })) void run(true); }}><Replace size={15}/> Replace all ({preview.total})</Button>}
     </div>
     {preview && (preview.total ? <div className="space-y-2">
       <p className="text-xs text-[var(--app-muted)]">{preview.total} {preview.total === 1 ? "match" : "matches"} in {preview.chapters.length} {preview.chapters.length === 1 ? "chapter" : "chapters"}:</p>
+      <SkippedNote skipped={preview.skipped}/>
       <ul className="max-h-96 space-y-2 overflow-y-auto">{preview.chapters.map((chapter, index) => <li key={index} className="rounded-lg border border-[var(--app-border)] p-3 text-xs">
         <p className="font-medium text-[var(--app-fg)]">{chapter.chapterTitle} <span className="font-normal text-[var(--app-muted)]">· {chapter.volumeTitle} · {chapter.count}×</span></p>
         <p className="mt-1 leading-5 text-[var(--app-muted)]">{chapter.sample}</p>
       </li>)}</ul>
-    </div> : <p className="text-xs text-[var(--app-muted)]">No chapters contain “{preview.find}”.</p>)}
+    </div> : <div className="space-y-2"><p className="text-xs text-[var(--app-muted)]">No chapters contain “{preview.find}”{preview.skipped && (preview.skipped.insideWord || preview.skipped.splitsLetter) ? " as a whole word" : ""}.</p><SkippedNote skipped={preview.skipped}/></div>)}
   </div>;
+}
+
+// What the preview left out, so it is clear why some places will not change.
+function SkippedNote({ skipped }: { skipped?: { insideWord: number; splitsLetter: number } }) {
+  if (!skipped || (!skipped.insideWord && !skipped.splitsLetter)) return null;
+  const parts = [
+    skipped.insideWord ? `${skipped.insideWord} inside longer words` : "",
+    skipped.splitsLetter ? `${skipped.splitsLetter} that would split a letter from its tone mark or vowel` : ""
+  ].filter(Boolean);
+  return <p className="rounded-lg bg-[var(--app-soft)] px-3 py-2 text-xs text-[var(--app-muted)]">Not changed: {parts.join(", ")}.</p>;
 }
